@@ -1,0 +1,280 @@
+// src/combinatorics.cpp
+//
+// Combinatorics, number theory, and sparse/graph permutation functions in numkit::math.
+
+#include <keel/arena.h>
+#include <keel/array.h>
+#include <keel/core.h>
+#include <keel/math.h>
+#include <keel/memory.h>
+#include <keel/ref.h>
+
+#include <numkit/math.hpp>
+#include <numkit/sys/broadcast.hpp>
+#include <numkit/sys/coercions.hpp>
+#include <numkit/value/argcheck.hpp>
+#include <numkit/value/error.hpp>
+#include <numkit/value/value.hpp>
+#include <stem/specfun.h>
+
+#include "math_specfun_internal.hpp"
+
+namespace numkit::math {
+
+Value factor(const Value &n, keel::Allocator *mr)
+{
+    detail::msValidateReal(n, "factor", "n", 1);
+    const keel::f64 nv = argcheck::expectedReal(n, 1, "n", "factor");
+    if (!keel::is_finite(nv) || nv < 0.0 || nv != keel::floor(nv)
+        || nv > keel::as<keel::f64>(keel::Limits<keel::u64>::kMax)) {
+        throw Error("factor: argument must be a non-negative integer scalar.",
+                    0, 0, "factor", "", "numkit:factor:badArg");
+    }
+    const keel::u64 u = keel::as<keel::u64>(nv);
+    if (u == 0u) return Value::scalar(0.0, mr);
+    if (u == 1u) return Value::scalar(1.0, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    auto factorsRes = stem::specfun::factor_u64(u, scratch.allocator());
+    return Value::fromVector(factorsRes->as_ref(), true, ValueType::DOUBLE, mr);
+}
+
+Value factorial(const Value &n, keel::Allocator *mr)
+{
+    if (n.type() == ValueType::COMPLEX) {
+        throw Error("factorial: complex inputs are not supported.",
+                    0, 0, "factorial", "", "numkit:factorial:complex");
+    }
+    detail::msValidateReal(n, "factorial", "N", 1);
+    const bool wantSingle = (n.type() == ValueType::SINGLE);
+    if (n.isEmpty()) {
+        return Value::forDims(n.dims(), wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+    }
+    Value out = Value::forDimsUninit(n.dims(), ValueType::DOUBLE, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> nv = n.viewDouble(scratch);
+    if (!stem::specfun::try_factorial_batch(
+            nv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n.numel()))) {
+        throw Error("factorial: entries must be non-negative integers.",
+                    0, 0, "factorial", "", "numkit:factorial:badArg");
+    }
+    return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+}
+
+void gcd(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const ValueType rt = detail::msPickIntMathType(a, b, "gcd");
+    Dims outD;
+    sys::validateBroadcastDimsOrThrow(a, b, outD, "gcd");
+    if (outs.empty()) return;
+
+    if (outs.size() == 1u) {
+        if (outD.numel() == 0u) {
+            outs[0] = Value::forDims(outD, rt, mr);
+            return;
+        }
+        if (rt == ValueType::DOUBLE) {
+            outs[0] = detail::msRunIntGcdOrLcm<keel::f64>(a, b, rt, outD, false, "gcd", mr);
+            return;
+        }
+        outs[0] = detail::msDispatchIntType(rt, [&](auto tag) {
+            return detail::msRunIntGcdOrLcm<decltype(tag)>(a, b, rt, outD, false, "gcd", mr);
+        });
+        return;
+    }
+
+    if (isUnsignedIntegerType(rt)) {
+        throw Error("gcd: multi-output Bezout coefficients require signed integer or double inputs.",
+                    0, 0, "gcd", "", "numkit:gcd:unsupportedType");
+    }
+    if (outD.numel() == 0u) {
+        outs[0] = Value::forDims(outD, rt, mr);
+        outs[1] = Value::forDims(outD, rt, mr);
+        if (outs.size() >= 3u) outs[2] = Value::forDims(outD, rt, mr);
+        return;
+    }
+    if (rt == ValueType::DOUBLE) {
+        detail::msRunExtGcd<keel::f64>(a, b, ValueType::DOUBLE, outD, outs, mr);
+        return;
+    }
+    detail::msDispatchIntType(rt, [&](auto tag) {
+        using T = decltype(tag);
+        if constexpr (!keel::IsUnsigned<T>) {
+            detail::msRunExtGcd<T>(a, b, rt, outD, outs, mr);
+        }
+    });
+}
+
+Value isprime(const Value &x, keel::Allocator *mr)
+{
+    if (x.type() == ValueType::COMPLEX) {
+        throw Error("isprime: complex inputs are not supported.",
+                    0, 0, "isprime", "", "numkit:isprime:complex");
+    }
+    detail::msValidateReal(x, "isprime", "X", 1);
+    if (x.isEmpty()) return Value::forDims(x.dims(), ValueType::LOGICAL, mr);
+    if (x.isScalar()) {
+        keel::u8 flag = 0u;
+        const keel::f64 sv = x.toScalar();
+        stem::specfun::is_prime_f64_batch({&sv, 1u}, {&flag, 1u});
+        return Value::logicalScalar(flag != 0u, mr);
+    }
+    Value out = Value::forDimsUninit(x.dims(), ValueType::LOGICAL, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    stem::specfun::is_prime_f64_batch(xv, keel::MutArrayRef<keel::u8>(out.logicalDataMut(), x.numel()));
+    return out;
+}
+
+Value lcm(const Value &a, const Value &b, keel::Allocator *mr)
+{
+    const ValueType rt = detail::msPickIntMathType(a, b, "lcm");
+    Dims outD;
+    sys::validateBroadcastDimsOrThrow(a, b, outD, "lcm");
+    if (outD.numel() == 0u) return Value::forDims(outD, rt, mr);
+    if (rt == ValueType::DOUBLE) {
+        return detail::msRunIntGcdOrLcm<keel::f64>(a, b, rt, outD, true, "lcm", mr);
+    }
+    return detail::msDispatchIntType(rt, [&](auto tag) {
+        return detail::msRunIntGcdOrLcm<decltype(tag)>(a, b, rt, outD, true, "lcm", mr);
+    });
+}
+
+Value nchoosek(const Value &vOrN, const Value &k, keel::Allocator *mr)
+{
+    detail::msValidateReal(vOrN, "nchoosek", "v", 1);
+    const keel::f64 kv = argcheck::expectedReal(k, 2, "k", "nchoosek");
+    if (!keel::is_finite(kv) || kv < 0.0 || kv != keel::floor(kv)) {
+        throw Error("nchoosek: K must be a non-negative integer.",
+                    0, 0, "nchoosek", "", "numkit:nchoosek:badArg");
+    }
+    if (vOrN.isScalar()) {
+        const keel::f64 nv = argcheck::expectedReal(vOrN, 1, "n", "nchoosek");
+        if (!keel::is_finite(nv) || nv < 0.0 || nv != keel::floor(nv)) {
+            throw Error("nchoosek: arguments must be non-negative integers.",
+                        0, 0, "nchoosek", "", "numkit:nchoosek:badArg");
+        }
+        if (kv > nv) {
+            throw Error("nchoosek: k must satisfy 0 <= k <= n.",
+                        0, 0, "nchoosek", "", "numkit:nchoosek:kTooLarge");
+        }
+        return Value::scalar(
+            stem::specfun::nchoosek(keel::as<keel::u64>(nv), keel::as<keel::u64>(kv)), mr);
+    }
+
+    if (!vOrN.isEmpty() && !vOrN.dims().isVector()) {
+        throw Error("nchoosek: first argument must be a scalar or vector.",
+                    0, 0, "nchoosek", "", "numkit:nchoosek:notVector");
+    }
+    const keel::usize n = vOrN.numel();
+    if (kv > keel::as<keel::f64>(n)) {
+        throw Error("nchoosek: K must satisfy 0 <= K <= numel(V).",
+                    0, 0, "nchoosek", "", "numkit:nchoosek:kTooLarge");
+    }
+    const keel::usize ku = keel::as<keel::usize>(kv);
+    if (ku == 0u) return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+
+    const auto rowRes = stem::specfun::nchoosek_row_count(n, ku);
+    if (!rowRes) {
+        throw Error("nchoosek: result size exceeds supported range.",
+                    0, 0, "nchoosek", "", "numkit:nchoosek:tooLarge");
+    }
+    const keel::usize R = *rowRes;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> vd = vOrN.viewDouble(scratch);
+    Value out = Value::matrixUninit(R, ku, ValueType::DOUBLE, mr);
+    (void)stem::specfun::nchoosek_table(
+        vd, ku, keel::MutMatRef<keel::f64>({out.doubleDataMut(), R * ku}, R, ku), scratch.allocator());
+    return out;
+}
+
+Value perms(const Value &v, keel::Allocator *mr)
+{
+    if (v.type() == ValueType::COMPLEX) {
+        throw Error("perms: complex inputs are not supported.",
+                    0, 0, "perms", "", "numkit:perms:complex");
+    }
+    detail::msValidateReal(v, "perms", "v", 1);
+    if (v.isEmpty()) return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+    if (!v.dims().isVector()) {
+        throw Error("perms: argument must be a vector.",
+                    0, 0, "perms", "", "numkit:perms:notVector");
+    }
+    const keel::usize n = v.numel();
+    if (n > stem::specfun::kPermsMaxN) {
+        throw Error("perms: numel(v) > 11 is not supported (n! is too large).",
+                    0, 0, "perms", "", "numkit:perms:tooLarge");
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> vals = v.viewDouble(scratch);
+    const keel::usize totalRows = keel::as<keel::usize>(stem::specfun::factorial_u64(n));
+    Value out = Value::matrixUninit(totalRows, n, ValueType::DOUBLE, mr);
+    (void)stem::specfun::perms_table(
+        vals, keel::MutMatRef<keel::f64>({out.doubleDataMut(), totalRows * n}, totalRows, n),
+        scratch.allocator());
+    return out;
+}
+
+Value primes(const Value &n, keel::Allocator *mr)
+{
+    detail::msValidateReal(n, "primes", "n", 1);
+    const keel::f64 nv = argcheck::expectedReal(n, 1, "n", "primes");
+    if (!keel::is_finite(nv) || nv < 2.0) {
+        return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+    }
+    const keel::u64 N = keel::as<keel::u64>(keel::floor(nv));
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::u64> ps = stem::specfun::primes_up_to(N, scratch.allocator());
+    return Value::fromVector(ps.as_ref(), true, ValueType::DOUBLE, mr);
+}
+
+Value colperm(const Value &s, keel::Allocator *mr)
+{
+    argcheck::require(s, "colperm", "S", 1, argcheck::kNumericLogicalChar, argcheck::Attr::None);
+    const auto &d = s.dims();
+    if (d.ndim() > 2) {
+        throw Error("colperm: input must be 2-D.", 0, 0, "colperm", "", "numkit:colperm:rank");
+    }
+    const keel::usize rows = d.rows();
+    const keel::usize cols = d.cols();
+    if (cols == 0u) return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::usize> order(cols, scratch.allocator());
+    if (s.type() == ValueType::COMPLEX) {
+        (void)stem::specfun::colperm_order(
+            keel::MatRef<keel::c64>({s.complexData(), rows * cols}, rows, cols),
+            order.as_mut_ref(), scratch.allocator());
+    } else {
+        const keel::ArrayRef<keel::f64> sv = s.viewDouble(scratch);
+        (void)stem::specfun::colperm_order(
+            keel::MatRef<keel::f64>(sv, rows, cols), order.as_mut_ref(), scratch.allocator());
+    }
+    return Value::fromIndices0Based(order.as_ref(), true, mr);
+}
+
+Value symrcm(const Value &s, keel::Allocator *mr)
+{
+    argcheck::require(s, "symrcm", "S", 1, argcheck::kNumericLogicalChar, argcheck::Attr::None);
+    const auto &d = s.dims();
+    if (d.ndim() != 2 || d.rows() != d.cols()) {
+        throw Error("symrcm: S must be a square 2-D matrix.",
+                    0, 0, "symrcm", "", "numkit:symrcm:notSquare");
+    }
+    const keel::usize n = d.rows();
+    if (n == 0u) return Value::matrix(1u, 0u, ValueType::DOUBLE, mr);
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::usize> order(n, scratch.allocator());
+    if (s.type() == ValueType::COMPLEX) {
+        (void)stem::specfun::symrcm_order(
+            keel::MatRef<keel::c64>({s.complexData(), n * n}, n, n),
+            order.as_mut_ref(), scratch.allocator());
+    } else {
+        const keel::ArrayRef<keel::f64> sd = s.viewDouble(scratch);
+        (void)stem::specfun::symrcm_order(
+            keel::MatRef<keel::f64>(sd, n, n), order.as_mut_ref(), scratch.allocator());
+    }
+    return Value::fromIndices0Based(order.as_ref(), true, mr);
+}
+
+} // namespace numkit::math

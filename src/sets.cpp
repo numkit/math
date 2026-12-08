@@ -1,0 +1,427 @@
+// modules/math/src/sets.cpp
+//
+// Set operations: unique, ismember, setUnion, intersect, setdiff, setxor,
+// allunique, numunique, ismembertol, uniquetol.
+
+#include "math_data_internal.hpp"
+#include <numkit/math.hpp>
+
+#include <keel/arena.h>
+#include <keel/array.h>
+#include <keel/complex.h>
+#include <keel/core.h>
+#include <keel/format.h>
+#include <keel/memory.h>
+#include <keel/ref.h>
+#include <keel/string.h>
+
+#include <numkit/sys/coercions.hpp>
+#include <numkit/value/argcheck.hpp>
+#include <numkit/value/error.hpp>
+#include <numkit/value/value.hpp>
+#include <stem/stats.h>
+
+namespace numkit::math {
+namespace {
+
+bool binarySetAsColumn(const Value &a, const Value &b, stem::stats::BinarySetOp op) noexcept
+{
+    if (op == stem::stats::BinarySetOp::Diff) return !detail::mdIsRowVec(a);
+    if (a.isEmpty() && b.isEmpty()) return false;
+    return (!a.isEmpty() && !detail::mdIsRowVec(a)) || (!b.isEmpty() && !detail::mdIsRowVec(b));
+}
+
+void uniqueTextImpl(const Value &x, bool stable, bool last,
+                    keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const bool isRow = detail::mdIsRowVec(x) && x.dims().cols() > 1u;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    auto *sa = scratch.allocator();
+    keel::Array<keel::String> elems(sa);
+    detail::mdExtractTextElements(x, "unique", elems, sa);
+    const auto uniq = stem::stats::unique_indexed_str(elems.as_ref(), stable, last, sa);
+    outs[0] = detail::mdPackTextArray(uniq.values.as_ref(), x.type(), isRow, x.isEmpty(), mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromCol(uniq.ia_1based.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = Value::fromCol(uniq.ic_1based.as_ref(), mr);
+}
+
+void uniqueRowsImpl(const Value &xIn, bool stable, bool last,
+                    keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    detail::mdValidateRowsOp(xIn, "unique", "A", 1);
+    const ValueType origType = xIn.type();
+    const Value x = sys::widenToFloat64(xIn, mr);
+    const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
+    if (rows == 0u) {
+        outs[0] = sys::narrowDoubleToType(Value::matrix(0u, cols, ValueType::DOUBLE, mr), origType, mr);
+        if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        return;
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto res = stem::stats::unique_rows_f64(
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(x.doubleData(), rows * cols), rows, cols),
+        stable, last, outs.size() > 1u, scratch.allocator());
+    outs[0] = sys::narrowDoubleToType(
+        detail::mdPackRowsMatrix(res.rows_colmajor.as_ref(), res.out_rows, res.cols, mr), origType, mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
+}
+
+void setOpRowsImpl(const Value &aIn, const Value &bIn,
+                   stem::stats::BinarySetOp op, const char *fn,
+                   keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    detail::mdValidateRowsOp(aIn, fn, "A", 1);
+    detail::mdValidateRowsOp(bIn, fn, "B", 2);
+    const ValueType outType = sys::preservedSetOpType(aIn.type(), bIn.type());
+    const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
+    const keel::usize ar = a.dims().rows(), ac = a.dims().cols();
+    const keel::usize br = b.dims().rows(), bc = b.dims().cols();
+    if (ar > 0u && br > 0u && ac != bc)
+        throw Error(keel::format("{}: 'rows' inputs must have the same number of columns", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:rowsCols", fn));
+
+    const keel::usize cols = (ar > 0u) ? ac : bc;
+    const bool emptyRes = (op == stem::stats::BinarySetOp::Intersect || op == stem::stats::BinarySetOp::Diff)
+        ? (ar == 0u) : (ar + br == 0u);
+    if (emptyRes) {
+        outs[0] = sys::narrowDoubleToType(Value::matrix(0u, cols, ValueType::DOUBLE, mr), outType, mr);
+        if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        return;
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto res = stem::stats::set_op_rows_f64(
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>((ar > 0u) ? a.doubleData() : nullptr, ar * ac), ar, ac),
+        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>((br > 0u) ? b.doubleData() : nullptr, br * bc), br, bc),
+        op, outs.size() >= 2u, scratch.allocator());
+    outs[0] = sys::narrowDoubleToType(
+        detail::mdPackRowsMatrix(res.rows_colmajor.as_ref(), res.out_rows, res.cols, mr), outType, mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
+    if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(res.ib_1based.as_ref(), mr);
+}
+
+void setOpTextImpl(const Value &a, const Value &b, stem::stats::BinarySetOp op,
+                   bool stable, const char *fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    const ValueType outType = (a.type() == ValueType::STRING || b.type() == ValueType::STRING)
+        ? ValueType::STRING : ValueType::CELL;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    auto *sa = scratch.allocator();
+    keel::Array<keel::String> va(sa), vb(sa);
+    detail::mdExtractTextPair(a, b, fn, va, vb, sa);
+    const auto res = stem::stats::set_op_str(va.as_ref(), vb.as_ref(), op, stable, sa);
+    outs[0] = detail::mdPackTextArray(res.as_ref(), outType, !binarySetAsColumn(a, b, op), res.empty(), mr);
+    if (outs.size() >= 2u) {
+        const auto idx = stem::stats::set_op_indices_str(op, va.as_ref(), vb.as_ref(), res.as_ref(), outs.size() >= 3u, sa);
+        outs[1] = Value::fromCol(idx.ia_1based.as_ref(), mr);
+        if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(idx.ib_1based.as_ref(), mr);
+    }
+}
+
+void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> opts,
+                     stem::stats::BinarySetOp op, const char *fn,
+                     keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    if (opts.size() > 2u) argcheck::checkNargin(2u + opts.size(), 2u, 4u, fn);
+
+    bool useRows = false, stable = false, last = false;
+    detail::mdParseSetFlags(opts, fn, true, false, useRows, stable, last);
+    if (useRows) { setOpRowsImpl(aIn, bIn, op, fn, outs, mr); return; }
+    if (detail::mdIsTextContainer(aIn) || detail::mdIsTextContainer(bIn)) {
+        setOpTextImpl(aIn, bIn, op, stable, fn, outs, mr);
+        return;
+    }
+    argcheck::require(aIn, fn, "A", 1, argcheck::kNumericLogicalChar);
+    argcheck::require(bIn, fn, "B", 2, argcheck::kNumericLogicalChar);
+
+    const ValueType outType = sys::preservedSetOpType(aIn.type(), bIn.type());
+    const bool singleCpx = (aIn.isComplex() || bIn.isComplex()) &&
+                           (!aIn.isComplex() || aIn.isSingleComplex()) &&
+                           (!bIn.isComplex() || bIn.isSingleComplex());
+    const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
+    const bool asCol = binarySetAsColumn(aIn, bIn, op);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+
+    if (a.isComplex() || b.isComplex()) {
+        const auto av = a.viewComplex(scratch), bv = b.viewComplex(scratch);
+        const auto out = stem::stats::set_op_c64(av, bv, op, stable, scratch.allocator());
+        Value res = Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
+        outs[0] = detail::mdNarrowSetOp(keel::move(res), outType, singleCpx, mr);
+        if (outs.size() >= 2u) {
+            const auto idx = stem::stats::set_op_indices_c64(op, av, bv, out.as_ref(), outs.size() >= 3u, scratch.allocator());
+            outs[1] = Value::fromCol(idx.ia_1based.as_ref(), mr);
+            if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(idx.ib_1based.as_ref(), mr);
+        }
+        return;
+    }
+
+    const auto av = a.viewDouble(scratch), bv = b.viewDouble(scratch);
+    const auto out = stem::stats::set_op_f64(av, bv, op, stable, scratch.allocator());
+    Value res = out.empty() ? Value::matrix(0u, 0u, ValueType::DOUBLE, mr)
+                            : Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
+    if (outs.size() >= 2u) {
+        const auto idx = stem::stats::set_op_indices_f64(op, av, bv, out.as_ref(), outs.size() >= 3u, scratch.allocator());
+        outs[1] = Value::fromCol(idx.ia_1based.as_ref(), mr);
+        if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(idx.ib_1based.as_ref(), mr);
+    }
+    outs[0] = sys::narrowDoubleToType(keel::move(res), outType, mr);
+}
+
+keel::f64 parseTolArg(keel::ArrayRef<Value> opts, const char *fn, keel::i32 argPos)
+{
+    if (opts.empty()) return 1e-6;
+    if (opts.size() > 1u)
+        argcheck::checkNargin(argPos - 1 + keel::as<keel::i32>(opts.size()), 1u, keel::as<keel::usize>(argPos), fn);
+    if (opts[0].isEmpty()) return 1e-6;
+    const keel::f64 tol = argcheck::expectedReal(opts[0], argPos, "tol", fn);
+    argcheck::expectedNonNegative(tol, argPos, "tol", fn);
+    if (!keel::is_finite(tol))
+        throw Error(keel::format("{}: tol must be finite", fn), 0, 0, fn, "", keel::format("numkit:{}:tolNotFinite", fn));
+    return tol;
+}
+
+} // namespace
+
+void unique(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    if (opts.size() > 3u) argcheck::checkNargin(1u + opts.size(), 1u, 4u, "unique");
+
+    bool useRows = false, stable = false, last = false;
+    detail::mdParseSetFlags(opts, "unique", true, true, useRows, stable, last);
+    if (useRows) { uniqueRowsImpl(xIn, stable, last, outs, mr); return; }
+    if (detail::mdIsTextContainer(xIn)) { uniqueTextImpl(xIn, stable, last, outs, mr); return; }
+
+    argcheck::require(xIn, "unique", "A", 1, argcheck::kNumericLogicalChar);
+    const ValueType origType = xIn.type();
+    const bool asCol = !detail::mdIsRowVec(xIn);
+    if (xIn.isEmpty()) {
+        outs[0] = detail::mdEmptySetVec(xIn, origType, mr);
+        if (xIn.isComplex() && xIn.isSingleComplex()) outs[0].setSingleComplex(true);
+        if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        return;
+    }
+
+    const Value x = sys::widenToFloat64(xIn, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    if (x.isComplex()) {
+        const auto res = stem::stats::unique_indexed_c64(
+            keel::ArrayRef<keel::c64>(x.complexData(), x.numel()), stable, last, scratch.allocator());
+        outs[0] = detail::mdNarrowSetOp(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr),
+                                        origType, xIn.isSingleComplex(), mr);
+        if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
+        if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
+        return;
+    }
+    if (outs.size() == 1u && !(stable && last)) {
+        const auto out = stem::stats::unique_f64(keel::ArrayRef<keel::f64>(x.doubleData(), x.numel()), stable, scratch.allocator());
+        outs[0] = sys::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+        return;
+    }
+    const auto res = stem::stats::unique_indexed_f64(
+        keel::ArrayRef<keel::f64>(x.doubleData(), x.numel()), stable, last, scratch.allocator());
+    outs[0] = sys::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
+}
+
+Value unique(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; unique(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+void ismember(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> opts,
+              keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    if (opts.size() > 2u) argcheck::checkNargin(2u + opts.size(), 2u, 4u, "ismember");
+
+    bool useRows = false, stable = false, last = false;
+    detail::mdParseSetFlags(opts, "ismember", false, false, useRows, stable, last);
+    if (useRows) {
+        detail::mdValidateRowsOp(aIn, "ismember", "A", 1);
+        detail::mdValidateRowsOp(bIn, "ismember", "B", 2);
+        const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
+        const keel::usize ar = a.dims().rows(), ac = a.dims().cols(), br = b.dims().rows(), bc = b.dims().cols();
+        if (ar > 0u && br > 0u && ac != bc)
+            throw Error("ismember: 'rows' inputs must have the same number of columns", 0, 0, "ismember", "", "numkit:ismember:rowsCols");
+        Value tf = Value::matrix(ar, 1u, ValueType::LOGICAL, mr);
+        Value loc = (outs.size() >= 2u) ? Value::matrix(ar, 1u, ValueType::DOUBLE, mr) : Value();
+        keel::MutArrayRef<keel::f64> loRef = (outs.size() >= 2u && ar > 0u) ? keel::MutArrayRef<keel::f64>(loc.doubleDataMut(), ar) : keel::MutArrayRef<keel::f64>{};
+        if (ar > 0u) {
+            keel::ArenaTemp scratch = keel::get_scratch(mr);
+            stem::stats::ismember_rows_f64(
+                keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.doubleData(), ar * ac), ar, ac),
+                keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>((br > 0u) ? b.doubleData() : nullptr, br * bc), br, bc),
+                keel::MutArrayRef<keel::u8>(tf.logicalDataMut(), ar), loRef, scratch.allocator());
+        }
+        outs[0] = keel::move(tf);
+        if (outs.size() >= 2u) outs[1] = keel::move(loc);
+        return;
+    }
+
+    if (detail::mdIsTextContainer(aIn) || detail::mdIsTextContainer(bIn)) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        auto *sa = scratch.allocator();
+        keel::Array<keel::String> va(sa), vb(sa);
+        detail::mdExtractTextPair(aIn, bIn, "ismember", va, vb, sa);
+        const keel::usize na = va.size();
+        const Dims outDims = (aIn.type() == ValueType::CHAR) ? Dims(1u, 1u) : aIn.dims();
+        Value tf = Value::forDims(outDims, ValueType::LOGICAL, mr);
+        Value loc = (outs.size() >= 2u) ? Value::forDims(outDims, ValueType::DOUBLE, mr) : Value();
+        keel::MutArrayRef<keel::f64> loRef = (outs.size() >= 2u && na > 0u) ? keel::MutArrayRef<keel::f64>(loc.doubleDataMut(), na) : keel::MutArrayRef<keel::f64>{};
+        if (na > 0u) stem::stats::ismember_str(va.as_ref(), vb.as_ref(), keel::MutArrayRef<keel::u8>(tf.logicalDataMut(), na), loRef, sa);
+        outs[0] = keel::move(tf);
+        if (outs.size() >= 2u) outs[1] = keel::move(loc);
+        return;
+    }
+
+    argcheck::require(aIn, "ismember", "A", 1, argcheck::kNumericLogicalChar);
+    argcheck::require(bIn, "ismember", "B", 2, argcheck::kNumericLogicalChar);
+    const keel::usize na = aIn.numel();
+    Value tf = Value::like(aIn, ValueType::LOGICAL, mr);
+    Value loc = (outs.size() >= 2u) ? Value::like(aIn, ValueType::DOUBLE, mr) : Value();
+    keel::MutArrayRef<keel::f64> loRef = (outs.size() >= 2u && na > 0u) ? keel::MutArrayRef<keel::f64>(loc.doubleDataMut(), na) : keel::MutArrayRef<keel::f64>{};
+    if (na > 0u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        if (aIn.isComplex() || bIn.isComplex())
+            stem::stats::ismember_c64(aIn.viewComplex(scratch), bIn.viewComplex(scratch), keel::MutArrayRef<keel::u8>(tf.logicalDataMut(), na), loRef, scratch.allocator());
+        else
+            stem::stats::ismember_f64(aIn.viewDouble(scratch), bIn.viewDouble(scratch), keel::MutArrayRef<keel::u8>(tf.logicalDataMut(), na), loRef, scratch.allocator());
+    }
+    outs[0] = keel::move(tf);
+    if (outs.size() >= 2u) outs[1] = keel::move(loc);
+}
+
+Value ismember(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; ismember(a, b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+void setUnion(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{ setOpBinaryImpl(a, b, opts, stem::stats::BinarySetOp::Union, "union", outs, mr); }
+Value setUnion(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; setUnion(a, b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+void intersect(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{ setOpBinaryImpl(a, b, opts, stem::stats::BinarySetOp::Intersect, "intersect", outs, mr); }
+Value intersect(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; intersect(a, b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+void setdiff(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{ setOpBinaryImpl(a, b, opts, stem::stats::BinarySetOp::Diff, "setdiff", outs, mr); }
+Value setdiff(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; setdiff(a, b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+void setxor(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{ setOpBinaryImpl(a, b, opts, stem::stats::BinarySetOp::Xor, "setxor", outs, mr); }
+Value setxor(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; setxor(a, b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+Value allunique(const Value &xIn, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    if (opts.size() > 1u) argcheck::checkNargin(1u + opts.size(), 1u, 2u, "allunique");
+    bool useRows = false, stable = false, last = false;
+    detail::mdParseSetFlags(opts, "allunique", false, false, useRows, stable, last);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    if (useRows) {
+        detail::mdValidateRowsOp(xIn, "allunique", "A", 1);
+        const Value x = sys::widenToFloat64(xIn, mr);
+        const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
+        if (rows <= 1u) return Value::logicalScalar(true, mr);
+        const auto res = stem::stats::unique_rows_f64(
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(x.doubleData(), rows * cols), rows, cols),
+            false, false, false, scratch.allocator());
+        return Value::logicalScalar(res.out_rows == rows, mr);
+    }
+    if (detail::mdIsTextContainer(xIn)) {
+        keel::Array<keel::String> elems(scratch.allocator());
+        detail::mdExtractTextElements(xIn, "allunique", elems, scratch.allocator());
+        return Value::logicalScalar(stem::stats::allunique_str(elems.as_ref(), scratch.allocator()), mr);
+    }
+    argcheck::require(xIn, "allunique", "A", 1, argcheck::kNumericLogicalChar);
+    if (xIn.numel() <= 1u) return Value::logicalScalar(true, mr);
+    if (xIn.isComplex()) return Value::logicalScalar(stem::stats::allunique_c64(xIn.viewComplex(scratch), scratch.allocator()), mr);
+    return Value::logicalScalar(stem::stats::allunique_f64(xIn.viewDouble(scratch), scratch.allocator()), mr);
+}
+
+Value numunique(const Value &xIn, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    if (opts.size() > 1u) argcheck::checkNargin(1u + opts.size(), 1u, 2u, "numunique");
+    bool useRows = false, stable = false, last = false;
+    detail::mdParseSetFlags(opts, "numunique", false, false, useRows, stable, last);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    if (useRows) {
+        detail::mdValidateRowsOp(xIn, "numunique", "A", 1);
+        const Value x = sys::widenToFloat64(xIn, mr);
+        const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
+        if (rows == 0u) return Value::scalar(0.0, mr);
+        const auto res = stem::stats::unique_rows_f64(
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(x.doubleData(), rows * cols), rows, cols),
+            false, false, false, scratch.allocator());
+        return Value::scalar(keel::as<keel::f64>(res.out_rows), mr);
+    }
+    if (detail::mdIsTextContainer(xIn)) {
+        keel::Array<keel::String> elems(scratch.allocator());
+        detail::mdExtractTextElements(xIn, "numunique", elems, scratch.allocator());
+        return Value::scalar(keel::as<keel::f64>(stem::stats::numunique_str(elems.as_ref(), scratch.allocator())), mr);
+    }
+    argcheck::require(xIn, "numunique", "A", 1, argcheck::kNumericLogicalChar);
+    if (xIn.numel() == 0u) return Value::scalar(0.0, mr);
+    if (xIn.isComplex()) return Value::scalar(keel::as<keel::f64>(stem::stats::numunique_c64(xIn.viewComplex(scratch), scratch.allocator())), mr);
+    return Value::scalar(keel::as<keel::f64>(stem::stats::numunique_f64(xIn.viewDouble(scratch), scratch.allocator())), mr);
+}
+
+void ismembertol(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> opts,
+                 keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    argcheck::requireNumericOrLogical(aIn, "ismembertol", "A", 1, argcheck::Attr::Real);
+    argcheck::requireNumericOrLogical(bIn, "ismembertol", "B", 2, argcheck::Attr::Real);
+    const keel::f64 tol = parseTolArg(opts, "ismembertol", 3);
+    const keel::usize na = aIn.numel();
+    Value tf = Value::like(aIn, ValueType::LOGICAL, mr);
+    Value loc = (outs.size() >= 2u) ? Value::like(aIn, ValueType::DOUBLE, mr) : Value();
+    keel::MutArrayRef<keel::f64> loRef = (outs.size() >= 2u && na > 0u) ? keel::MutArrayRef<keel::f64>(loc.doubleDataMut(), na) : keel::MutArrayRef<keel::f64>{};
+    if (na > 0u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        stem::stats::ismembertol_f64(aIn.viewDouble(scratch), bIn.viewDouble(scratch), tol,
+                                     keel::MutArrayRef<keel::u8>(tf.logicalDataMut(), na), loRef);
+    }
+    outs[0] = keel::move(tf);
+    if (outs.size() >= 2u) outs[1] = keel::move(loc);
+}
+
+Value ismembertol(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; ismembertol(a, b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+void uniquetol(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+{
+    if (outs.empty()) return;
+    argcheck::requireNumericOrLogical(xIn, "uniquetol", "A", 1, argcheck::Attr::Real);
+    const keel::f64 tol = parseTolArg(opts, "uniquetol", 2);
+    const bool asCol = !detail::mdIsRowVec(xIn);
+    const ValueType origType = xIn.type();
+    if (xIn.numel() == 0u) {
+        outs[0] = detail::mdEmptySetVec(xIn, origType, mr);
+        if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        return;
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto xv = xIn.viewDouble(scratch);
+    if (outs.size() == 1u) {
+        const auto out = stem::stats::uniquetol_f64(xv, tol, scratch.allocator());
+        outs[0] = sys::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+        return;
+    }
+    const auto res = stem::stats::uniquetol_indexed_f64(xv, tol, scratch.allocator());
+    outs[0] = sys::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+    if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
+}
+
+Value uniquetol(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{ Value out; uniquetol(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+
+} // namespace numkit::math
