@@ -105,6 +105,24 @@ inline Value msMapRealUnary(const Value &x, keel::StringRef fnName, ScalarFn fn,
     return sys::mapUnaryDouble(x, fn, mr, true);
 }
 
+inline void msBroadcastShape(const Dims &a, const Dims &b, Dims &out, keel::StringRef fnName)
+{
+    const keel::i32 na = a.ndim();
+    const keel::i32 nb = b.ndim();
+    const keel::i32 nOut = keel::max(na, nb);
+    keel::usize buf[Dims::kMaxRank]{};
+    for (keel::i32 i = 0; i < nOut; ++i) {
+        const keel::usize da = (i < na) ? a.dim(i) : 1u;
+        const keel::usize db = (i < nb) ? b.dim(i) : 1u;
+        if (da != db && da != 1u && db != 1u) {
+            throw Error(keel::format("{}: input dimensions must broadcast compatibly.", fnName),
+                        0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
+        }
+        buf[i] = (da == 1u) ? db : da;
+    }
+    out = Dims(buf, nOut);
+}
+
 template <bool IsComplex = false, typename BinFn>
 inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef fnName,
                                keel::StringRef nameA, keel::StringRef nameB,
@@ -114,7 +132,7 @@ inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef f
     msValidateReal(b, fnName, nameB, 2);
     const bool wantSingle = (a.type() == ValueType::SINGLE || b.type() == ValueType::SINGLE);
     Dims outD;
-    sys::validateBroadcastDimsOrThrow(a, b, outD, fnName.data());
+    msBroadcastShape(a.dims(), b.dims(), outD, fnName);
     if (outD.numel() == 0u) {
         Value r = Value::forDims(outD, IsComplex ? ValueType::COMPLEX : (wantSingle ? ValueType::SINGLE : ValueType::DOUBLE), mr);
         if constexpr (IsComplex) if (wantSingle) r.setSingleComplex(true);
@@ -154,11 +172,8 @@ inline Value msBroadcastTernary(const Value &a, const Value &b, const Value &c, 
     msValidateReal(c, fnName, nameC, 3);
     const bool wantSingle = (a.type() == ValueType::SINGLE || b.type() == ValueType::SINGLE || c.type() == ValueType::SINGLE);
     Dims abD, outD;
-    sys::validateBroadcastDimsOrThrow(a, b, abD, fnName.data());
-    if (!broadcastDimsND(abD, c.dims(), outD)) {
-        throw Error(keel::format("{}: input dimensions must broadcast compatibly.", fnName),
-                    0, 0, fnName, "", keel::format("numkit:{}:size", fnName));
-    }
+    msBroadcastShape(a.dims(), b.dims(), abD, fnName);
+    msBroadcastShape(abD, c.dims(), outD, fnName);
     const keel::usize nOut = outD.numel();
     if (nOut == 0u) return Value::forDims(outD, wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
     if (nOut == 1u) return sys::narrowDoubleToSingleIf(Value::scalar(fn(a.toScalar(), b.toScalar(), c.toScalar()), mr), wantSingle, mr);

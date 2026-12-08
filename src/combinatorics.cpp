@@ -64,7 +64,7 @@ void gcd(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Al
 {
     const ValueType rt = detail::msPickIntMathType(a, b, "gcd");
     Dims outD;
-    sys::validateBroadcastDimsOrThrow(a, b, outD, "gcd");
+    detail::msBroadcastShape(a.dims(), b.dims(), outD, "gcd");
     if (outs.empty()) return;
 
     if (outs.size() == 1u) {
@@ -129,7 +129,7 @@ Value lcm(const Value &a, const Value &b, keel::Allocator *mr)
 {
     const ValueType rt = detail::msPickIntMathType(a, b, "lcm");
     Dims outD;
-    sys::validateBroadcastDimsOrThrow(a, b, outD, "lcm");
+    detail::msBroadcastShape(a.dims(), b.dims(), outD, "lcm");
     if (outD.numel() == 0u) return Value::forDims(outD, rt, mr);
     if (rt == ValueType::DOUBLE) {
         return detail::msRunIntGcdOrLcm<keel::f64>(a, b, rt, outD, true, "lcm", mr);

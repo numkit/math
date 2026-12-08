@@ -180,6 +180,13 @@ TEST(MathCppApiTest, SpecfunAndCombinatoricsApis)
     EXPECT_NEAR(g.toScalar(), 6.0, 1e-12);
     EXPECT_NEAR(48.0 * u.toScalar() + 18.0 * v.toScalar(), 6.0, 1e-12);
     EXPECT_EQ(math::primes(Value::scalar(10.0)).numel(), 4u);
+
+    Value emp = Value::matrix(0u, 0u, ValueType::DOUBLE);
+    EXPECT_TRUE(math::besselj(Value::scalar(0.0), emp).isEmpty());
+    EXPECT_TRUE(math::gammainc(emp, Value::scalar(1.0)).isEmpty());
+    EXPECT_TRUE(math::betainc(emp, Value::scalar(1.0), Value::scalar(1.0)).isEmpty());
+    EXPECT_TRUE(math::gcd(Value::scalar(0.0), emp).isEmpty());
+    EXPECT_TRUE(math::lcm(Value::scalar(1.0), emp).isEmpty());
 }
 
 TEST(MathCppApiTest, SetsHistGroupApis)
