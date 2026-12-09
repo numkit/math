@@ -40,7 +40,7 @@ Value factor(const Value &n, keel::Allocator *mr)
 
 Value factorial(const Value &n, keel::Allocator *mr)
 {
-    if (n.type() == ValueType::COMPLEX) {
+    if (n.isComplex()) {
         throw Error("factorial: complex inputs are not supported.",
                     0, 0, "factorial", "", "numkit:factorial:complex");
     }
@@ -106,7 +106,7 @@ void gcd(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Al
 
 Value isprime(const Value &x, keel::Allocator *mr)
 {
-    if (x.type() == ValueType::COMPLEX) {
+    if (x.isComplex()) {
         throw Error("isprime: complex inputs are not supported.",
                     0, 0, "isprime", "", "numkit:isprime:complex");
     }
@@ -189,7 +189,7 @@ Value nchoosek(const Value &vOrN, const Value &k, keel::Allocator *mr)
 
 Value perms(const Value &v, keel::Allocator *mr)
 {
-    if (v.type() == ValueType::COMPLEX) {
+    if (v.isComplex()) {
         throw Error("perms: complex inputs are not supported.",
                     0, 0, "perms", "", "numkit:perms:complex");
     }
@@ -240,9 +240,9 @@ Value colperm(const Value &s, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> order(cols, scratch.allocator());
-    if (s.type() == ValueType::COMPLEX) {
+    if (s.isComplex()) {
         (void)stem::specfun::colperm_order(
-            keel::MatRef<keel::c64>({s.complexData(), rows * cols}, rows, cols),
+            keel::MatRef<keel::c64>(s.viewComplex(scratch), rows, cols),
             order.as_mut_ref(), scratch.allocator());
     } else {
         const keel::ArrayRef<keel::f64> sv = s.viewDouble(scratch);
@@ -265,9 +265,9 @@ Value symrcm(const Value &s, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> order(n, scratch.allocator());
-    if (s.type() == ValueType::COMPLEX) {
+    if (s.isComplex()) {
         (void)stem::specfun::symrcm_order(
-            keel::MatRef<keel::c64>({s.complexData(), n * n}, n, n),
+            keel::MatRef<keel::c64>(s.viewComplex(scratch), n, n),
             order.as_mut_ref(), scratch.allocator());
     } else {
         const keel::ArrayRef<keel::f64> sd = s.viewDouble(scratch);

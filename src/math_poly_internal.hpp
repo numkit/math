@@ -65,9 +65,7 @@ inline Value mp_packComplexOrRealCol(keel::ArrayRef<keel::c64> v, keel::f64 relT
         if (n > 0u) keel::vmath::real(v.data(), out.doubleDataMut(), n);
         return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
-    Value out = Value::fromCol(v, mr);
-    if (wantSingle) out.setSingleComplex(true);
-    return out;
+    return sys::narrowDoubleToSingleIf(Value::fromCol(v, mr), wantSingle, mr);
 }
 
 inline Value mp_packDirectTerm(keel::ArrayRef<keel::f64> k, keel::Allocator *mr)
@@ -98,7 +96,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
         throw Error("poly: matrix must be square (use poly(roots) for vector input)",
                     0, 0, "poly", "", "numkit:poly:notSquare");
     }
-    const bool wantSingle = (a.type() == ValueType::SINGLE);
+    const bool wantSingle = (a.type() == ValueType::SINGLE || a.type() == ValueType::COMPLEX_SINGLE);
     if (n == 0u) {
         Value out = Value::matrix(1u, 1u, ValueType::DOUBLE, mr);
         out.doubleDataMut()[0] = 1.0;
@@ -135,8 +133,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
     }
     Value out = Value::matrixUninit(1u, n + 1u, ValueType::COMPLEX, mr);
     (void)stem::poly::from_roots_into(evals.as_ref(), {out.complexDataMut(), n + 1u});
-    if (wantSingle) out.setSingleComplex(true);
-    return sys::narrowComplexIfReal(out, mr);
+    return sys::narrowComplexIfReal(sys::narrowDoubleToSingleIf(out, wantSingle, mr), mr);
 }
 
 inline stem::poly::LatticeMode mp_parseLatticeMode(const Value &arg)
@@ -154,7 +151,7 @@ inline stem::poly::LatticeMode mp_parseLatticeMode(const Value &arg)
 }
 
 inline Value mp_allocInterpResult(const Value &xq, keel::usize nq, ValueType vt,
-                                  bool outSingleComplex, keel::Allocator *mr)
+                                  keel::Allocator *mr)
 {
     Value out;
     if (!xq.dims().is3D() && xq.dims().ndim() <= 2 && (xq.dims().isVector() || xq.isScalar())) {
@@ -164,8 +161,6 @@ inline Value mp_allocInterpResult(const Value &xq, keel::usize nq, ValueType vt,
     } else {
         out = createForDimsUninit(xq.dims(), vt, mr);
     }
-    if (vt == ValueType::COMPLEX && outSingleComplex)
-        out.setSingleComplex(true);
     return out;
 }
 

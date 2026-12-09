@@ -343,12 +343,12 @@ Value dist(const Value &w, const Value &p, keel::Allocator *mr)
     if (p.isUnset()) {
         const keel::usize r = w.dims().rows(), q = w.dims().cols();
         if (w.isComplex()) {
+            const bool wantSingle = (w.type() == ValueType::COMPLEX_SINGLE);
             Value z = Value::matrixUninit(q, q, ValueType::COMPLEX, mr);
-            if (w.isSingleComplex()) z.setSingleComplex(true);
             stem::stats::nn_dist_self_c64(
                 keel::MatRef<keel::c64>(w.viewComplex(scratch), r, q),
                 keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.complexDataMut(), q * q), q, q));
-            return z;
+            return sys::narrowDoubleToSingleIf(z, wantSingle, mr);
         }
         Value z = Value::matrixUninit(q, q, ValueType::DOUBLE, mr);
         stem::stats::nn_dist_self_f64(

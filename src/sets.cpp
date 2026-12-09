@@ -138,9 +138,6 @@ void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> o
     argcheck::require(bIn, fn, "B", 2, argcheck::kNumericLogicalChar);
 
     const ValueType outType = sys::preservedSetOpType(aIn.type(), bIn.type());
-    const bool singleCpx = (aIn.isComplex() || bIn.isComplex()) &&
-                           (!aIn.isComplex() || aIn.isSingleComplex()) &&
-                           (!bIn.isComplex() || bIn.isSingleComplex());
     const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
     const bool asCol = binarySetAsColumn(aIn, bIn, op);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -149,7 +146,7 @@ void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> o
         const auto av = a.viewComplex(scratch), bv = b.viewComplex(scratch);
         const auto out = stem::stats::set_op_c64(av, bv, op, stable, scratch.allocator());
         Value res = Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
-        outs[0] = detail::mdNarrowSetOp(keel::move(res), outType, singleCpx, mr);
+        outs[0] = detail::mdNarrowSetOp(keel::move(res), outType, mr);
         if (outs.size() >= 2u) {
             const auto idx = stem::stats::set_op_indices_c64(op, av, bv, out.as_ref(), outs.size() >= 3u, scratch.allocator());
             outs[1] = Value::fromCol(idx.ia_1based.as_ref(), mr);
@@ -200,7 +197,6 @@ void unique(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     const bool asCol = !detail::mdIsRowVec(xIn);
     if (xIn.isEmpty()) {
         outs[0] = detail::mdEmptySetVec(xIn, origType, mr);
-        if (xIn.isComplex() && xIn.isSingleComplex()) outs[0].setSingleComplex(true);
         if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         return;
@@ -212,7 +208,7 @@ void unique(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         const auto res = stem::stats::unique_indexed_c64(
             keel::ArrayRef<keel::c64>(x.complexData(), x.numel()), stable, last, scratch.allocator());
         outs[0] = detail::mdNarrowSetOp(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr),
-                                        origType, xIn.isSingleComplex(), mr);
+                                        origType, mr);
         if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
         if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
         return;

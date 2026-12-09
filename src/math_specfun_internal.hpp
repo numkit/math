@@ -62,8 +62,9 @@ inline Value msComputeIerr(const Value &w, keel::Allocator *mr)
     Value out = Value::forDimsUninit(w.dims(), ValueType::DOUBLE, mr);
     keel::f64 *dst = out.doubleDataMut();
     if (w.isComplex()) {
-        const keel::c64 *src = w.complexData();
-        for (keel::usize i = 0u; i < n; ++i) dst[i] = msIerrC64(src[i]);
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const auto wv = w.viewComplex(scratch);
+        for (keel::usize i = 0u; i < n; ++i) dst[i] = msIerrC64(wv[i]);
     } else {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const auto wv = w.viewDouble(scratch);
@@ -134,15 +135,14 @@ inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef f
     Dims outD;
     msBroadcastShape(a.dims(), b.dims(), outD, fnName);
     if (outD.numel() == 0u) {
-        Value r = Value::forDims(outD, IsComplex ? ValueType::COMPLEX : (wantSingle ? ValueType::SINGLE : ValueType::DOUBLE), mr);
-        if constexpr (IsComplex) if (wantSingle) r.setSingleComplex(true);
-        return r;
+        const ValueType vt = IsComplex
+            ? (wantSingle ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX)
+            : (wantSingle ? ValueType::SINGLE : ValueType::DOUBLE);
+        return Value::forDims(outD, vt, mr);
     }
     if (outD.numel() == 1u) {
         if constexpr (IsComplex) {
-            Value r = Value::complexScalar(fn(a.toScalar(), b.toScalar()), mr);
-            if (wantSingle) r.setSingleComplex(true);
-            return r;
+            return sys::narrowDoubleToSingleIf(Value::complexScalar(fn(a.toScalar(), b.toScalar()), mr), wantSingle, mr);
         } else {
             return sys::narrowDoubleToSingleIf(Value::scalar(fn(a.toScalar(), b.toScalar()), mr), wantSingle, mr);
         }
@@ -152,9 +152,8 @@ inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef f
     const auto bv = b.viewDouble(scratch);
     if constexpr (IsComplex) {
         Value out = Value::forDimsUninit(outD, ValueType::COMPLEX, mr);
-        if (wantSingle) out.setSingleComplex(true);
         sys::runValueBroadcast(av.data(), a.dims(), bv.data(), b.dims(), out.complexDataMut(), outD, fn);
-        return out;
+        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
     } else {
         Value out = Value::forDimsUninit(outD, ValueType::DOUBLE, mr);
         sys::runValueBroadcast(av.data(), a.dims(), bv.data(), b.dims(), out.doubleDataMut(), outD, fn);
@@ -215,9 +214,8 @@ inline Value msEvalCosint(const Value &x, keel::Allocator *mr)
     const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
     if (stem::specfun::cosint_has_negative(xv)) {
         Value out = Value::forDimsUninit(x.dims(), ValueType::COMPLEX, mr);
-        if (wantSingle) out.setSingleComplex(true);
         stem::specfun::cosint_c64_batch(xv, keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()));
-        return out;
+        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
     if (x.isScalar()) return sys::narrowDoubleToSingleIf(Value::scalar(stem::specfun::cosint_real(xv[0]), mr), wantSingle, mr);
     Value out = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
@@ -239,17 +237,14 @@ inline Value msEvalAiry(const Value &z, keel::i32 k, bool scale, keel::Allocator
     }
     if (!needCx) return sys::mapUnaryDouble(z, [ak, scale](keel::f64 v) { return stem::specfun::airy(v, ak, scale); }, mr, true);
     if (z.isScalar()) {
-        Value r = Value::complexScalar(stem::specfun::airy_c64(z.toScalar(), ak, true), mr);
-        if (wantSingle) r.setSingleComplex(true);
-        return r;
+        return sys::narrowDoubleToSingleIf(Value::complexScalar(stem::specfun::airy_c64(z.toScalar(), ak, true), mr), wantSingle, mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto zv = z.viewDouble(scratch);
     Value out = Value::forDimsUninit(z.dims(), ValueType::COMPLEX, mr);
-    if (wantSingle) out.setSingleComplex(true);
     keel::c64 *dst = out.complexDataMut();
     for (keel::usize i = 0u; i < zv.size(); ++i) dst[i] = stem::specfun::airy_c64(zv[i], ak, true);
-    return out;
+    return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 inline Value msEvalLegendre(keel::i32 n, const Value &x, stem::specfun::LegendreNorm norm, keel::Allocator *mr)

@@ -67,29 +67,31 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
     }
 
     const bool outSingle = (x.type() == ValueType::SINGLE || y.type() == ValueType::SINGLE ||
-                            xq.type() == ValueType::SINGLE || y.isSingleComplex());
+                            xq.type() == ValueType::SINGLE || x.type() == ValueType::COMPLEX_SINGLE ||
+                            y.type() == ValueType::COMPLEX_SINGLE || xq.type() == ValueType::COMPLEX_SINGLE);
     auto makeOut = [&](ValueType vt) -> Value {
-        return yIsVector ? detail::mp_allocInterpResult(xq, nq, vt, outSingle, mr)
+        return yIsVector ? detail::mp_allocInterpResult(xq, nq, vt, mr)
                          : Value::matrixUninit(nq, yc, vt, mr);
     };
 
     if (nq == 0u) {
-        return makeOut(y.isComplex() ? ValueType::COMPLEX
-                                     : (outSingle ? ValueType::SINGLE : ValueType::DOUBLE));
+        return makeOut(y.isComplex()
+                           ? (outSingle ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX)
+                           : (outSingle ? ValueType::SINGLE : ValueType::DOUBLE));
     }
 
     keel::Error err = keel::Error::ok();
     if (y.isComplex()) {
         Value out = makeOut(ValueType::COMPLEX);
         err = stem::interp::interp1_cols_c64(
-            xv, keel::MatRef<keel::c64>({y.complexData(), n * yc}, n, yc), xqv, opts,
+            xv, keel::MatRef<keel::c64>(y.viewComplex(scratch), n, yc), xqv, opts,
             keel::MutMatRef<keel::c64>({out.complexDataMut(), nq * yc}, nq, yc),
             scratch.allocator());
         if (!err.is_ok()) {
             throw Error("interp1: sample points X must be finite and strictly increasing",
                         0, 0, "interp1", "", "numkit:interp1:invalidGrid");
         }
-        return out;
+        return sys::narrowDoubleToSingleIf(out, outSingle, mr);
     }
 
     if (outSingle) {
@@ -314,7 +316,7 @@ Value mathInterpShapePpOrEval(const Value &x, const Value &y, const Value &xq,
     const keel::usize nq = xq.numel();
     const keel::ArrayRef<keel::f64> xqv = xq.viewDouble(scratch);
     const stem::interp::Interp1Options opts{method, stem::interp::ExtrapMode::Default, 0.0};
-    Value out = detail::mp_allocInterpResult(xq, nq, ValueType::DOUBLE, false, mr);
+    Value out = detail::mp_allocInterpResult(xq, nq, ValueType::DOUBLE, mr);
     const keel::Error err = stem::interp::interp1(
         xv, y.viewDouble(scratch), xqv, opts,
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nq), scratch.allocator());

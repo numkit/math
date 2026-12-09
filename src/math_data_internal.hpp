@@ -43,9 +43,10 @@ inline Value mdPackRowsMatrix(keel::ArrayRef<keel::f64> colmajor, keel::usize ro
     return r;
 }
 
-inline Value mdNarrowSetOp(Value &&v, ValueType targetType, bool singleCpx, keel::Allocator *mr)
+inline Value mdNarrowSetOp(Value &&v, ValueType targetType, keel::Allocator *mr)
 {
-    if (v.isComplex() && singleCpx) { v.setSingleComplex(true); return keel::move(v); }
+    if (v.isComplex())
+        return sys::narrowDoubleToSingleIf(v, targetType == ValueType::COMPLEX_SINGLE, mr);
     return sys::narrowDoubleToType(keel::move(v), targetType, mr);
 }
 

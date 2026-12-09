@@ -34,13 +34,12 @@ Value poly(const Value &r, keel::Allocator *mr)
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::c64> cv = detail::mp_readVecComplex(r, "poly", "r", 1, scratch);
-    const bool wantSingle = (r.type() == ValueType::SINGLE || r.isSingleComplex());
+    const bool wantSingle = (r.type() == ValueType::SINGLE || r.type() == ValueType::COMPLEX_SINGLE);
 
     if (r.isComplex()) {
         const auto coeffs = stem::poly::from_roots_c64(cv, scratch.allocator());
-        Value out = Value::fromRow(coeffs.as_ref(), mr);
-        if (wantSingle) out.setSingleComplex(true);
-        return sys::narrowComplexIfReal(out, mr);
+        return sys::narrowComplexIfReal(
+            sys::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
     }
 
     const auto coeffs = stem::poly::from_roots(cv, scratch.allocator());
@@ -57,11 +56,10 @@ Value roots(const Value &p, keel::Allocator *mr)
                       argcheck::Attr::None, {});
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::usize n = p.numel();
     keel::Array<keel::c64> rs(scratch.allocator());
 
     if (p.isComplex()) {
-        auto rsRes = stem::poly::roots(keel::ArrayRef<keel::c64>(p.complexData(), n), scratch.allocator());
+        auto rsRes = stem::poly::roots(p.viewComplex(scratch), scratch.allocator());
         if (!rsRes.is_ok()) {
             if (rsRes.error().code == keel::ErrorCode::NotConverged) {
                 throw Error("roots: root-finding iteration did not converge",
@@ -84,7 +82,7 @@ Value roots(const Value &p, keel::Allocator *mr)
         rs = keel::move(*rsRes);
     }
 
-    const bool wantSingle = (p.type() == ValueType::SINGLE || p.isSingleComplex());
+    const bool wantSingle = (p.type() == ValueType::SINGLE || p.type() == ValueType::COMPLEX_SINGLE);
     return detail::mp_packComplexOrRealCol(rs.as_ref(), 1e-12, p.isComplex(), wantSingle, mr);
 }
 
@@ -222,16 +220,15 @@ Value polyvalm(const Value &p, const Value &A, keel::Allocator *mr)
 
     const keel::usize n = A.dims().rows();
     const keel::usize k = p.numel();
-    const bool wantSingle = (p.type() == ValueType::SINGLE || A.type() == ValueType::SINGLE);
+    const bool wantSingle = (p.type() == ValueType::SINGLE || p.type() == ValueType::COMPLEX_SINGLE ||
+                             A.type() == ValueType::SINGLE || A.type() == ValueType::COMPLEX_SINGLE);
 
     if (k == 0u) {
         return Value::matrix(n, n, wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
     }
     if (n == 0u) {
         if (p.isComplex() || A.isComplex()) {
-            Value emptyCx = Value::complexMatrix(0u, 0u, mr);
-            if (wantSingle) emptyCx.setSingleComplex(true);
-            return emptyCx;
+            return Value::matrix(0u, 0u, wantSingle ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
         }
         return Value::matrix(0u, 0u, wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
     }
@@ -246,14 +243,20 @@ Value polyvalm(const Value &p, const Value &A, keel::Allocator *mr)
     const auto &result = *res;
 
     if (!keel::vmath::all_imag_zero(result.data(), n * n)) {
-        Value out = Value::complexMatrix(n, n, mr);
+        if (wantSingle) {
+            Value out = Value::matrixUninit(n, n, ValueType::COMPLEX_SINGLE, mr);
+            keel::vmath::narrow_c64_to_c32(result.data(), out.complexSingleDataMut(), n * n);
+            return out;
+        }
+        Value out = Value::complexMatrixUninit(n, n, mr);
         keel::copy(result.begin(), result.end(), out.complexDataMut());
-        if (wantSingle) out.setSingleComplex(true);
         return out;
     }
     if (wantSingle) {
+        auto re64 = scratch.alloc_slice<keel::f64>(n * n);
+        keel::vmath::real(result.data(), re64.data(), n * n);
         Value s = Value::matrixUninit(n, n, ValueType::SINGLE, mr);
-        keel::vmath::real_to_f32(result.data(), s.singleDataMut(), n * n);
+        keel::vmath::convert<keel::f64, keel::f32>(re64.data(), s.singleDataMut(), n * n);
         return s;
     }
     Value out = Value::matrixUninit(n, n, ValueType::DOUBLE, mr);

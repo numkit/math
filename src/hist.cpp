@@ -495,16 +495,16 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
     }
 
     if (valsIn.isComplex()) {
+        const bool wantSingle = (valsIn.type() == ValueType::COMPLEX_SINGLE);
         Value out = detail::mdAllocAccumOutput(shape.data(), shape.size(), ValueType::COMPLEX, mr);
-        if (valsIn.isSingleComplex()) out.setSingleComplex(true);
-        if (out.numel() == 0u) return out;
+        if (out.numel() == 0u) return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
         const keel::c64 scalarC = valIsScalar ? valsIn.toComplexScalar() : keel::c64(0.0, 0.0);
         const keel::ArrayRef<keel::c64> cArr = valIsScalar ? keel::ArrayRef<keel::c64>{} : valsIn.viewComplex(scratch);
         const auto rErr = stem::stats::accumarray_c64(
             subsRef, cArr, valIsScalar, scalarC, shape.as_ref(), op, keel::c64(fillVal, 0.0),
             keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()), sa);
         if (rErr != stem::stats::AccumError::Ok) detail::mdThrowAccumErr(rErr);
-        return out;
+        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
     Value out = detail::mdAllocAccumOutput(shape.data(), shape.size(), ValueType::DOUBLE, mr);
