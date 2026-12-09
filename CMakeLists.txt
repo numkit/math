@@ -241,6 +241,7 @@ add_library(numkit_math STATIC
     src/surface_math.cpp
     src/embedded_math.cpp
     src/array_dispatch.cpp
+    src/math_help.cpp
     src/module.cpp
 )
 add_library(numkit::math ALIAS numkit_math)

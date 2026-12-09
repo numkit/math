@@ -14,6 +14,7 @@ void registerEmbeddedMath(PluginContext &ctx);
 void registerArrayDispatch(PluginContext &ctx);
 void registerBaseOperators(PluginContext &ctx);
 void registerMathHelpers(PluginContext &ctx);
+void registerMathHelpAndLoops(PluginContext &ctx);
 void registerRandStreamClass(PluginContext &ctx);
 
 keel::Tuple<Value, Value> maxOmitNan(const Value &x, keel::i32 dim, keel::Allocator *mr);

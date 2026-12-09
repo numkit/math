@@ -410,6 +410,7 @@ void install(PluginContext &ctx)
 {
     ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kMathBuiltins));
     detail::registerMathHelpers(ctx);
+    detail::registerMathHelpAndLoops(ctx);
     detail::registerRandStreamClass(ctx);
 }
 
