@@ -15,10 +15,10 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
-#include <numkit/sys/coercions.hpp>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/arg_parser.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <stem/stats.h>
@@ -450,7 +450,7 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
                       argcheck::Attr::Real | argcheck::Attr::Matrix2D);
     argcheck::require(valsIn, "accumarray", "val", 2, argcheck::kNumericLogical);
 
-    const Value subs = sys::toDoubleArray(subsIn, mr);
+    const Value subs = numkit::toDoubleArray(subsIn, mr);
     const auto &sd = subs.dims();
     const keel::usize n = sd.rows();
     const keel::usize d = (sd.ndim() <= 1 || sd.cols() == 0u) ? 1u : sd.cols();
@@ -490,26 +490,26 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
     if (shape.size() < d) shape.resize(d, 1u);
 
     if (customFn) {
-        const Value valsD = sys::toDoubleArray(valsIn, mr);
+        const Value valsD = numkit::toDoubleArray(valsIn, mr);
         return detail::mdAccumGeneralRun(subs, valsD, shape.as_ref(), fillVal, *customFn, ctx, mr);
     }
 
     if (valsIn.isComplex()) {
         const bool wantSingle = (valsIn.type() == ValueType::COMPLEX_SINGLE);
         Value out = detail::mdAllocAccumOutput(shape.data(), shape.size(), ValueType::COMPLEX, mr);
-        if (out.numel() == 0u) return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+        if (out.numel() == 0u) return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
         const keel::c64 scalarC = valIsScalar ? valsIn.toComplexScalar() : keel::c64(0.0, 0.0);
         const keel::ArrayRef<keel::c64> cArr = valIsScalar ? keel::ArrayRef<keel::c64>{} : valsIn.viewComplex(scratch);
         const auto rErr = stem::stats::accumarray_c64(
             subsRef, cArr, valIsScalar, scalarC, shape.as_ref(), op, keel::c64(fillVal, 0.0),
             keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()), sa);
         if (rErr != stem::stats::AccumError::Ok) detail::mdThrowAccumErr(rErr);
-        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
     Value out = detail::mdAllocAccumOutput(shape.data(), shape.size(), ValueType::DOUBLE, mr);
     if (out.numel() == 0u) return out;
-    const Value valsD = sys::toDoubleArray(valsIn, mr);
+    const Value valsD = numkit::toDoubleArray(valsIn, mr);
     const keel::f64 scalarV = valIsScalar ? valsD.toScalar() : 0.0;
     const keel::ArrayRef<keel::f64> vArr = valIsScalar ? keel::ArrayRef<keel::f64>{} : valsD.viewDouble(scratch);
     const auto rErr = stem::stats::accumarray_f64(
@@ -519,11 +519,11 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
 
     const ValueType vt = valsIn.type();
     if (vt == ValueType::SINGLE)
-        return sys::narrowDoubleToSingle(out, mr);
+        return numkit::narrowDoubleToSingle(out, mr);
     if (isIntegerType(vt) && (op == stem::stats::AccumOp::Max || op == stem::stats::AccumOp::Min))
         return Value::convertSaturateRound(out, vt, mr);
     if (valsIn.isLogical() && (op == stem::stats::AccumOp::Any || op == stem::stats::AccumOp::All))
-        return sys::narrowDoubleToType(out, ValueType::LOGICAL, mr);
+        return numkit::narrowDoubleToType(out, ValueType::LOGICAL, mr);
     return out;
 }
 

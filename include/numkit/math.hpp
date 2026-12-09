@@ -10,7 +10,6 @@
 #include <keel/string.h>
 #include <keel/tuple.h>
 
-#include <numkit/sys/elfun.hpp>
 #include <numkit/sys/rng_context.hpp>
 #include <numkit/value/fn_handle.hpp>
 #include <numkit/value/tensor_ops.hpp>
@@ -40,14 +39,20 @@ class PluginContext;
 
 namespace numkit::math {
 
-using sys::CartPair;
-using sys::CartTriple;
-using sys::CylTriple;
-using sys::PolarPair;
 using sys::RngContext;
-using sys::SphTriple;
 using numkit::NanPlace;
 using numkit::ShiftDimAuto;
+
+/// @brief 2-D polar coordinate pair returned by @ref cart2pol.
+struct PolarPair { Value theta; Value rho; };
+/// @brief 3-D cylindrical coordinate triple returned by @ref cart2pol.
+struct CylTriple { Value theta; Value rho; Value z; };
+/// @brief 2-D Cartesian coordinate pair returned by @ref pol2cart.
+struct CartPair { Value x; Value y; };
+/// @brief 3-D Cartesian coordinate triple returned by @ref pol2cart and @ref sph2cart.
+struct CartTriple { Value x; Value y; Value z; };
+/// @brief 3-D spherical coordinate triple returned by @ref cart2sph.
+struct SphTriple { Value az; Value el; Value r; };
 
 /// @addtogroup group_math
 /// @{

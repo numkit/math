@@ -14,8 +14,8 @@
 #include <stem/poly.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/coercions.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
@@ -38,12 +38,12 @@ Value poly(const Value &r, keel::Allocator *mr)
 
     if (r.isComplex()) {
         const auto coeffs = stem::poly::from_roots_c64(cv, scratch.allocator());
-        return sys::narrowComplexIfReal(
-            sys::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
+        return numkit::narrowComplexIfReal(
+            numkit::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
     }
 
     const auto coeffs = stem::poly::from_roots(cv, scratch.allocator());
-    return sys::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr);
+    return numkit::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr);
 }
 
 Value roots(const Value &p, keel::Allocator *mr)

@@ -440,7 +440,7 @@ void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
                         0, 0, "gradient", "", "numkit:gradient:nargout");
         }
         const Dims &d = f.dims();
-        const Value fs = sys::toDoubleArray(f, mr);
+        const Value fs = numkit::toDoubleArray(f, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         if (nout == 1u) {
             if (d.isVector() || f.isScalar()) {

@@ -10,9 +10,9 @@
 #include <keel/ref.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/broadcast.hpp>
-#include <numkit/sys/coercions.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/broadcast.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <stem/specfun.h>
@@ -57,7 +57,7 @@ Value factorial(const Value &n, keel::Allocator *mr)
         throw Error("factorial: entries must be non-negative integers.",
                     0, 0, "factorial", "", "numkit:factorial:badArg");
     }
-    return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 void gcd(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Allocator *mr)

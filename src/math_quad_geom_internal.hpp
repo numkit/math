@@ -18,9 +18,9 @@
 #include <stem/quad.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/coercions.hpp>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
@@ -215,7 +215,7 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
     const keel::usize nout = outs.size();
     const Dims &shape = f.dims();
     const keel::i32 rank = shape.ndim();
-    const Value fs = sys::toDoubleArray(f, mr);
+    const Value fs = numkit::toDoubleArray(f, mr);
     const keel::usize total = f.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 

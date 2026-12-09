@@ -15,8 +15,8 @@
 #include <keel/ref.h>
 #include <keel/string.h>
 
-#include <numkit/sys/coercions.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <stem/stats.h>
@@ -50,10 +50,10 @@ void uniqueRowsImpl(const Value &xIn, bool stable, bool last,
 {
     detail::mdValidateRowsOp(xIn, "unique", "A", 1);
     const ValueType origType = xIn.type();
-    const Value x = sys::widenToFloat64(xIn, mr);
+    const Value x = numkit::widenToFloat64(xIn, mr);
     const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
     if (rows == 0u) {
-        outs[0] = sys::narrowDoubleToType(Value::matrix(0u, cols, ValueType::DOUBLE, mr), origType, mr);
+        outs[0] = numkit::narrowDoubleToType(Value::matrix(0u, cols, ValueType::DOUBLE, mr), origType, mr);
         if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         return;
@@ -62,7 +62,7 @@ void uniqueRowsImpl(const Value &xIn, bool stable, bool last,
     const auto res = stem::stats::unique_rows_f64(
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(x.doubleData(), rows * cols), rows, cols),
         stable, last, outs.size() > 1u, scratch.allocator());
-    outs[0] = sys::narrowDoubleToType(
+    outs[0] = numkit::narrowDoubleToType(
         detail::mdPackRowsMatrix(res.rows_colmajor.as_ref(), res.out_rows, res.cols, mr), origType, mr);
     if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
@@ -74,8 +74,8 @@ void setOpRowsImpl(const Value &aIn, const Value &bIn,
 {
     detail::mdValidateRowsOp(aIn, fn, "A", 1);
     detail::mdValidateRowsOp(bIn, fn, "B", 2);
-    const ValueType outType = sys::preservedSetOpType(aIn.type(), bIn.type());
-    const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
+    const ValueType outType = numkit::preservedSetOpType(aIn.type(), bIn.type());
+    const Value a = numkit::widenToFloat64(aIn, mr), b = numkit::widenToFloat64(bIn, mr);
     const keel::usize ar = a.dims().rows(), ac = a.dims().cols();
     const keel::usize br = b.dims().rows(), bc = b.dims().cols();
     if (ar > 0u && br > 0u && ac != bc)
@@ -86,7 +86,7 @@ void setOpRowsImpl(const Value &aIn, const Value &bIn,
     const bool emptyRes = (op == stem::stats::BinarySetOp::Intersect || op == stem::stats::BinarySetOp::Diff)
         ? (ar == 0u) : (ar + br == 0u);
     if (emptyRes) {
-        outs[0] = sys::narrowDoubleToType(Value::matrix(0u, cols, ValueType::DOUBLE, mr), outType, mr);
+        outs[0] = numkit::narrowDoubleToType(Value::matrix(0u, cols, ValueType::DOUBLE, mr), outType, mr);
         if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         return;
@@ -96,7 +96,7 @@ void setOpRowsImpl(const Value &aIn, const Value &bIn,
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>((ar > 0u) ? a.doubleData() : nullptr, ar * ac), ar, ac),
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>((br > 0u) ? b.doubleData() : nullptr, br * bc), br, bc),
         op, outs.size() >= 2u, scratch.allocator());
-    outs[0] = sys::narrowDoubleToType(
+    outs[0] = numkit::narrowDoubleToType(
         detail::mdPackRowsMatrix(res.rows_colmajor.as_ref(), res.out_rows, res.cols, mr), outType, mr);
     if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
     if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(res.ib_1based.as_ref(), mr);
@@ -137,8 +137,8 @@ void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> o
     argcheck::require(aIn, fn, "A", 1, argcheck::kNumericLogicalChar);
     argcheck::require(bIn, fn, "B", 2, argcheck::kNumericLogicalChar);
 
-    const ValueType outType = sys::preservedSetOpType(aIn.type(), bIn.type());
-    const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
+    const ValueType outType = numkit::preservedSetOpType(aIn.type(), bIn.type());
+    const Value a = numkit::widenToFloat64(aIn, mr), b = numkit::widenToFloat64(bIn, mr);
     const bool asCol = binarySetAsColumn(aIn, bIn, op);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 
@@ -164,7 +164,7 @@ void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> o
         outs[1] = Value::fromCol(idx.ia_1based.as_ref(), mr);
         if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(idx.ib_1based.as_ref(), mr);
     }
-    outs[0] = sys::narrowDoubleToType(keel::move(res), outType, mr);
+    outs[0] = numkit::narrowDoubleToType(keel::move(res), outType, mr);
 }
 
 keel::f64 parseTolArg(keel::ArrayRef<Value> opts, const char *fn, keel::i32 argPos)
@@ -202,7 +202,7 @@ void unique(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         return;
     }
 
-    const Value x = sys::widenToFloat64(xIn, mr);
+    const Value x = numkit::widenToFloat64(xIn, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (x.isComplex()) {
         const auto res = stem::stats::unique_indexed_c64(
@@ -215,12 +215,12 @@ void unique(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
     }
     if (outs.size() == 1u && !(stable && last)) {
         const auto out = stem::stats::unique_f64(keel::ArrayRef<keel::f64>(x.doubleData(), x.numel()), stable, scratch.allocator());
-        outs[0] = sys::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+        outs[0] = numkit::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
         return;
     }
     const auto res = stem::stats::unique_indexed_f64(
         keel::ArrayRef<keel::f64>(x.doubleData(), x.numel()), stable, last, scratch.allocator());
-    outs[0] = sys::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+    outs[0] = numkit::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
     if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
 }
@@ -239,7 +239,7 @@ void ismember(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> opts,
     if (useRows) {
         detail::mdValidateRowsOp(aIn, "ismember", "A", 1);
         detail::mdValidateRowsOp(bIn, "ismember", "B", 2);
-        const Value a = sys::widenToFloat64(aIn, mr), b = sys::widenToFloat64(bIn, mr);
+        const Value a = numkit::widenToFloat64(aIn, mr), b = numkit::widenToFloat64(bIn, mr);
         const keel::usize ar = a.dims().rows(), ac = a.dims().cols(), br = b.dims().rows(), bc = b.dims().cols();
         if (ar > 0u && br > 0u && ac != bc)
             throw Error("ismember: 'rows' inputs must have the same number of columns", 0, 0, "ismember", "", "numkit:ismember:rowsCols");
@@ -322,7 +322,7 @@ Value allunique(const Value &xIn, keel::ArrayRef<Value> opts, keel::Allocator *m
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (useRows) {
         detail::mdValidateRowsOp(xIn, "allunique", "A", 1);
-        const Value x = sys::widenToFloat64(xIn, mr);
+        const Value x = numkit::widenToFloat64(xIn, mr);
         const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
         if (rows <= 1u) return Value::logicalScalar(true, mr);
         const auto res = stem::stats::unique_rows_f64(
@@ -349,7 +349,7 @@ Value numunique(const Value &xIn, keel::ArrayRef<Value> opts, keel::Allocator *m
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (useRows) {
         detail::mdValidateRowsOp(xIn, "numunique", "A", 1);
-        const Value x = sys::widenToFloat64(xIn, mr);
+        const Value x = numkit::widenToFloat64(xIn, mr);
         const keel::usize rows = x.dims().rows(), cols = x.dims().cols();
         if (rows == 0u) return Value::scalar(0.0, mr);
         const auto res = stem::stats::unique_rows_f64(
@@ -408,11 +408,11 @@ void uniquetol(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
     const auto xv = xIn.viewDouble(scratch);
     if (outs.size() == 1u) {
         const auto out = stem::stats::uniquetol_f64(xv, tol, scratch.allocator());
-        outs[0] = sys::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+        outs[0] = numkit::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
         return;
     }
     const auto res = stem::stats::uniquetol_indexed_f64(xv, tol, scratch.allocator());
-    outs[0] = sys::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
+    outs[0] = numkit::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
     if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
 }

@@ -19,6 +19,7 @@
 
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <stem/stats.h>
@@ -348,7 +349,7 @@ Value dist(const Value &w, const Value &p, keel::Allocator *mr)
             stem::stats::nn_dist_self_c64(
                 keel::MatRef<keel::c64>(w.viewComplex(scratch), r, q),
                 keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.complexDataMut(), q * q), q, q));
-            return sys::narrowDoubleToSingleIf(z, wantSingle, mr);
+            return numkit::narrowDoubleToSingleIf(z, wantSingle, mr);
         }
         Value z = Value::matrixUninit(q, q, ValueType::DOUBLE, mr);
         stem::stats::nn_dist_self_f64(

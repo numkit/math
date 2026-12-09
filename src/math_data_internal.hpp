@@ -15,9 +15,9 @@
 #include <keel/string.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/coercions.hpp>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/dims.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -46,8 +46,8 @@ inline Value mdPackRowsMatrix(keel::ArrayRef<keel::f64> colmajor, keel::usize ro
 inline Value mdNarrowSetOp(Value &&v, ValueType targetType, keel::Allocator *mr)
 {
     if (v.isComplex())
-        return sys::narrowDoubleToSingleIf(v, targetType == ValueType::COMPLEX_SINGLE, mr);
-    return sys::narrowDoubleToType(keel::move(v), targetType, mr);
+        return numkit::narrowDoubleToSingleIf(v, targetType == ValueType::COMPLEX_SINGLE, mr);
+    return numkit::narrowDoubleToType(keel::move(v), targetType, mr);
 }
 
 inline void mdValidateRowsOp(const Value &x, const char *fn, keel::StringRef argName, keel::i32 argNum)

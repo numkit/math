@@ -16,8 +16,8 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/coercions.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
@@ -63,9 +63,9 @@ inline Value mp_packComplexOrRealCol(keel::ArrayRef<keel::c64> v, keel::f64 relT
     if (!forceComplex && !stem::poly::has_significant_imag(v, relTol)) {
         Value out = Value::matrixUninit(n, 1u, ValueType::DOUBLE, mr);
         if (n > 0u) keel::vmath::real(v.data(), out.doubleDataMut(), n);
-        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
-    return sys::narrowDoubleToSingleIf(Value::fromCol(v, mr), wantSingle, mr);
+    return numkit::narrowDoubleToSingleIf(Value::fromCol(v, mr), wantSingle, mr);
 }
 
 inline Value mp_packDirectTerm(keel::ArrayRef<keel::f64> k, keel::Allocator *mr)
@@ -100,7 +100,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
     if (n == 0u) {
         Value out = Value::matrix(1u, 1u, ValueType::DOUBLE, mr);
         out.doubleDataMut()[0] = 1.0;
-        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -119,7 +119,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
         }
         Value out = Value::matrixUninit(1u, n + 1u, ValueType::DOUBLE, mr);
         (void)stem::poly::from_roots_into(evals.as_ref(), {out.doubleDataMut(), n + 1u}, sa);
-        return sys::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
     const keel::ArrayRef<keel::c64> src = a.viewComplex(scratch);
@@ -133,7 +133,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
     }
     Value out = Value::matrixUninit(1u, n + 1u, ValueType::COMPLEX, mr);
     (void)stem::poly::from_roots_into(evals.as_ref(), {out.complexDataMut(), n + 1u});
-    return sys::narrowComplexIfReal(sys::narrowDoubleToSingleIf(out, wantSingle, mr), mr);
+    return numkit::narrowComplexIfReal(numkit::narrowDoubleToSingleIf(out, wantSingle, mr), mr);
 }
 
 inline stem::poly::LatticeMode mp_parseLatticeMode(const Value &arg)

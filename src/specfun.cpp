@@ -7,8 +7,8 @@
 #include <keel/ref.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/transform.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/transform.hpp>
 #include <numkit/value/value.hpp>
 #include <stem/specfun.h>
 
@@ -308,7 +308,7 @@ Value psi(const Value &kOrX, const Value &x, keel::Allocator *mr)
     const keel::i32 k = argcheck::expectedInteger(kv, 1, "k", "psi");
     argcheck::expectedNonNegative(kv, 1, "k", "psi");
     detail::msValidateReal(x, "psi", "X", 2);
-    return sys::mapUnaryDouble(
+    return numkit::mapUnaryDouble(
         x, [k](keel::f64 v) { return stem::specfun::psi(k, v); }, mr, true);
 }
 
@@ -331,13 +331,13 @@ Value lambertw(const Value &kOrX, const Value &x, keel::Allocator *mr)
 {
     if (x.isUnset()) {
         detail::msValidateReal(kOrX, "lambertw", "X", 1);
-        return sys::mapUnaryDouble(
+        return numkit::mapUnaryDouble(
             kOrX, [](keel::f64 v) { return stem::specfun::lambertw(v); }, mr, true);
     }
     const keel::i32 k = argcheck::expectedInteger(
         argcheck::expectedReal(kOrX, 1, "k", "lambertw"), 1, "k", "lambertw");
     detail::msValidateReal(x, "lambertw", "X", 2);
-    return sys::mapUnaryDouble(
+    return numkit::mapUnaryDouble(
         x, [k](keel::f64 v) { return stem::specfun::lambertw(k, v); }, mr, true);
 }
 

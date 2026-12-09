@@ -37,7 +37,7 @@ if(NOT TARGET numkit_sys)
     endif()
 endif()
 
-foreach(_keel_pair "KEEL:keel" "KEEL_LINALG:linalg" "KEEL_VMATH:vmath")
+foreach(_keel_pair "KEEL:keel" "KEEL_LINALG:linalg" "KEEL_VMATH:vmath" "KEEL_RANDOM:random")
     string(REPLACE ":" ";" _keel_parts "${_keel_pair}")
     list(GET _keel_parts 0 _keel_var)
     list(GET _keel_parts 1 _keel_dir)
@@ -77,6 +77,7 @@ endforeach()
 set(KEEL_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(KEEL_LINALG_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(KEEL_VMATH_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(KEEL_RANDOM_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(KEEL_LINALG_WITH_HIGHWAY ${NUMKIT_WITH_SIMD} CACHE BOOL "" FORCE)
 set(KEEL_LINALG_WITH_THREADS ${NUMKIT_WITH_THREADS} CACHE BOOL "" FORCE)
 set(KEEL_VMATH_WITH_HIGHWAY ${NUMKIT_WITH_SIMD} CACHE BOOL "" FORCE)
@@ -118,6 +119,17 @@ endif()
 if(NOT TARGET keel::vmath)
     FetchContent_Declare(keel_vmath GIT_REPOSITORY https://github.com/keelcpp/vmath.git GIT_TAG main)
     FetchContent_MakeAvailable(keel_vmath)
+endif()
+
+if(NOT TARGET keel::random)
+    find_package(keel_random QUIET CONFIG)
+    if(TARGET keel::keel_random AND NOT TARGET keel::random)
+        add_library(keel::random ALIAS keel::keel_random)
+    endif()
+endif()
+if(NOT TARGET keel::random)
+    FetchContent_Declare(keel_random GIT_REPOSITORY https://github.com/keelcpp/random.git GIT_TAG main)
+    FetchContent_MakeAvailable(keel_random)
 endif()
 
 if(NOT TARGET stem::poly)
@@ -198,9 +210,32 @@ add_library(numkit_math STATIC
     src/sets.cpp
     src/hist.cpp
     src/group.cpp
-    src/elfun_math.cpp
-    src/ops_math.cpp
-    src/datafun_math.cpp
+    src/ops_arith.cpp
+    src/ops_unary.cpp
+    src/ops_cmp.cpp
+    src/ops_logical.cpp
+    src/ops_pow.cpp
+    src/ops_bitwise.cpp
+    src/elfun_trig_primary.cpp
+    src/elfun_trig_recip.cpp
+    src/elfun_coord.cpp
+    src/elfun_exp.cpp
+    src/elfun_pow.cpp
+    src/elfun_complex.cpp
+    src/elfun_modrem.cpp
+    src/elfun_rounding.cpp
+    src/reduce_sum_mean.cpp
+    src/reduce_nan_opts.cpp
+    src/reduce_minmax_unary.cpp
+    src/reduce_minmax_opts.cpp
+    src/reduce_cum.cpp
+    src/reduce_cum_opts.cpp
+    src/reduce_diff.cpp
+    src/reduce_logical.cpp
+    src/reduce_grids.cpp
+    src/rng.cpp
+    src/rng_ops.cpp
+    src/rng_stream.cpp
     src/datatypes_math.cpp
     src/elmat_math.cpp
     src/surface_math.cpp
@@ -228,6 +263,7 @@ target_link_libraries(numkit_math
         keel::keel
         keel::linalg
         keel::vmath
+        keel::random
         stem::poly
         stem::interp
         stem::quad
@@ -257,7 +293,11 @@ if(NUMKIT_MATH_BUILD_TESTS AND NUMKIT_BUILD_TESTS)
         FetchContent_MakeAvailable(googletest)
     endif()
 
-    add_executable(numkit_math_test tests/cpp_api_test.cpp)
+    add_executable(numkit_math_test
+        tests/cpp_api_test.cpp
+        tests/ops_elfun_test.cpp
+        tests/datafun_rng_test.cpp
+    )
     target_link_libraries(numkit_math_test PRIVATE numkit_math GTest::gtest_main)
     if(MSVC)
         target_compile_options(numkit_math_test PRIVATE /W4 /MP /bigobj)

@@ -10,14 +10,17 @@
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/string.h>
+#if defined(NUMKIT_WITH_THREADS)
+#include <keel/thread_pool.h>
+#endif
 #include <keel/vmath.h>
 #include <stem/geom.h>
 #include <stem/interp.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/coercions.hpp>
-#include <numkit/sys/parallel_for.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/broadcast.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
@@ -91,7 +94,7 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
             throw Error("interp1: sample points X must be finite and strictly increasing",
                         0, 0, "interp1", "", "numkit:interp1:invalidGrid");
         }
-        return sys::narrowDoubleToSingleIf(out, outSingle, mr);
+        return numkit::narrowDoubleToSingleIf(out, outSingle, mr);
     }
 
     if (outSingle) {
@@ -264,7 +267,7 @@ Value mathInterp3Core(const Value &V, const keel::f64 *xGrid, keel::usize xN,
     const keel::ArrayRef<keel::f64> ygRef(yGrid, R);
     const keel::ArrayRef<keel::f64> zgRef(zGrid, P);
 
-    sys::parallel_for(nq, 8192u, [=](keel::usize beg, keel::usize end) {
+    auto runRange = [=](keel::usize beg, keel::usize end) {
         const keel::usize len = end - beg;
         (void)stem::interp::interp3_pointwise(
             volRef, xgRef, ygRef, zgRef,
@@ -272,7 +275,12 @@ Value mathInterp3Core(const Value &V, const keel::f64 *xGrid, keel::usize xN,
             keel::ArrayRef<keel::f64>(yqRef.data() + beg, len),
             keel::ArrayRef<keel::f64>(zqRef.data() + beg, len),
             m, keel::MutArrayRef<keel::f64>(outData + beg, len));
-    });
+    };
+#if defined(NUMKIT_WITH_THREADS)
+    keel::parallel_for(nq, keel::usize{8192u}, runRange, numkit::kElementwiseMaxWorkers);
+#else
+    runRange(keel::usize{0u}, nq);
+#endif
     return out;
 }
 

@@ -6,11 +6,7 @@
 #include <keel/format.h>
 
 #include <numkit/math.hpp>
-#include <numkit/sys/datafun.hpp>
-#include <numkit/sys/elfun.hpp>
-#include <numkit/sys/ops.hpp>
 #include <numkit/sys/plugin.hpp>
-#include <numkit/sys/rng.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
@@ -25,27 +21,27 @@ struct BsxfunOpEntry {
 };
 
 constexpr BsxfunOpEntry kBsxfunOps[] = {
-    {"plus", &sys::plus},
-    {"minus", &sys::minus},
-    {"times", &sys::times},
-    {"rdivide", &sys::rdivide},
-    {"ldivide", &sys::ldivide},
-    {"power", &sys::power},
-    {"eq", &sys::eq},
-    {"ne", &sys::ne},
-    {"lt", &sys::lt},
-    {"le", &sys::le},
-    {"gt", &sys::gt},
-    {"ge", &sys::ge},
-    {"and", &sys::logical_and},
-    {"or", &sys::logical_or},
-    {"xor", &sys::logical_xor},
-    {"max", static_cast<Value (*)(const Value &, const Value &, keel::Allocator *)>(&sys::max)},
-    {"min", static_cast<Value (*)(const Value &, const Value &, keel::Allocator *)>(&sys::min)},
-    {"atan2", &sys::atan2},
-    {"hypot", &sys::hypot},
-    {"mod", &sys::mod},
-    {"rem", &sys::rem},
+    {"plus", &plus},
+    {"minus", &minus},
+    {"times", &times},
+    {"rdivide", &rdivide},
+    {"ldivide", &ldivide},
+    {"power", &power},
+    {"eq", &eq},
+    {"ne", &ne},
+    {"lt", &lt},
+    {"le", &le},
+    {"gt", &gt},
+    {"ge", &ge},
+    {"and", &logical_and},
+    {"or", &logical_or},
+    {"xor", &logical_xor},
+    {"max", static_cast<Value (*)(const Value &, const Value &, keel::Allocator *)>(&max)},
+    {"min", static_cast<Value (*)(const Value &, const Value &, keel::Allocator *)>(&min)},
+    {"atan2", &atan2},
+    {"hypot", &hypot},
+    {"mod", &mod},
+    {"rem", &rem},
 };
 
 void dispatchColon(keel::ArrayRef<Value> args, keel::usize nargout,
@@ -223,25 +219,26 @@ void registerArrayDispatch(PluginContext &ctx)
 
 void registerBaseOperators(PluginContext &ctx)
 {
-    ctx.registerBinaryOpFn("+",  &sys::plus);
-    ctx.registerBinaryOpFn("-",  &sys::minus);
-    ctx.registerBinaryOpFn(".*", &sys::times);
-    ctx.registerBinaryOpFn("./", &sys::rdivide);
-    ctx.registerBinaryOpFn(".^", &sys::elementPower);
-    ctx.registerBinaryOpFn("==", &sys::eq);
-    ctx.registerBinaryOpFn("~=", &sys::ne);
-    ctx.registerBinaryOpFn("<",  &sys::lt);
-    ctx.registerBinaryOpFn(">",  &sys::gt);
-    ctx.registerBinaryOpFn("<=", &sys::le);
-    ctx.registerBinaryOpFn(">=", &sys::ge);
-    ctx.registerBinaryOpFn("&",  &sys::logical_and);
-    ctx.registerBinaryOpFn("|",  &sys::logical_or);
+    ctx.registerBinaryOpFn("+",   &plus);
+    ctx.registerBinaryOpFn("-",   &minus);
+    ctx.registerBinaryOpFn(".*",  &times);
+    ctx.registerBinaryOpFn("./",  &rdivide);
+    ctx.registerBinaryOpFn(".\\", &ldivide);
+    ctx.registerBinaryOpFn(".^",  &elementPower);
+    ctx.registerBinaryOpFn("==",  &eq);
+    ctx.registerBinaryOpFn("~=",  &ne);
+    ctx.registerBinaryOpFn("<",   &lt);
+    ctx.registerBinaryOpFn(">",   &gt);
+    ctx.registerBinaryOpFn("<=",  &le);
+    ctx.registerBinaryOpFn(">=",  &ge);
+    ctx.registerBinaryOpFn("&",   &logical_and);
+    ctx.registerBinaryOpFn("|",   &logical_or);
 
-    ctx.registerUnaryOpFn("-",  &sys::uminus);
-    ctx.registerUnaryOpFn("+",  &sys::uplus);
-    ctx.registerUnaryOpFn("~",  &sys::logical_not);
-    ctx.registerUnaryOpFn("'",  &sys::ctranspose);
-    ctx.registerUnaryOpFn(".'", &sys::transposeNC);
+    ctx.registerUnaryOpFn("-",  &uminus);
+    ctx.registerUnaryOpFn("+",  &uplus);
+    ctx.registerUnaryOpFn("~",  &logical_not);
+    ctx.registerUnaryOpFn("'",  &ctranspose);
+    ctx.registerUnaryOpFn(".'", &transposeNC);
 }
 
 void registerMathHelpers(PluginContext &ctx)
@@ -249,7 +246,6 @@ void registerMathHelpers(PluginContext &ctx)
     registerArrayDispatch(ctx);
     registerBaseOperators(ctx);
     registerEmbeddedMath(ctx);
-    sys::registerRandStreamClass(ctx);
 }
 
 } // namespace detail
