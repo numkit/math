@@ -197,6 +197,14 @@ add_library(numkit_math STATIC
     src/sets.cpp
     src/hist.cpp
     src/group.cpp
+    src/elfun_math.cpp
+    src/ops_math.cpp
+    src/datafun_math.cpp
+    src/datatypes_math.cpp
+    src/elmat_math.cpp
+    src/surface_math.cpp
+    src/embedded_math.cpp
+    src/array_dispatch.cpp
     src/module.cpp
 )
 add_library(numkit::math ALIAS numkit_math)

@@ -3,11 +3,17 @@
 /// @brief Polynomials, interpolation, adaptive quadrature, computational geometry, special functions, combinatorics, set operations, histogram binning, and split-apply-combine grouping.
 #pragma once
 
+#include <keel/array.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
+#include <keel/string.h>
+#include <keel/tuple.h>
 
+#include <numkit/sys/elfun.hpp>
+#include <numkit/sys/rng_context.hpp>
 #include <numkit/value/fn_handle.hpp>
+#include <numkit/value/tensor_ops.hpp>
 #include <numkit/value/value.hpp>
 
 #ifndef NUMKIT_MATH_API
@@ -33,6 +39,15 @@ class PluginContext;
 } // namespace numkit
 
 namespace numkit::math {
+
+using sys::CartPair;
+using sys::CartTriple;
+using sys::CylTriple;
+using sys::PolarPair;
+using sys::RngContext;
+using sys::SphTriple;
+using numkit::NanPlace;
+using numkit::ShiftDimAuto;
 
 /// @addtogroup group_math
 /// @{
@@ -2150,6 +2165,2354 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 /// @return    `S x Q` (or `Q x Q`) Euclidean distance matrix.
 [[nodiscard]] NUMKIT_MATH_API Value dist(const Value &w, const Value &p = Value(), keel::Allocator *mr = nullptr);
+
+// ── Elementary Math (Trigonometry, Exp/Log, Complex, Rounding) ──────────────
+
+/// @brief Elementwise sine (`sin(x)`).
+/// @param x   Input angle array in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sin(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise cosine (`cos(x)`).
+/// @param x   Input angle array in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cos(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise tangent (`tan(x)`).
+/// @param x   Input angle array in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value tan(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse sine (`asin(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value asin(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse cosine (`acos(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acos(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse tangent (`atan(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value atan(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise four-quadrant inverse tangent (`atan2(y, x)`).
+/// @param y   Y-coordinate array.
+/// @param x   X-coordinate array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value atan2(const Value &y, const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise secant (`sec(x)`).
+/// @param x   Input angle array in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sec(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise cosecant (`csc(x)`).
+/// @param x   Input angle array in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value csc(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise cotangent (`cot(x)`).
+/// @param x   Input angle array in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cot(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse secant (`asec(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value asec(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse cosecant (`acsc(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acsc(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse cotangent (`acot(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acot(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise sine in degrees (`sind(x)`).
+/// @param x   Input angle array in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sind(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise cosine in degrees (`cosd(x)`).
+/// @param x   Input angle array in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cosd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise tangent in degrees (`tand(x)`).
+/// @param x   Input angle array in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value tand(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse sine in degrees (`asind(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value asind(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse cosine in degrees (`acosd(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acosd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse tangent in degrees (`atand(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value atand(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise four-quadrant inverse tangent in degrees (`atan2d(y, x)`).
+/// @param y   Y-coordinate array.
+/// @param x   X-coordinate array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value atan2d(const Value &y, const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise secant in degrees (`secd(x)`).
+/// @param x   Input angle array in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value secd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise cosecant in degrees (`cscd(x)`).
+/// @param x   Input angle array in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cscd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise cotangent in degrees (`cotd(x)`).
+/// @param x   Input angle array in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cotd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse secant in degrees (`asecd(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value asecd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse cosecant in degrees (`acscd(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acscd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse cotangent in degrees (`acotd(x)`).
+/// @param x   Input value array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acotd(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Compute `sin(pi * x)` accurately (`sinpi(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sinpi(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Compute `cos(pi * x)` accurately (`cospi(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cospi(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Convert angles from degrees to radians (`deg2rad(x)`).
+/// @param x   Input angles in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value deg2rad(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Convert angles from radians to degrees (`rad2deg(x)`).
+/// @param x   Input angles in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rad2deg(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Wrap angles in radians to `[-pi, pi]`.
+/// @param x   Input angles in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value wrapToPi(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Wrap angles in radians to `[0, 2*pi]`.
+/// @param x   Input angles in radians.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value wrapTo2Pi(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Wrap angles in degrees to `[-180, 180]`.
+/// @param x   Input angles in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value wrapTo180(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Wrap angles in degrees to `[0, 360]`.
+/// @param x   Input angles in degrees.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value wrapTo360(const Value &x, keel::Allocator *mr = nullptr);
+
+/// @brief Elementwise hyperbolic sine (`sinh(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sinh(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise hyperbolic cosine (`cosh(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cosh(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise hyperbolic tangent (`tanh(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value tanh(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse hyperbolic sine (`asinh(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value asinh(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse hyperbolic cosine (`acosh(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acosh(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse hyperbolic tangent (`atanh(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value atanh(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise hyperbolic secant (`sech(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sech(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise hyperbolic cosecant (`csch(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value csch(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise hyperbolic cotangent (`coth(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value coth(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse hyperbolic secant (`asech(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value asech(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse hyperbolic cosecant (`acsch(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acsch(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inverse hyperbolic cotangent (`acoth(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value acoth(const Value &x, keel::Allocator *mr = nullptr);
+
+/// @brief Transform 2D Cartesian coordinates to polar (`cart2pol(x, y)`).
+/// @param x   Cartesian x-coordinates.
+/// @param y   Cartesian y-coordinates.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API PolarPair cart2pol(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Cartesian x-coordinates.
+/// @param y   Cartesian y-coordinates.
+/// @param z   Cartesian z-coordinates.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API CylTriple cart2pol(const Value &x, const Value &y, const Value &z, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Positional coordinates `[x, y[, z]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cart2pol(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Cartesian x-coordinates.
+/// @param y     Cartesian y-coordinates.
+/// @param z     Optional Cartesian z-coordinates (`Value()` for 2D polar).
+/// @param outs  Output slice `[theta[, rho[, z]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void cart2pol(const Value &x, const Value &y, const Value &z, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Typed multi-output @ref cart2pol returning `[theta, rho]` or `[theta, rho, z]`.
+/// @tparam N  Output arity in `[1, 3]`.
+/// @param x   Cartesian x-coordinates.
+/// @param y   Cartesian y-coordinates.
+/// @param z   Optional Cartesian z-coordinates (`Value()` for 2D polar).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> cart2pol(const Value &x, const Value &y, const Value &z = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::cart2pol(x, y, z, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Transform polar coordinates to 2D Cartesian (`pol2cart(theta, rho)`).
+/// @param theta  Angular coordinates in radians.
+/// @param rho    Radial coordinates.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API CartPair pol2cart(const Value &theta, const Value &rho, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param theta  Angular coordinates in radians.
+/// @param rho    Radial coordinates.
+/// @param z      Cartesian z-coordinates.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API CartTriple pol2cart(const Value &theta, const Value &rho, const Value &z, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Positional coordinates `[theta, rho[, z]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value pol2cart(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param theta  Angular coordinates in radians.
+/// @param rho    Radial coordinates.
+/// @param z      Optional z-coordinates (`Value()` for 2D polar).
+/// @param outs   Output slice `[x[, y[, z]]]`.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void pol2cart(const Value &theta, const Value &rho, const Value &z, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Typed multi-output @ref pol2cart returning `[x, y]` or `[x, y, z]`.
+/// @tparam N     Output arity in `[1, 3]`.
+/// @param theta  Angular coordinates in radians.
+/// @param rho    Radial coordinates.
+/// @param z      Optional z-coordinates (`Value()` for 2D polar).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> pol2cart(const Value &theta, const Value &rho, const Value &z = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::pol2cart(theta, rho, z, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Transform Cartesian coordinates to spherical (`cart2sph(x, y, z)`).
+/// @param x   Cartesian x-coordinates.
+/// @param y   Cartesian y-coordinates.
+/// @param z   Cartesian z-coordinates.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API SphTriple cart2sph(const Value &x, const Value &y, const Value &z, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Positional coordinates `[x, y, z]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cart2sph(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Cartesian x-coordinates.
+/// @param y     Cartesian y-coordinates.
+/// @param z     Cartesian z-coordinates.
+/// @param outs  Output slice `[az[, el[, r]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void cart2sph(const Value &x, const Value &y, const Value &z, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Typed multi-output @ref cart2sph returning `[az, el, r]`.
+/// @tparam N  Output arity in `[1, 3]`.
+/// @param x   Cartesian x-coordinates.
+/// @param y   Cartesian y-coordinates.
+/// @param z   Cartesian z-coordinates.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> cart2sph(const Value &x, const Value &y, const Value &z, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::cart2sph(x, y, z, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Transform spherical coordinates to Cartesian (`sph2cart(az, el, r)`).
+/// @param az  Azimuth angle array in radians.
+/// @param el  Elevation angle array in radians.
+/// @param r   Radius array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API CartTriple sph2cart(const Value &az, const Value &el, const Value &r, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Positional coordinates `[az, el, r]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sph2cart(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param az    Azimuth angle array in radians.
+/// @param el    Elevation angle array in radians.
+/// @param r     Radius array.
+/// @param outs  Output slice `[x[, y[, z]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void sph2cart(const Value &az, const Value &el, const Value &r, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Typed multi-output @ref sph2cart returning `[x, y, z]`.
+/// @tparam N  Output arity in `[1, 3]`.
+/// @param az  Azimuth angle array in radians.
+/// @param el  Elevation angle array in radians.
+/// @param r   Radius array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> sph2cart(const Value &az, const Value &el, const Value &r, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::sph2cart(az, el, r, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Elementwise natural exponential (`exp(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value exp(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Compute `exp(x) - 1` accurately near zero (`expm1(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value expm1(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise natural logarithm (`log(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value log(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise common logarithm (`log10(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value log10(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise base-2 logarithm (`log2(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value log2(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param outs  Output slice `[y]` or `[f, e]` mantissa and exponent.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Typed multi-output @ref log2 returning `[y]` or `[f, e]`.
+/// @tparam N  Output arity in `[1, 2]`.
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> log2(const Value &x, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::log2(x, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+/// @brief Compute `log(1 + x)` accurately near zero (`log1p(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value log1p(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Base-2 power (`pow2(x)`).
+/// @param x   Exponent array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value pow2(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param f   Mantissa array.
+/// @param e   Integer exponent array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value pow2(const Value &f, const Value &e, keel::Allocator *mr = nullptr);
+/// @brief Elementwise square root (`sqrt(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sqrt(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Real-only square root throwing on negative entries (`realsqrt(x)`).
+/// @param x   Non-negative real input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realsqrt(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Real-only natural logarithm throwing on negative entries (`reallog(x)`).
+/// @param x   Non-negative real input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value reallog(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise real cube root (`cbrt(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cbrt(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Real `n`-th root of `x` (`nthroot(x, n)`).
+/// @param x   Input array.
+/// @param n   Real root degree.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value nthroot(const Value &x, const Value &n, keel::Allocator *mr = nullptr);
+/// @brief Square root of sum of squares avoiding overflow (`hypot(x, y)`).
+/// @param x   First input array.
+/// @param y   Second input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value hypot(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+/// @brief Matrix/scalar power (`x ^ y`).
+/// @param x   Base array.
+/// @param y   Exponent array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value pow(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+/// @brief Real-only elementwise power throwing on complex results (`realpow(x, y)`).
+/// @param x   Base array.
+/// @param y   Exponent array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realpow(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+
+/// @brief Real part of complex array (`real(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value real(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Imaginary part of complex array (`imag(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value imag(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise complex conjugate (`conj(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value conj(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Phase angle in radians (`angle(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value angle(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise absolute value / complex magnitude (`abs(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value abs(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Construct complex array with zero imaginary part (`complex(re)`).
+/// @param re  Real part array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value complex(const Value &re, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param re  Real part array.
+/// @param im  Imaginary part array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value complex(const Value &re, const Value &im, keel::Allocator *mr = nullptr);
+/// @brief Sort complex values into conjugate pairs (`cplxpair(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cplxpair(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param tol  Relative tolerance for conjugate matching.
+/// @param dim  1-based dimension along which to pair (`0` for first non-singleton).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cplxpair(const Value &x, keel::f64 tol, keel::i32 dim = 0, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param tol  Tolerance scalar Value.
+/// @param dim  Optional 1-based dimension scalar Value.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cplxpair(const Value &x, const Value &tol, const Value &dim = Value(), keel::Allocator *mr = nullptr);
+/// @brief Signum function (`sign(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sign(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Unwrap phase angles in radians (`unwrap(p[, tol[, dim]])`).
+/// @param p    Phase array in radians.
+/// @param tol  Jump threshold (default `pi`).
+/// @param dim  1-based dimension (`-1` for first non-singleton).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value unwrap(const Value &p, keel::f64 tol = keel::kPi, keel::i32 dim = -1, keel::Allocator *mr = nullptr);
+/// @brief Check whether array stores purely real values (`isreal(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isreal(const Value &x, keel::Allocator *mr = nullptr);
+
+/// @brief Round to nearest integer (`round(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value round(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param n     Number of decimals or significant digits.
+/// @param type  Optional `"decimals"` or `"significant"` selector.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value round(const Value &x, const Value &n, const Value &type = Value(), keel::Allocator *mr = nullptr);
+/// @brief Round to `n` decimals or significant digits (`roundN(x, n, significant)`).
+/// @param x            Input array.
+/// @param n            Digit count.
+/// @param significant  True for significant digits, false for decimal places.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value roundN(const Value &x, keel::i32 n, bool significant = false, keel::Allocator *mr = nullptr);
+/// @brief Round toward negative infinity (`floor(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value floor(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Round toward positive infinity (`ceil(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ceil(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Round toward zero (`fix(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value fix(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Positive part `max(x, 0)` (`subplus(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value subplus(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Remainder after floored division (`mod(x, y)`).
+/// @param x   Dividend array.
+/// @param y   Divisor array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value mod(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+/// @brief Remainder after truncated division (`rem(x, y)`).
+/// @param x   Dividend array.
+/// @param y   Divisor array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rem(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+
+// ── Elementwise Operators & Bitwise Math ────────────────────────────────────
+
+/// @brief Elementwise addition (`a + b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value plus(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise subtraction (`a - b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value minus(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise multiplication (`a .* b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value times(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise right division (`a ./ b`).
+/// @param a   Numerator array.
+/// @param b   Denominator array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rdivide(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise left division (`a .\ b`).
+/// @param a   Denominator array.
+/// @param b   Numerator array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ldivide(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise power (`a .^ b`).
+/// @param a   Base array.
+/// @param b   Exponent array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value elementPower(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Array power (`power(a, b)`).
+/// @param a   Base array.
+/// @param b   Exponent array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value power(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Integer division with rounding option (`idivide(a, b[, mode])`).
+/// @param a     Dividend integer/double array.
+/// @param b     Divisor scalar/array.
+/// @param mode  Rounding option (`"fix"`, `"floor"`, `"ceil"`, `"round"`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value idivide(const Value &a, const Value &b, keel::StringRef mode = "fix", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a    Dividend array.
+/// @param b    Divisor array.
+/// @param opt  Rounding mode Value.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value idivide(const Value &a, const Value &b, const Value &opt, keel::Allocator *mr = nullptr);
+
+/// @brief Unary plus (`+a`).
+/// @param a   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value uplus(const Value &a, keel::Allocator *mr = nullptr);
+/// @brief Unary negation (`-a`).
+/// @param a   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value uminus(const Value &a, keel::Allocator *mr = nullptr);
+/// @brief Non-conjugate transpose (`a.'`).
+/// @param a   Input 2D array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value transposeNC(const Value &a, keel::Allocator *mr = nullptr);
+/// @brief Non-conjugate transpose alias (`transpose(a)`).
+/// @param a   Input 2D array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value transpose(const Value &a, keel::Allocator *mr = nullptr) { return transposeNC(a, mr); }
+/// @brief Complex conjugate transpose (`a'`).
+/// @param a   Input 2D array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ctranspose(const Value &a, keel::Allocator *mr = nullptr);
+
+/// @brief Elementwise equality (`a == b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eq(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise inequality (`a ~= b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ne(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise less-than (`a < b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value lt(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise less-or-equal (`a <= b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value le(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise greater-than (`a > b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value gt(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise greater-or-equal (`a >= b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ge(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise logical AND (`a & b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logical_and(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise logical OR (`a | b`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logical_or(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise logical NOT (`~a`).
+/// @param a   Input operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logical_not(const Value &a, keel::Allocator *mr = nullptr);
+/// @brief Elementwise logical XOR (`xor(a, b)`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logical_xor(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @brief Elementwise logical AND alias (`and(a, b)`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value logicalAnd(const Value &a, const Value &b, keel::Allocator *mr = nullptr) { return logical_and(a, b, mr); }
+/// @brief Elementwise logical OR alias (`or(a, b)`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value logicalOr(const Value &a, const Value &b, keel::Allocator *mr = nullptr) { return logical_or(a, b, mr); }
+/// @brief Elementwise logical NOT alias (`not(a)`).
+/// @param a   Input operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value logicalNot(const Value &a, keel::Allocator *mr = nullptr) { return logical_not(a, mr); }
+/// @brief Elementwise logical XOR alias (`xor(a, b)`).
+/// @param a   Left operand.
+/// @param b   Right operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value logicalXor(const Value &a, const Value &b, keel::Allocator *mr = nullptr) { return logical_xor(a, b, mr); }
+
+/// @brief Bitwise AND (`bitand(a, b)`).
+/// @param a   First integer/double operand.
+/// @param b   Second integer/double operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitand_(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a            First operand.
+/// @param b            Second operand.
+/// @param assumedType  Optional assumed integer class name.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitand_(const Value &a, const Value &b, const Value &assumedType, keel::Allocator *mr = nullptr);
+/// @brief Bitwise OR (`bitor(a, b)`).
+/// @param a   First operand.
+/// @param b   Second operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitor_(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a            First operand.
+/// @param b            Second operand.
+/// @param assumedType  Optional assumed integer class name.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitor_(const Value &a, const Value &b, const Value &assumedType, keel::Allocator *mr = nullptr);
+/// @brief Bitwise XOR (`bitxor(a, b)`).
+/// @param a   First operand.
+/// @param b   Second operand.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitxor_(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a            First operand.
+/// @param b            Second operand.
+/// @param assumedType  Optional assumed integer class name.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitxor_(const Value &a, const Value &b, const Value &assumedType, keel::Allocator *mr = nullptr);
+/// @brief Bitwise shift (`bitshift(a, k)`).
+/// @param a   Input integer/double array.
+/// @param k   Shift count (positive left, negative right).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitshift(const Value &a, const Value &k, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a            Input array.
+/// @param k            Shift count.
+/// @param assumedType  Optional assumed integer class name.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitshift(const Value &a, const Value &k, const Value &assumedType, keel::Allocator *mr = nullptr);
+/// @brief Bitwise complement (`bitcmp(a[, width])`).
+/// @param a      Input integer/double array.
+/// @param width  Assumed bit width when `a` is floating-point (default `64`).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitcmp(const Value &a, keel::i32 width = 64, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a                   Input array.
+/// @param assumedTypeOrWidth  Assumed integer class name or scalar bit width.
+/// @param mr                  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitcmp(const Value &a, const Value &assumedTypeOrWidth, keel::Allocator *mr = nullptr);
+/// @brief Set bit at 1-based position `n` (`bitset(a, n[, val])`).
+/// @param a    Input array.
+/// @param n    1-based bit index.
+/// @param val  Optional bit value (`0` or `1`, default `1`).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitset(const Value &a, const Value &n, const Value &val = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a            Input array.
+/// @param n            1-based bit index.
+/// @param val          Bit value (`0` or `1`).
+/// @param assumedType  Assumed integer class name.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitset(const Value &a, const Value &n, const Value &val, const Value &assumedType, keel::Allocator *mr = nullptr);
+/// @brief Get bit at 1-based position `n` (`bitget(a, n)`).
+/// @param a   Input array.
+/// @param n   1-based bit index.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitget(const Value &a, const Value &n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a            Input array.
+/// @param n            1-based bit index.
+/// @param assumedType  Assumed integer class name.
+/// @param mr           Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bitget(const Value &a, const Value &n, const Value &assumedType, keel::Allocator *mr = nullptr);
+/// @brief Elementwise binary function with implicit singleton expansion (`bsxfun(op, a, b)`).
+/// @param op  Builtin binary operator name.
+/// @param a   Left array.
+/// @param b   Right array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bsxfun(keel::StringRef op, const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param fn   Function handle or operator name.
+/// @param a    Left array.
+/// @param b    Right array.
+/// @param ctx  Plugin execution context for function-handle callbacks.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value bsxfun(const Value &fn, const Value &a, const Value &b, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
+
+// ── Reductions, Scans, Grids & Random Generators ────────────────────────────
+
+/// @brief Sum of array elements (`sum(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sum(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based reduction dimension (`0` for first non-singleton).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sum(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/type/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Product of array elements (`prod(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value prod(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based reduction dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value prod(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/type/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value prod(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Arithmetic mean of array elements (`mean(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value mean(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based reduction dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value mean(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/type/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value mean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Maximum element and 1-based index (`max(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> max(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> max(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a   First input array.
+/// @param b   Second input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value max(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a     First input array.
+/// @param opts  Comparison/dimension/nanflag options.
+/// @param outs  Output slice `[M[, I]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void max(const Value &a, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a     First input array.
+/// @param opts  Comparison/dimension/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value max(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::max(a, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref max returning `[M]` or `[M, I]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param a     Input array.
+/// @param opts  Comparison/dimension/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> max(const Value &a, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::max(a, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Minimum element and 1-based index (`min(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> min(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> min(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a   First input array.
+/// @param b   Second input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value min(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a     First input array.
+/// @param opts  Comparison/dimension/nanflag options.
+/// @param outs  Output slice `[M[, I]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void min(const Value &a, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param a     First input array.
+/// @param opts  Comparison/dimension/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value min(const Value &a, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::min(a, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref min returning `[M]` or `[M, I]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param a     Input array.
+/// @param opts  Comparison/dimension/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> min(const Value &a, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::min(a, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Minimum and maximum values simultaneously (`bounds(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> bounds(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> bounds(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/nanflag options.
+/// @param outs  Output slice `[S[, L]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void bounds(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value bounds(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::bounds(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref bounds returning `[S]` or `[S, L]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param x     Input array.
+/// @param opts  Trailing dimension/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> bounds(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::bounds(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Cumulative sum (`cumsum(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cumsum(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cumsum(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cumsum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Cumulative product (`cumprod(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cumprod(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cumprod(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cumprod(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Cumulative maximum (`cummax(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cummax(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cummax(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param outs  Output slice `[M[, I]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void cummax(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value cummax(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::cummax(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref cummax returning `[M]` or `[M, I]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> cummax(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::cummax(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Cumulative minimum (`cummin(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cummin(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cummin(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param outs  Output slice `[M[, I]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void cummin(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value cummin(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::cummin(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref cummin returning `[M]` or `[M, I]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param x     Input array.
+/// @param opts  Trailing dimension/direction/nanflag options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> cummin(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::cummin(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief First-order discrete difference (`diff(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value diff(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param n    Difference order.
+/// @param dim  1-based dimension (`0` for first non-singleton).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value diff(const Value &x, keel::i32 n, keel::i32 dim = 0, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Trailing `[n[, dim]]` options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value diff(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Test whether any elements are nonzero (`anyOf(x[, dim])`).
+/// @param x    Input array.
+/// @param dim  1-based dimension (`0` for first non-singleton).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value anyOf(const Value &x, keel::i32 dim = 0, keel::Allocator *mr = nullptr);
+/// @brief Test whether all elements are nonzero (`allOf(x[, dim])`).
+/// @param x    Input array.
+/// @param dim  1-based dimension (`0` for first non-singleton).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value allOf(const Value &x, keel::i32 dim = 0, keel::Allocator *mr = nullptr);
+/// @brief Options-aware `any(x[, dim])`.
+/// @param x     Input array.
+/// @param opts  Optional dimension or `"all"` option.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value any(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @brief Options-aware `all(x[, dim])`.
+/// @param x     Input array.
+/// @param opts  Optional dimension or `"all"` option.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value all(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+
+/// @brief Linearly spaced vector (`linspace(a, b[, n])`).
+/// @param a   Start endpoint.
+/// @param b   End endpoint.
+/// @param n   Number of points (default `100`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value linspace(keel::f64 a, keel::f64 b, keel::usize n = 100u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param d1  Start endpoint Value.
+/// @param d2  End endpoint Value.
+/// @param n   Optional point count Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value linspace(const Value &d1, const Value &d2, const Value &n = Value(), keel::Allocator *mr = nullptr);
+/// @brief Logarithmically spaced vector (`logspace(a, b[, n])`).
+/// @param a   Start base-10 exponent.
+/// @param b   End base-10 exponent.
+/// @param n   Number of points (default `50`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logspace(keel::f64 a, keel::f64 b, keel::usize n = 50u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param d1  Start exponent Value.
+/// @param d2  End exponent Value.
+/// @param n   Optional point count Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logspace(const Value &d1, const Value &d2, const Value &n = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief 2D grid from single vector (`meshgrid(x)`).
+/// @param x   Grid vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> meshgrid(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   X-grid vector.
+/// @param y   Y-grid vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> meshgrid(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   X-grid vector.
+/// @param y   Y-grid vector.
+/// @param z   Z-grid vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value, Value> meshgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     X-grid vector.
+/// @param y     Optional Y-grid vector.
+/// @param z     Optional Z-grid vector.
+/// @param outs  Output slice `[X[, Y[, Z]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void meshgrid(const Value &x, const Value &y, const Value &z, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     X-grid vector.
+/// @param more  Optional `[y[, z]]` grid vectors.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value meshgrid(const Value &x, keel::ArrayRef<Value> more, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::meshgrid(x, more.size() >= 1u ? more[0] : Value(), more.size() >= 2u ? more[1] : Value(), keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref meshgrid returning `[X, Y]` or `[X, Y, Z]`.
+/// @tparam N  Output arity in `[1, 3]`.
+/// @param x   X-grid vector.
+/// @param y   Optional Y-grid vector.
+/// @param z   Optional Z-grid vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> meshgrid(const Value &x, const Value &y = Value(), const Value &z = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::meshgrid(x, y, z, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief 2D N-D grid (`ndgrid(x, y)`).
+/// @param x   First coordinate vector.
+/// @param y   Second coordinate vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> ndgrid(const Value &x, const Value &y, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   First coordinate vector.
+/// @param y   Second coordinate vector.
+/// @param z   Third coordinate vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value, Value> ndgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x0    First grid vector.
+/// @param more  Remaining grid vectors.
+/// @param outs  Output slice `[X1, X2, ...]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void ndgrid(const Value &x0, keel::ArrayRef<Value> more, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x0    First grid vector.
+/// @param more  Remaining grid vectors.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value ndgrid(const Value &x0, keel::ArrayRef<Value> more = {}, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::ndgrid(x0, more, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref ndgrid returning N-D grid arrays.
+/// @tparam N    Output arity in `[1, 32]`.
+/// @param x0    First grid vector.
+/// @param more  Remaining grid vectors.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 32u)
+[[nodiscard]] inline ValueOut<N> ndgrid(const Value &x0, keel::ArrayRef<Value> more = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::ndgrid(x0, more, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Uniform random matrix in `(0, 1)` (`rand(rng, rows, cols[, pages])`).
+/// @param rng    RNG state context.
+/// @param rows   Row count.
+/// @param cols   Column count (default `1`).
+/// @param pages  Page count (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rand(RngContext &rng, keel::usize rows, keel::usize cols = 1u, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param opts    Dimension and type/stream options.
+/// @param rngCtx  RNG state context pointer (`nullptr` falls back to default).
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rand(keel::ArrayRef<Value> opts, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr);
+/// @brief Uniform random N-D tensor (`randND(rng, dims)`).
+/// @param rng   RNG state context.
+/// @param dims  Extent array.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randND(RngContext &rng, keel::ArrayRef<keel::usize> dims, keel::Allocator *mr = nullptr);
+/// @brief Standard normal random matrix (`randn(rng, rows, cols[, pages])`).
+/// @param rng    RNG state context.
+/// @param rows   Row count.
+/// @param cols   Column count (default `1`).
+/// @param pages  Page count (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randn(RngContext &rng, keel::usize rows, keel::usize cols = 1u, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param opts    Dimension and type/stream options.
+/// @param rngCtx  RNG state context pointer.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randn(keel::ArrayRef<Value> opts, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr);
+/// @brief Standard normal random N-D tensor (`randnND(rng, dims)`).
+/// @param rng   RNG state context.
+/// @param dims  Extent array.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randnND(RngContext &rng, keel::ArrayRef<keel::usize> dims, keel::Allocator *mr = nullptr);
+/// @brief Uniform random scalar integer in `[1, imax]` (`randi(rng, imax)`).
+/// @param rng   RNG state context.
+/// @param imax  Inclusive upper bound.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randi(RngContext &rng, keel::i64 imax, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param rng    RNG state context.
+/// @param imax   Inclusive upper bound.
+/// @param rows   Row count.
+/// @param cols   Column count.
+/// @param pages  Page count (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randi(RngContext &rng, keel::i64 imax, keel::usize rows, keel::usize cols, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param rng    RNG state context.
+/// @param imin   Inclusive lower bound.
+/// @param imax   Inclusive upper bound.
+/// @param rows   Row count.
+/// @param cols   Column count.
+/// @param pages  Page count (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randi(RngContext &rng, keel::i64 imin, keel::i64 imax, keel::usize rows, keel::usize cols, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param opts    Bounds, size, and class options.
+/// @param rngCtx  RNG state context pointer.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randi(keel::ArrayRef<Value> opts, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr);
+/// @brief Random permutation of `1:n` (`randperm(rng, n)`).
+/// @param rng  RNG state context.
+/// @param n    Upper bound integer.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randperm(RngContext &rng, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param rng  RNG state context.
+/// @param n    Upper bound integer.
+/// @param k    Sample count (`k <= n`).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randperm(RngContext &rng, keel::usize n, keel::usize k, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param opts    Inputs `[n[, k]]`.
+/// @param rngCtx  RNG state context pointer.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value randperm(keel::ArrayRef<Value> opts, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr);
+/// @brief Query or seed random number generator (`rng(...)`).
+/// @param seedOrMode  Optional seed integer, `"default"`, `"shuffle"`, or state struct (`Value()` to query).
+/// @param opts        Optional generator type option.
+/// @param rngCtx      RNG state context pointer.
+/// @param outs        Output slice `[previousState]`.
+/// @param mr          Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void rng(const Value &seedOrMode, keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param seedOrMode  Optional seed/mode Value.
+/// @param opts        Optional generator type option.
+/// @param rngCtx      RNG state context pointer.
+/// @param mr          Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value rng(const Value &seedOrMode = Value(), keel::ArrayRef<Value> opts = {}, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::rng(seedOrMode, opts, rngCtx, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed single-output @ref rng returning `[state]`.
+/// @tparam N          Output arity (`1`).
+/// @param seedOrMode  Optional seed/mode Value.
+/// @param opts        Optional generator type option.
+/// @param rngCtx      RNG state context pointer.
+/// @param mr          Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N == 1u)
+[[nodiscard]] inline ValueOut<N> rng(const Value &seedOrMode = Value(), keel::ArrayRef<Value> opts = {}, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::rng(seedOrMode, opts, rngCtx, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+/// @brief Uniform random numbers in `[-1, 1]` (`rands(...)`).
+/// @param opts    Size arguments.
+/// @param rngCtx  RNG state context pointer.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rands(keel::ArrayRef<Value> opts, RngContext *rngCtx = nullptr, keel::Allocator *mr = nullptr);
+
+// ── Datatypes, Predicates, Limits & Struct Fields ───────────────────────────
+
+/// @brief Convert to double precision (`double(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value toDouble(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to single precision (`single(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value single(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to signed 8-bit integer (`int8(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value int8(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to signed 16-bit integer (`int16(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value int16(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to signed 32-bit integer (`int32(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value int32(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to signed 64-bit integer (`int64(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value int64(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to unsigned 8-bit integer (`uint8(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value uint8(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to unsigned 16-bit integer (`uint16(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value uint16(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to unsigned 32-bit integer (`uint32(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value uint32(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to unsigned 64-bit integer (`uint64(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value uint64(const Value &x = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Convert to logical array (`logical(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value logical(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Convert to character array (`char(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value toChar(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Convert to string array (`string(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value toString(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Alias for @ref toString avoiding member name collision.
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value toStringValue(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Convert argument list to string scalar or string array (`string(...)`).
+/// @param args  Input values.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value string(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Convert inputs to character matrix (`char(x, ...)`).
+/// @param x     Primary input.
+/// @param opts  Additional rows.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value charArray(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+/// @brief Vertically concatenate non-empty text arguments (`strvcat(...)`).
+/// @param args  Input text arrays.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value strvcat(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Cast value to named target class (`cast(v, targetType)`).
+/// @param v           Input value.
+/// @param targetType  Target class name.
+/// @param mr          Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cast(const Value &v, keel::StringRef targetType, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param v             Input value.
+/// @param targetOrLike  Class name or `"like"` tag.
+/// @param proto         Prototype value when using `"like"`.
+/// @param mr            Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cast(const Value &v, const Value &targetOrLike, const Value &proto = Value{}, keel::Allocator *mr = nullptr);
+/// @brief Reverse byte ordering of elements (`swapbytes(x)`).
+/// @param x   Input numeric array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value swapbytes(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Reinterpret bit representation without changing bytes (`typecast(x, datatype)`).
+/// @param x         Input numeric vector/scalar.
+/// @param datatype  Target numeric class name.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value typecast(const Value &x, keel::StringRef datatype, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x         Input numeric vector/scalar.
+/// @param datatype  Target class name Value.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value typecast(const Value &x, const Value &datatype, keel::Allocator *mr = nullptr);
+
+/// @brief True if `v` is a cell array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value iscell(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a struct array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isstruct(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a numeric array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isnumeric(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a floating-point array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isfloat(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is an integer-class array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isinteger(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a logical array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value islogical(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a char array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ischar(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a string array.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isstring(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `x` is single precision.
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value issingle(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief True if `x` is a sparse matrix.
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value issparse(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is empty.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isempty(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a `1x1` scalar.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isscalar(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a 1D vector.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isvector(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a `1xN` row vector.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isrow(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is an `Nx1` column vector.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value iscolumn(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief True if `v` is a 2D matrix.
+/// @param v   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ismatrix(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief Elementwise NaN test (`isnan(v)`).
+/// @param v   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isnan(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief Elementwise infinity test (`isinf(v)`).
+/// @param v   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isinf(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief Elementwise finiteness test (`isfinite(v)`).
+/// @param v   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isfinite(const Value &v, keel::Allocator *mr = nullptr);
+/// @brief Scalar true if all elements are finite (`allfinite(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value allfinite(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Scalar true if any element is NaN (`anynan(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value anynan(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Elementwise missing-value mask (`ismissing(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ismissing(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x          Input array.
+/// @param indicator  Missing indicator values.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ismissing(const Value &x, const Value &indicator, keel::Allocator *mr = nullptr);
+/// @brief Replace indicator entries with standard missing values (`standardizeMissing(x, indicator)`).
+/// @param x          Input array.
+/// @param indicator  Missing indicator values.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value standardizeMissing(const Value &x, const Value &indicator, keel::Allocator *mr = nullptr);
+/// @brief Scalar true if any element is missing (`anymissing(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value anymissing(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Test whether array is sorted (`issorted(x[, mode])`).
+/// @param x     Input array.
+/// @param mode  Optional sort direction (`"ascend"`, `"descend"`, `"strictascend"`, `"monotonic"`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value issorted(const Value &x, const Value &mode = Value::Empty, keel::Allocator *mr = nullptr);
+/// @brief Test whether matrix rows are sorted (`issortedrows(x)`).
+/// @param x   Input 2D matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value issortedrows(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Test whether elements are uniformly spaced (`isuniform(x)`).
+/// @param x   Input vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isuniform(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Return class name of value (`class(x)`).
+/// @param x   Input value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value classOf(const Value &x, keel::Allocator *mr = nullptr);
+
+/// @brief Recursive structural value equality check (`valuesEqual(a, b[, nanEqual])`).
+/// @param a         First value.
+/// @param b         Second value.
+/// @param nanEqual  True to treat matching NaNs as equal.
+/// @param mr        Memory resource for scratch allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API bool valuesEqual(const Value &a, const Value &b, bool nanEqual = false, keel::Allocator *mr = nullptr);
+/// @brief Equality predicate (`isequal(a, b)`).
+/// @param a   First value.
+/// @param b   Second value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isequal(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  List of two or more values to compare.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isequal(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief NaN-equal equality predicate (`isequaln(a, b)`).
+/// @param a   First value.
+/// @param b   Second value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isequaln(const Value &a, const Value &b, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  List of two or more values to compare.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isequaln(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+
+/// @brief Floating-point relative accuracy for `1.0` (`eps()`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eps(keel::Allocator *mr = nullptr);
+/// @overload
+/// @param className  Floating-point class name (`"double"` or `"single"`).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eps(keel::StringRef className, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Input numeric array or class name Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eps(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Smallest positive normalized floating-point value (`realmin([className])`).
+/// @param className  Floating-point class name (default `"double"`).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realmin(keel::StringRef className = "double", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t   Optional class name Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realmin(const Value &t, keel::Allocator *mr = nullptr);
+/// @brief Largest finite floating-point value (`realmax([className])`).
+/// @param className  Floating-point class name (default `"double"`).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realmax(keel::StringRef className = "double", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t   Optional class name Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realmax(const Value &t, keel::Allocator *mr = nullptr);
+/// @brief Smallest value of integer class (`intmin([className])`).
+/// @param className  Integer class name (default `"int32"`).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value intmin(keel::StringRef className = "int32", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t   Optional integer class name Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value intmin(const Value &t, keel::Allocator *mr = nullptr);
+/// @brief Largest value of integer class (`intmax([className])`).
+/// @param className  Integer class name (default `"int32"`).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value intmax(keel::StringRef className = "int32", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t   Optional integer class name Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value intmax(const Value &t, keel::Allocator *mr = nullptr);
+/// @brief Largest consecutive floating-point integer (`flintmax([className])`).
+/// @param className  Floating-point class name (default `"double"`).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value flintmax(keel::StringRef className = "double", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t   Optional class name Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value flintmax(const Value &t, keel::Allocator *mr = nullptr);
+
+/// @brief Test whether structure contains field (`isfield(s, field)`).
+/// @param s      Structure array.
+/// @param field  Field name.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isfield(const Value &s, keel::StringRef field, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param s      Structure array.
+/// @param field  Field name or cellstr Value.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value isfield(const Value &s, const Value &field, keel::Allocator *mr = nullptr);
+/// @brief Extract field from structure (`getfield(s, field)`).
+/// @param s      Scalar structure.
+/// @param field  Field name.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value getfield(const Value &s, keel::StringRef field, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param s      Scalar structure.
+/// @param field  Field name Value.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value getfield(const Value &s, const Value &field, keel::Allocator *mr = nullptr);
+/// @brief Return copy of structure with field assigned (`setfield(s, field, val)`).
+/// @param s      Input structure or empty.
+/// @param field  Field name.
+/// @param val    Value to store.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value setfield(const Value &s, keel::StringRef field, const Value &val, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param s      Input structure or empty.
+/// @param field  Field name Value.
+/// @param val    Value to store.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value setfield(const Value &s, const Value &field, const Value &val, keel::Allocator *mr = nullptr);
+/// @brief Remove field from structure (`rmfield(s, field)`).
+/// @param s      Input structure array.
+/// @param field  Field name.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rmfield(const Value &s, keel::StringRef field, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param s      Input structure array.
+/// @param field  Field name or cellstr Value.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rmfield(const Value &s, const Value &field, keel::Allocator *mr = nullptr);
+/// @brief Validate array class and attributes (`validateattributes(val, classes, attrs, ...)`).
+/// @param val      Input value to validate.
+/// @param classes  Allowed class list.
+/// @param attrs    Required attributes list.
+/// @param arg4     Optional function name or argument position.
+/// @param arg5     Optional variable name or function name.
+/// @param arg6     Optional argument position.
+/// @param mr       Memory resource for scratch allocation (`nullptr` for process default).
+NUMKIT_MATH_API void validateattributes(const Value &val, const Value &classes, const Value &attrs,
+                                        const Value &arg4 = Value{}, const Value &arg5 = Value{}, const Value &arg6 = Value{},
+                                        keel::Allocator *mr = nullptr);
+
+// ── Elementary Matrices, Shapes, Sorting, Find & Sparse Builders ────────────
+
+/// @brief Create zero-filled matrix or 3D array (`zeros(rows, cols[, pages])`).
+/// @param rows   Row count.
+/// @param cols   Column count.
+/// @param pages  Page count (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value zeros(keel::usize rows, keel::usize cols, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @brief Create zero-filled N-D tensor (`zerosND(dims, nDims)`).
+/// @param dims   Extent array.
+/// @param nDims  Rank.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value zerosND(const keel::usize *dims, keel::usize nDims, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Size and type/`"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value zeros(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+
+/// @brief Create one-filled matrix or 3D array (`ones(rows, cols[, pages])`).
+/// @param rows   Row count.
+/// @param cols   Column count.
+/// @param pages  Page count (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ones(keel::usize rows, keel::usize cols, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @brief Create one-filled N-D tensor (`onesND(dims, nDims)`).
+/// @param dims   Extent array.
+/// @param nDims  Rank.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value onesND(const keel::usize *dims, keel::usize nDims, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Size and type/`"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ones(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+
+/// @brief Identity matrix (`eye(rows, cols)`).
+/// @param rows  Row count.
+/// @param cols  Column count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eye(keel::usize rows, keel::usize cols, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Size and type/`"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eye(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Logical true array (`true(...)`).
+/// @param args  Size and `"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value trueArray(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Logical false array (`false(...)`).
+/// @param args  Size and `"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value falseArray(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief NaN array (`NaN(...)`).
+/// @param args  Size and type/`"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value nanArray(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Infinity array (`Inf(...)`).
+/// @param args  Size and type/`"like"` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value infArray(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Colon vector generator (`colon(j, [d,] k)`).
+/// @param args  2 or 3 range arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value colon(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+
+/// @brief Array dimensions vector (`size(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value size(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value size(const Value &x, keel::i32 dim, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param dim   Optional 1-based dimension scalar/vector (`Value()` for all).
+/// @param outs  Output slice `[d1, d2, ...]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void size(const Value &x, const Value &dim, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based dimension scalar/vector.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value size(const Value &x, const Value &dim, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::size(x, dim, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref size returning `[d1, ..., dN]`.
+/// @tparam N   Output arity in `[1, 32]`.
+/// @param x    Input array.
+/// @param dim  Optional 1-based dimension (`Value()` for all).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 32u)
+[[nodiscard]] inline ValueOut<N> size(const Value &x, const Value &dim = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::size(x, dim, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+/// @brief Two-element row/column extent pair (`sizePair(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> sizePair(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Largest array dimension length (`length(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value length(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Total number of elements (`numel(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value numel(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Number of array dimensions (`ndims(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ndims(const Value &x, keel::Allocator *mr = nullptr);
+
+/// @brief Reshape array (`reshape(x, rows, cols[, pages])`).
+/// @param x      Input array.
+/// @param rows   Target rows.
+/// @param cols   Target columns.
+/// @param pages  Target pages (`0` for 2D).
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value reshape(const Value &x, keel::usize rows, keel::usize cols, keel::usize pages = 0u, keel::Allocator *mr = nullptr);
+/// @brief Reshape array to N-D extents (`reshapeND(x, dims)`).
+/// @param x     Input array.
+/// @param dims  Target extents.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value reshapeND(const Value &x, keel::ArrayRef<keel::usize> dims, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param dims  Target extents.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value reshape(const Value &x, keel::ArrayRef<keel::usize> dims, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x         Input array.
+/// @param dim1      First size or size vector.
+/// @param moreDims  Additional dimension arguments or `[]` placeholder.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value reshape(const Value &x, const Value &dim1, keel::ArrayRef<Value> moreDims, keel::Allocator *mr = nullptr);
+/// @brief Remove dimensions of length 1 (`squeeze(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value squeeze(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Shift array dimensions (`shiftdim(x[, n])`).
+/// @param x   Input array.
+/// @param n   Shift count (`0` removes leading singletons).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value shiftdim(const Value &x, keel::i32 n = 0, keel::Allocator *mr = nullptr);
+/// @brief Remove leading singletons and return dropped count (`shiftdimAuto(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API ShiftDimAuto shiftdimAuto(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param n     Optional shift scalar (`Value()` removes leading singletons).
+/// @param outs  Output slice `[B[, nshifts]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void shiftdim(const Value &x, const Value &n, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Input array.
+/// @param n   Shift scalar Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value shiftdim(const Value &x, const Value &n, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::shiftdim(x, n, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref shiftdim returning `[B]` or `[B, nshifts]`.
+/// @tparam N  Output arity in `[1, 2]`.
+/// @param x   Input array.
+/// @param n   Optional shift scalar (`Value()` removes leading singletons).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> shiftdim(const Value &x, const Value &n = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::shiftdim(x, n, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Permute array dimensions (`permute(x, order)`).
+/// @param x      Input array.
+/// @param order  1-based permutation vector.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value permute(const Value &x, keel::ArrayRef<keel::i32> order, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x      Input array.
+/// @param order  1-based permutation vector Value.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value permute(const Value &x, const Value &order, keel::Allocator *mr = nullptr);
+/// @brief Inverse permute array dimensions (`ipermute(x, order)`).
+/// @param x      Input array.
+/// @param order  1-based inverse permutation vector.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ipermute(const Value &x, keel::ArrayRef<keel::i32> order, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x      Input array.
+/// @param order  1-based inverse permutation vector Value.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ipermute(const Value &x, const Value &order, keel::Allocator *mr = nullptr);
+
+/// @brief Horizontal concatenation (`horzcat(...)`).
+/// @param values  Arrays to concatenate.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value horzcat(keel::ArrayRef<Value> values, keel::Allocator *mr = nullptr);
+/// @brief Vertical concatenation (`vertcat(...)`).
+/// @param values  Arrays to concatenate.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value vertcat(keel::ArrayRef<Value> values, keel::Allocator *mr = nullptr);
+/// @brief Concatenation along dimension `dim` (`cat(dim, ...)`).
+/// @param dim     1-based concatenation dimension.
+/// @param values  Arrays to concatenate.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cat(keel::i32 dim, keel::ArrayRef<Value> values, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param args  Leading dimension scalar followed by arrays.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value cat(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+
+/// @brief Convert N-D subscripts to linear indices (`sub2ind(siz, ...)`).
+/// @param siz   Size vector.
+/// @param subs  Subscript arrays `[I1, I2, ...]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sub2ind(const Value &siz, keel::ArrayRef<Value> subs, keel::Allocator *mr = nullptr);
+/// @brief Convert linear indices to N-D subscript vector array (`ind2subArray(siz, ind[, nout])`).
+/// @param siz   Size vector.
+/// @param ind   Linear index array.
+/// @param nout  Number of subscript arrays (`0` uses `siz.numel()`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Array<Value> ind2subArray(const Value &siz, const Value &ind, keel::usize nout = 0u, keel::Allocator *mr = nullptr);
+/// @brief Convert linear indices to N-D subscripts (`ind2sub(siz, ind)`).
+/// @param siz   Size vector.
+/// @param ind   Linear index array.
+/// @param outs  Output slice `[I1, I2, ...]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void ind2sub(const Value &siz, const Value &ind, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param siz  Size vector.
+/// @param ind  Linear index array.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value ind2sub(const Value &siz, const Value &ind, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::ind2sub(siz, ind, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref ind2sub returning `[I1, ..., IN]`.
+/// @tparam N   Output arity in `[1, 32]`.
+/// @param siz  Size vector.
+/// @param ind  Linear index array.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 32u)
+[[nodiscard]] inline ValueOut<N> ind2sub(const Value &siz, const Value &ind, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::ind2sub(siz, ind, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Find indices of nonzero elements (`find(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value find(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x         Input array.
+/// @param k         Maximum match count (`0` for all).
+/// @param fromLast  True to scan from the end.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value find(const Value &x, keel::usize k, bool fromLast = false, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x         Input array.
+/// @param k         Maximum match count (`0` for all).
+/// @param fromLast  True to scan from the end.
+/// @param outs      Output slice `[idx]` or `[row, col[, val]]`.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void find(const Value &x, keel::usize k, bool fromLast, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param k     Optional count Value.
+/// @param dir   Optional `"first"` or `"last"` direction.
+/// @param outs  Output slice `[idx]` or `[row, col[, val]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void find(const Value &x, const Value &k, const Value &dir, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Typed multi-output @ref find returning `[idx]` or `[row, col[, val]]`.
+/// @tparam N        Output arity in `[1, 3]`.
+/// @param x         Input array.
+/// @param k         Maximum match count (`0` for all).
+/// @param fromLast  True to scan from the end.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> find(const Value &x, keel::usize k = 0u, bool fromLast = false, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::find(x, k, fromLast, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+/// @brief Count nonzero matrix elements (`nnz(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value nnz(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Extract nonzero elements as column vector (`nonzeros(x)`).
+/// @param x   Input array.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value nonzeros(const Value &x, keel::Allocator *mr = nullptr);
+
+/// @brief Top rows of array (`head(x[, k])`).
+/// @param x   Input array.
+/// @param k   Row count (default `8`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value head(const Value &x, keel::usize k = 8u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Input array.
+/// @param k   Row count scalar Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value head(const Value &x, const Value &k, keel::Allocator *mr = nullptr);
+/// @brief Bottom rows of array (`tail(x[, k])`).
+/// @param x   Input array.
+/// @param k   Row count (default `8`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value tail(const Value &x, keel::usize k = 8u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Input array.
+/// @param k   Row count scalar Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value tail(const Value &x, const Value &k, keel::Allocator *mr = nullptr);
+/// @brief Pad array to target length (`paddata(v, n)`).
+/// @param v   Input array.
+/// @param n   Target length.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value paddata(const Value &v, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param len   Target length.
+/// @param dim   1-based dimension.
+/// @param side  Padding side (`"right"`, `"left"`, `"both"`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value paddata(const Value &x, keel::usize len, keel::i32 dim, keel::StringRef side = "right", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param v          Input array.
+/// @param n          Target length.
+/// @param dim        1-based dimension.
+/// @param side       Padding side.
+/// @param fillValue  Scalar fill value.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value paddata(const Value &v, keel::usize n, keel::i32 dim, keel::StringRef side, keel::f64 fillValue, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param len   Target length Value.
+/// @param opts  Trailing dimension and name-value options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value paddata(const Value &x, const Value &len, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+/// @brief Trim array to target length (`trimdata(v, n)`).
+/// @param v   Input array.
+/// @param n   Target length.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value trimdata(const Value &v, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param v     Input array.
+/// @param n     Target length.
+/// @param dim   1-based dimension.
+/// @param side  Trimming side (`"right"`, `"left"`, `"both"`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value trimdata(const Value &v, keel::usize n, keel::i32 dim, keel::StringRef side = "right", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param len   Target length Value.
+/// @param opts  Trailing dimension and name-value options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value trimdata(const Value &x, const Value &len, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+/// @brief Resize array by padding or trimming (`resize(v, n)`).
+/// @param v   Input array.
+/// @param n   Target length.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value resize(const Value &v, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param v          Input array.
+/// @param n          Target length.
+/// @param dim        1-based dimension.
+/// @param side       Resize side.
+/// @param fillValue  Scalar fill value when growing.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value resize(const Value &v, keel::usize n, keel::i32 dim, keel::StringRef side, keel::f64 fillValue = 0.0, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param len   Target length Value.
+/// @param opts  Trailing dimension and name-value options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value resize(const Value &x, const Value &len, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
+
+/// @brief Sort array elements without index output (`sortValues(x[, dim, ...])`).
+/// @param x         Input array.
+/// @param dim       1-based dimension (`0` for first non-singleton).
+/// @param descend   True for descending order.
+/// @param nanPlace  Placement of NaN elements.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sortValues(const Value &x, keel::i32 dim = 0, bool descend = false, NanPlace nanPlace = NanPlace::Auto, keel::Allocator *mr = nullptr);
+/// @brief Sort array elements and return permutation indices (`sort(x[, dim, ...])`).
+/// @param x         Input array.
+/// @param dim       1-based dimension (`0` for first non-singleton).
+/// @param descend   True for descending order.
+/// @param nanPlace  Placement of NaN elements.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> sort(const Value &x, keel::i32 dim = 0, bool descend = false, NanPlace nanPlace = NanPlace::Auto, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Dimension, direction, and comparison options.
+/// @param outs  Output slice `[B[, I]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void sort(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Dimension, direction, and comparison options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value sort(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::sort(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref sort returning `[B]` or `[B, I]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param x     Input array.
+/// @param opts  Dimension, direction, and comparison options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> sort(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::sort(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Sort matrix rows in ascending order (`sortrows(x)`).
+/// @param x   Input 2D matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> sortrows(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input 2D matrix.
+/// @param cols  Signed column key indices.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> sortrows(const Value &x, keel::ArrayRef<keel::i32> cols, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input 2D matrix.
+/// @param opts  Column, direction, and comparison options.
+/// @param outs  Output slice `[B[, idx]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void sortrows(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input 2D matrix.
+/// @param opts  Column, direction, and comparison options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value sortrows(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::sortrows(x, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref sortrows returning `[B]` or `[B, idx]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param x     Input 2D matrix.
+/// @param opts  Column, direction, and comparison options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> sortrows(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::sortrows(x, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Top `k` sorted rows with indices (`topkrows(x, k[, cols, desc])`).
+/// @param x     Input 2D matrix.
+/// @param k     Number of rows.
+/// @param cols  1-based column indices.
+/// @param desc  Per-column descending flags.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> topkrows(const Value &x, keel::usize k, keel::ArrayRef<keel::i32> cols = {}, keel::ArrayRef<bool> desc = {}, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x                 Input 2D matrix.
+/// @param k                 Number of rows.
+/// @param cols              1-based column indices.
+/// @param desc              Per-column descending flags.
+/// @param comparisonMethod  Comparison method (`"auto"`, `"real"`, `"abs"`).
+/// @param mr                Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> topkrows(const Value &x, keel::usize k, keel::ArrayRef<keel::i32> cols, keel::ArrayRef<bool> desc, keel::StringRef comparisonMethod, keel::Allocator *mr = nullptr);
+/// @brief Top `k` sorted rows values only (`topkrowsValues(...)`).
+/// @param x                 Input 2D matrix.
+/// @param k                 Number of rows.
+/// @param cols              1-based column indices.
+/// @param desc              Per-column descending flags.
+/// @param comparisonMethod  Comparison method.
+/// @param mr                Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value topkrowsValues(const Value &x, keel::usize k, keel::ArrayRef<keel::i32> cols = {}, keel::ArrayRef<bool> desc = {}, keel::StringRef comparisonMethod = "auto", keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input 2D matrix.
+/// @param k     Number of rows scalar Value.
+/// @param opts  Trailing columns/direction/comparison options.
+/// @param outs  Output slice `[B[, idx]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void topkrows(const Value &x, const Value &k, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input 2D matrix.
+/// @param k     Number of rows scalar Value.
+/// @param opts  Trailing columns/direction/comparison options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value topkrows(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::topkrows(x, k, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref topkrows returning `[B]` or `[B, idx]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param x     Input 2D matrix.
+/// @param k     Number of rows scalar Value.
+/// @param opts  Trailing columns/direction/comparison options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> topkrows(const Value &x, const Value &k, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::topkrows(x, k, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Flip elements along specified dimension (`flip(x[, dim1Based])`).
+/// @param x          Input array.
+/// @param dim1Based  1-based axis (`0` for first non-singleton).
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value flip(const Value &x, keel::i32 dim1Based = 0, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param dim  1-based axis scalar Value.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value flip(const Value &x, const Value &dim, keel::Allocator *mr = nullptr);
+/// @brief Flip matrix columns left-to-right (`fliplr(x)`).
+/// @param x   Input matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value fliplr(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Flip matrix rows up-to-down (`flipud(x)`).
+/// @param x   Input matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value flipud(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Rotate 2D matrix counterclockwise by `k * 90` degrees (`rot90(x[, k])`).
+/// @param x   Input 2D array.
+/// @param k   Quarter-turn count (default `1`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rot90(const Value &x, keel::i32 k = 1, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Input 2D array.
+/// @param k   Quarter-turn count scalar Value.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value rot90(const Value &x, const Value &k, keel::Allocator *mr = nullptr);
+/// @brief Replicate and tile 2D/3D array (`repmat(x, m, n[, p])`).
+/// @param x   Input array.
+/// @param m   Row repetitions.
+/// @param n   Column repetitions.
+/// @param p   Page repetitions (`1` for 2D tiling).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repmat(const Value &x, keel::usize m, keel::usize n, keel::usize p = 1u, keel::Allocator *mr = nullptr);
+/// @brief Replicate array with N-D tile counts (`repmatND(x, tiles)`).
+/// @param x      Input array.
+/// @param tiles  Repetition count per axis.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repmatND(const Value &x, keel::ArrayRef<keel::usize> tiles, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x          Input array.
+/// @param reps       Repetition vector or row repetitions.
+/// @param extraReps  Optional additional dimension repetition scalars.
+/// @param mr         Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repmat(const Value &x, const Value &reps, keel::ArrayRef<Value> extraReps, keel::Allocator *mr = nullptr);
+/// @brief Repeat elements of vector (`repelem(x, n)`).
+/// @param x   Input vector.
+/// @param n   Repeat count per element.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repelem(const Value &x, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x   Input matrix.
+/// @param m   Row repeat count.
+/// @param n   Column repeat count.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repelem(const Value &x, keel::usize m, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x       Input array.
+/// @param counts  Per-element or uniform repeat counts.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repelem(const Value &x, const Value &counts, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x        Input matrix.
+/// @param rCounts  Row repeat counts.
+/// @param cCounts  Column repeat counts.
+/// @param mr       Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value repelem(const Value &x, const Value &rCounts, const Value &cCounts, keel::Allocator *mr = nullptr);
+
+/// @brief Circularly shift array elements (`circshift(x, k)`).
+/// @param x   Input array.
+/// @param k   Shift amount along first non-singleton dimension.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value circshift(const Value &x, keel::i64 k, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param kRow  Row shift amount.
+/// @param kCol  Column shift amount.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value circshift(const Value &x, keel::i64 kRow, keel::i64 kCol, keel::Allocator *mr = nullptr);
+/// @brief Circularly shift N-D array along each axis (`circshiftND(x, shifts)`).
+/// @param x       Input array.
+/// @param shifts  Shift count per axis.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value circshiftND(const Value &x, keel::ArrayRef<keel::i64> shifts, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x    Input array.
+/// @param k    Scalar or vector shift amounts.
+/// @param dim  Optional 1-based dimension scalar (`Value()` if unset).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value circshift(const Value &x, const Value &k, const Value &dim = Value(), keel::Allocator *mr = nullptr);
+
+/// @brief Construct sparse matrix (`sparse(...)`).
+/// @param args  Dense matrix or `[i, j, v[, m, n[, nzmax]]]` arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value sparse(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Convert sparse matrix to full dense matrix (`full(x)`).
+/// @param x   Input matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value full(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Incomplete Cholesky factorization (`ichol(A[, opts])`).
+/// @param A     Symmetric positive definite sparse/dense matrix.
+/// @param opts  Optional options struct.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value ichol(const Value &A, const Value &opts = Value(), keel::Allocator *mr = nullptr);
+/// @brief Extract or create sparse band diagonals (`spdiags(b, ...)`).
+/// @param b     Matrix argument (input matrix `A` or diagonal columns `B`).
+/// @param opts  Optional diagonal indices `d` and size/target matrix arguments.
+/// @param outs  Output slice `[res[, d]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void spdiags(const Value &b, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param b     Matrix argument.
+/// @param opts  Optional diagonal indices and size/target arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value spdiags(const Value &b, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value out; numkit::math::spdiags(b, opts, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref spdiags returning `[B]` or `[B, d]`.
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param b     Matrix argument.
+/// @param opts  Optional diagonal indices and size/target arguments.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> spdiags(const Value &b, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr) {
+    Value buf[N]; numkit::math::spdiags(b, opts, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+// ── Test Surfaces & Frequency Grids ─────────────────────────────────────────
+
+/// @brief 3D coordinate triple `(X, Y, Z)` returned by surface generators.
+struct Surface3 { Value X; Value Y; Value Z; };
+
+/// @brief Peaks test surface (`peaks([n])`).
+/// @param n   Grid side length.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value peaks(keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param nOpt  Optional grid side length (`Value()` defaults to `49`).
+/// @param outs  Output slice `[Z]` or `[X, Y, Z]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void peaks(const Value &nOpt, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param nOpt  Optional grid side length (`Value()` defaults to `49`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value peaks(const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value out; peaks(nOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref peaks returning `[Z]` or `[X, Y, Z]`.
+/// @tparam N    Output arity in `[1, 3]`.
+/// @param nOpt  Optional grid side length.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> peaks(const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; peaks(nOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Unit sphere surface grid (`sphere(n)`).
+/// @param n   Number of faces per direction.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Surface3 sphere(keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param nOpt  Optional face count (`Value()` defaults to `20`).
+/// @param outs  Output slice `[X[, Y[, Z]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void sphere(const Value &nOpt, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param nOpt  Optional face count (`Value()` defaults to `20`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value sphere(const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value out; sphere(nOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref sphere returning `[X, Y, Z]`.
+/// @tparam N    Output arity in `[1, 3]`.
+/// @param nOpt  Optional face count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> sphere(const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; sphere(nOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Cylinder surface grid (`cylinder(r, n)`).
+/// @param r   Profile radii vector.
+/// @param n   Number of circumferential segments.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Surface3 cylinder(const Value &r, keel::usize n, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param rOrN  Profile radii vector or scalar segment count (`Value()` for unit cylinder).
+/// @param nOpt  Optional segment count (`Value()` defaults to `20`).
+/// @param outs  Output slice `[X[, Y[, Z]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void cylinder(const Value &rOrN, const Value &nOpt, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param rOrN  Profile radii vector or scalar segment count.
+/// @param nOpt  Optional segment count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value cylinder(const Value &rOrN = Value(), const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value out; cylinder(rOrN, nOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref cylinder returning `[X, Y, Z]`.
+/// @tparam N    Output arity in `[1, 3]`.
+/// @param rOrN  Profile radii vector or scalar segment count.
+/// @param nOpt  Optional segment count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> cylinder(const Value &rOrN = Value(), const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; cylinder(rOrN, nOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief Ellipsoid surface grid (`ellipsoid(xc, yc, zc, xr, yr, zr[, n])`).
+/// @param xc  Center x-coordinate.
+/// @param yc  Center y-coordinate.
+/// @param zc  Center z-coordinate.
+/// @param xr  Semi-axis along x.
+/// @param yr  Semi-axis along y.
+/// @param zr  Semi-axis along z.
+/// @param n   Number of faces per direction (default `20`).
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Surface3 ellipsoid(keel::f64 xc, keel::f64 yc, keel::f64 zc, keel::f64 xr, keel::f64 yr, keel::f64 zr, keel::usize n = 20u, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param xc    Center x-coordinate Value.
+/// @param yc    Center y-coordinate Value.
+/// @param zc    Center z-coordinate Value.
+/// @param xr    Semi-axis x Value.
+/// @param yr    Semi-axis y Value.
+/// @param zr    Semi-axis z Value.
+/// @param nOpt  Optional face count (`Value()` defaults to `20`).
+/// @param outs  Output slice `[X[, Y[, Z]]]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void ellipsoid(const Value &xc, const Value &yc, const Value &zc, const Value &xr, const Value &yr, const Value &zr, const Value &nOpt, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param xc    Center x-coordinate Value.
+/// @param yc    Center y-coordinate Value.
+/// @param zc    Center z-coordinate Value.
+/// @param xr    Semi-axis x Value.
+/// @param yr    Semi-axis y Value.
+/// @param zr    Semi-axis z Value.
+/// @param nOpt  Optional face count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value ellipsoid(const Value &xc, const Value &yc, const Value &zc, const Value &xr, const Value &yr, const Value &zr, const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value out; ellipsoid(xc, yc, zc, xr, yr, zr, nOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref ellipsoid returning `[X, Y, Z]`.
+/// @tparam N    Output arity in `[1, 3]`.
+/// @param xc    Center x-coordinate Value.
+/// @param yc    Center y-coordinate Value.
+/// @param zc    Center z-coordinate Value.
+/// @param xr    Semi-axis x Value.
+/// @param yr    Semi-axis y Value.
+/// @param zr    Semi-axis z Value.
+/// @param nOpt  Optional face count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 3u)
+[[nodiscard]] inline ValueOut<N> ellipsoid(const Value &xc, const Value &yc, const Value &zc, const Value &xr, const Value &yr, const Value &zr, const Value &nOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; ellipsoid(xc, yc, zc, xr, yr, zr, nOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
+
+/// @brief 1D frequency spacing vector (`freqspace(n[, whole])`).
+/// @param n      Grid length.
+/// @param whole  True for `[0, 2)` spacing, false for half-spectrum `[0, 1]`.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value freqspace(keel::usize n, bool whole = false, keel::Allocator *mr = nullptr);
+/// @brief 2D centered frequency grid (`freqspaceGrid(rows, cols)`).
+/// @param rows  Vertical point count.
+/// @param cols  Horizontal point count.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API keel::Tuple<Value, Value> freqspaceGrid(keel::usize rows, keel::usize cols, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param n         Scalar point count or `[rows, cols]` 2-element vector.
+/// @param wholeOpt  Optional `"whole"` selector.
+/// @param outs      Output slice `[f]` or `[f1, f2]`.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void freqspace(const Value &n, const Value &wholeOpt, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param n         Scalar point count.
+/// @param wholeOpt  Optional `"whole"` selector.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] inline Value freqspace(const Value &n, const Value &wholeOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value out; freqspace(n, wholeOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+}
+/// @brief Typed multi-output @ref freqspace returning `[f]` or `[f1, f2]`.
+/// @tparam N        Output arity in `[1, 2]`.
+/// @param n         Scalar point count or `[rows, cols]` 2-element vector.
+/// @param wholeOpt  Optional `"whole"` selector.
+/// @param mr        Memory resource for output allocation (`nullptr` for process default).
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> freqspace(const Value &n, const Value &wholeOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; freqspace(n, wholeOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+}
 
 /// @}
 

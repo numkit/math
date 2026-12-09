@@ -1,7 +1,9 @@
 #include <cmath>
+#include <initializer_list>
 
 #include <gtest/gtest.h>
 
+#include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
@@ -9,14 +11,30 @@
 #include <numkit/math.hpp>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/object.hpp>
 
 namespace {
 
 using namespace numkit;
 
+Value makeRowVec(std::initializer_list<double> vals)
+{
+    Value v = Value::matrix(1u, vals.size(), ValueType::DOUBLE);
+    double *dst = v.doubleDataMut();
+    keel::usize i = 0u;
+    for (double x : vals) dst[i++] = x;
+    return v;
+}
+
 struct MockMathContext final : PluginContext {
     struct Rec { keel::String name; BuiltinFn fn; };
     keel::Array<Rec> funcs;
+    keel::Array<keel::String> binOps;
+    keel::Array<keel::String> unOps;
+    keel::Array<keel::String> mSources;
+    keel::Array<keel::String> classSources;
+    keel::Array<BuiltinClass> classes;
+    sys::RngContext rngState;
 
     keel::Allocator *allocator() const noexcept override { return nullptr; }
     void registerFunction(keel::StringRef, keel::StringRef name, BuiltinFn fn) override {
@@ -27,7 +45,28 @@ struct MockMathContext final : PluginContext {
     }
     void registerHostCallback(keel::StringRef, keel::StringRef, HostCallbackFn,
                               OpaqueFnPtr, void *) override {}
-    sys::RngContext &rng() override { throw Error("unused", 0, 0, "mock", "", "numkit:mock:unused"); }
+    void registerBinaryOpFn(keel::StringRef op, BinaryOpFn) override {
+        binOps.push_back(keel::String(op));
+    }
+    void registerUnaryOpFn(keel::StringRef op, UnaryOpFn) override {
+        unOps.push_back(keel::String(op));
+    }
+    void registerBuiltinMSource(keel::StringRef src) override {
+        mSources.push_back(keel::String(src));
+    }
+    void registerBuiltinClassSource(keel::StringRef src) override {
+        classSources.push_back(keel::String(src));
+    }
+    void registerClass(BuiltinClass cls) override {
+        classes.push_back(keel::move(cls));
+    }
+    const BuiltinClass *findClass(keel::StringRef name) const override {
+        for (keel::usize i = 0u; i < classes.size(); ++i) {
+            if (classes[i].name == name) return &classes[i];
+        }
+        return nullptr;
+    }
+    sys::RngContext &rng() override { return rngState; }
     FsContext::ResolvedPath resolvePath(keel::StringRef) const override { return {}; }
 
     Value callFunctionHandle(const Value &handle, keel::ArrayRef<Value> args, Environment *) override {
@@ -53,6 +92,11 @@ struct MockMathContext final : PluginContext {
                 out.doubleDataMut()[i] = x.doubleData()[i] * y.doubleData()[i];
             return out;
         }
+        if (tag == "custom_add_sq") {
+            const keel::f64 a = args[0].toScalar();
+            const keel::f64 b = args[1].toScalar();
+            return Value::scalar(a + b * b);
+        }
         throw Error("mock: unknown callback", 0, 0, "mock", "", "numkit:mock:badHandle");
     }
 
@@ -75,7 +119,13 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
 {
     MockMathContext ctx;
     math::install(ctx);
-    EXPECT_EQ(ctx.funcs.size(), 104u);
+    EXPECT_EQ(ctx.funcs.size(), 338u);
+    EXPECT_EQ(ctx.binOps.size(), 13u);
+    EXPECT_EQ(ctx.unOps.size(), 5u);
+    EXPECT_EQ(ctx.mSources.size(), 2u);
+    EXPECT_EQ(ctx.classSources.size(), 2u);
+    EXPECT_NE(ctx.findClass("RandStream"), nullptr);
+
     EXPECT_NE(ctx.findFn("roots"), nullptr);
     EXPECT_NE(ctx.findFn("interp1"), nullptr);
     EXPECT_NE(ctx.findFn("__gk15_nodes"), nullptr);
@@ -88,6 +138,24 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
     EXPECT_NE(ctx.findFn("splitapply"), nullptr);
     EXPECT_NE(ctx.findFn("vec2ind"), nullptr);
     EXPECT_NE(ctx.findFn("dist"), nullptr);
+
+    // Wave 2 consolidated domains
+    EXPECT_NE(ctx.findFn("sin"), nullptr);
+    EXPECT_NE(ctx.findFn("plus"), nullptr);
+    EXPECT_NE(ctx.findFn("idivide"), nullptr);
+    EXPECT_NE(ctx.findFn("sum"), nullptr);
+    EXPECT_NE(ctx.findFn("double"), nullptr);
+    EXPECT_NE(ctx.findFn("zeros"), nullptr);
+    EXPECT_NE(ctx.findFn("circshift"), nullptr);
+    EXPECT_NE(ctx.findFn("freqspace"), nullptr);
+    EXPECT_NE(ctx.findFn("peaks"), nullptr);
+    EXPECT_NE(ctx.findFn("cat"), nullptr);
+    EXPECT_NE(ctx.findFn("colon"), nullptr);
+    EXPECT_NE(ctx.findFn("horzcat"), nullptr);
+    EXPECT_NE(ctx.findFn("vertcat"), nullptr);
+    EXPECT_NE(ctx.findFn("bsxfun"), nullptr);
+    EXPECT_EQ(ctx.findFn("mtimes"), nullptr);
+    EXPECT_EQ(ctx.findFn("tril"), nullptr);
 }
 
 TEST(MathCppApiTest, PolyAndInterpApis)
@@ -232,6 +300,304 @@ TEST(MathCppApiTest, SetsHistGroupApis)
     Value D = math::dist(P);
     EXPECT_EQ(D.dims().rows(), 2u);
     EXPECT_NEAR(D.doubleData()[2], 5.0, 1e-12);
+}
+
+TEST(MathCppApiTest, ElementwiseOpsAndMathApis)
+{
+    const Value a = makeRowVec({1.0, 2.0, 3.0});
+    const Value b = makeRowVec({4.0, 5.0, 6.0});
+    const Value s = math::plus(a, b);
+    EXPECT_EQ(s.dims().rows(), 1u);
+    EXPECT_EQ(s.dims().cols(), 3u);
+    EXPECT_DOUBLE_EQ(s(0), 5.0);
+    EXPECT_DOUBLE_EQ(s(2), 9.0);
+
+    const Value p = math::times(a, Value::scalar(2.0));
+    EXPECT_DOUBLE_EQ(p(1), 4.0);
+
+    const Value x = makeRowVec({0.0, keel::kPi / 2.0});
+    const Value y = math::sin(x);
+    EXPECT_NEAR(y(0), 0.0, 1e-12);
+    EXPECT_NEAR(y(1), 1.0, 1e-12);
+
+    const Value r = math::round(makeRowVec({-2.5, 2.5}));
+    EXPECT_DOUBLE_EQ(r(0), -3.0);
+    EXPECT_DOUBLE_EQ(r(1), 3.0);
+
+    const Value cx = math::complex(makeRowVec({1.0, 2.0}), makeRowVec({3.0, -4.0}));
+    EXPECT_TRUE(cx.isComplex());
+    EXPECT_DOUBLE_EQ(cx.complexData()[1].real(), 2.0);
+    EXPECT_DOUBLE_EQ(cx.complexData()[1].imag(), -4.0);
+
+    const Value a1 = math::asecd(Value::scalar(2.0));
+    EXPECT_NEAR(a1.toScalar(), 60.0, 1e-11);
+
+    const Value a2 = math::asecd(Value::scalar(0.5));
+    EXPECT_TRUE(a2.isComplex());
+    EXPECT_NE(a2.toComplexScalar().imag(), 0.0);
+}
+
+TEST(MathCppApiTest, ArrayManipulationGridsAndSortApis)
+{
+    const Value l = math::linspace(0.0, 10.0, 6u);
+    EXPECT_EQ(l.numel(), 6u);
+    EXPECT_DOUBLE_EQ(l(0), 0.0);
+    EXPECT_DOUBLE_EQ(l(5), 10.0);
+
+    const Value mat = math::reshape(l, 2u, 3u);
+    EXPECT_EQ(mat.dims().rows(), 2u);
+    EXPECT_EQ(mat.dims().cols(), 3u);
+
+    const auto [gx, gy] = math::meshgrid(makeRowVec({1.0, 2.0}), makeRowVec({10.0, 20.0, 30.0}));
+    EXPECT_EQ(gx.dims().rows(), 3u);
+    EXPECT_EQ(gx.dims().cols(), 2u);
+    EXPECT_DOUBLE_EQ(gx(2, 1), 2.0);
+    EXPECT_DOUBLE_EQ(gy(2, 1), 30.0);
+
+    const auto [nx, ny] = math::ndgrid(makeRowVec({1.0, 2.0}), makeRowVec({10.0, 20.0, 30.0}));
+    EXPECT_EQ(nx.dims().rows(), 2u);
+    EXPECT_EQ(nx.dims().cols(), 3u);
+    EXPECT_DOUBLE_EQ(nx(1, 2), 2.0);
+    EXPECT_DOUBLE_EQ(ny(1, 2), 30.0);
+
+    const auto [sv, idx] = math::sort(makeRowVec({3.0, 1.0, 2.0}));
+    EXPECT_DOUBLE_EQ(sv(0), 1.0);
+    EXPECT_DOUBLE_EQ(sv(2), 3.0);
+    EXPECT_DOUBLE_EQ(idx(0), 2.0);
+
+    const Value v = makeRowVec({1.0, 2.0, 3.0, 2.0});
+    EXPECT_DOUBLE_EQ(math::sum(v).toScalar(), 8.0);
+    EXPECT_DOUBLE_EQ(math::mean(v).toScalar(), 2.0);
+    EXPECT_TRUE(math::anyOf(v).toBool());
+    EXPECT_TRUE(math::allOf(v).toBool());
+}
+
+TEST(MathCppApiTest, DatatypesRngEqualityAndFindApis)
+{
+    const Value ch = math::toChar(makeRowVec({65.0, 66.0, 67.0}));
+    EXPECT_TRUE(ch.isChar());
+    EXPECT_EQ(ch.toString(), "ABC");
+
+    const Value st = math::toString(makeRowVec({1.0, 2.5}));
+    EXPECT_TRUE(st.isString());
+    EXPECT_EQ(st.stringElemRef(1), "2.5");
+
+    const Value lg = math::logical(makeRowVec({0.0, -3.0, 2.0}));
+    EXPECT_TRUE(lg.isLogical());
+    EXPECT_EQ(lg.logicalData()[0], 0u);
+    EXPECT_EQ(lg.logicalData()[1], 1u);
+
+    const Value nanVec = makeRowVec({1.0, keel::Limits<double>::quiet_nan()});
+    const Value miss = math::ismissing(nanVec);
+    EXPECT_EQ(miss.logicalData()[0], 0u);
+    EXPECT_EQ(miss.logicalData()[1], 1u);
+
+    math::RngContext rngCtx;
+    rngCtx.seed(42u);
+    const Value rn = math::rand(rngCtx, 2u, 3u);
+    EXPECT_EQ(rn.dims().rows(), 2u);
+    EXPECT_EQ(rn.dims().cols(), 3u);
+    const Value ri = math::randi(rngCtx, 10, 1u, 4u);
+    EXPECT_EQ(ri.numel(), 4u);
+
+    const Value nanB = makeRowVec({1.0, keel::Limits<double>::quiet_nan()});
+    EXPECT_FALSE(math::valuesEqual(nanVec, nanB, false));
+    EXPECT_TRUE(math::valuesEqual(nanVec, nanB, true));
+
+    Value m = Value::matrix(3u, 2u, ValueType::DOUBLE);
+    m.elem(0, 0) = 1.0; m.elem(0, 1) = 10.0;
+    m.elem(1, 0) = 1.0; m.elem(1, 1) = 20.0;
+    m.elem(2, 0) = 2.0; m.elem(2, 1) = 5.0;
+    const keel::i32 tkCols[2] = {1, 2};
+    const bool tkDesc[2] = {false, true};
+    const auto [tkB, tkI] = math::topkrows(
+        m, 2u, keel::ArrayRef<keel::i32>(tkCols, 2u), keel::ArrayRef<bool>(tkDesc, 2u));
+    EXPECT_DOUBLE_EQ(tkB(0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(tkB(0, 1), 20.0);
+    EXPECT_DOUBLE_EQ(tkI(0), 2.0);
+    EXPECT_DOUBLE_EQ(tkI(1), 1.0);
+
+    Value cm = Value::matrix(3u, 1u, ValueType::COMPLEX);
+    cm.complexDataMut()[0] = keel::c64(-5.0, 0.0);
+    cm.complexDataMut()[1] = keel::c64(1.0, 3.0);
+    cm.complexDataMut()[2] = keel::c64(2.0, 0.0);
+    const Value tkAbs = math::topkrowsValues(cm, 1u, {}, {}, "abs");
+    EXPECT_DOUBLE_EQ(tkAbs.complexData()[0].real(), -5.0);
+
+    const auto [fr, fc, fv] = math::find<3>(m, 2u, true);
+    EXPECT_EQ(fr.numel(), 2u);
+    EXPECT_DOUBLE_EQ(fr(0), 2.0);
+    EXPECT_DOUBLE_EQ(fc(0), 2.0);
+    EXPECT_DOUBLE_EQ(fv(0), 20.0);
+    EXPECT_DOUBLE_EQ(fv(1), 5.0);
+
+    const Value rot = math::rot90(m, 1);
+    EXPECT_EQ(rot.dims().rows(), 2u);
+    EXPECT_EQ(rot.dims().cols(), 3u);
+    EXPECT_DOUBLE_EQ(rot(0, 0), 10.0);
+}
+
+TEST(MathCppApiTest, PromotedAndComplexSingleMathApis)
+{
+    EXPECT_DOUBLE_EQ(math::bitshift(Value::scalar(3.0), Value::scalar(2.0)).toScalar(), 12.0);
+    EXPECT_DOUBLE_EQ(math::bitget(math::bitset(Value::scalar(0.0), Value::scalar(3.0)), Value::scalar(3.0)).toScalar(), 1.0);
+    EXPECT_NEAR(math::round(Value::scalar(3.14159), Value::scalar(2.0)).toScalar(), 3.14, 1e-12);
+
+    auto [l2f, l2e] = math::log2<2>(Value::scalar(12.0));
+    EXPECT_NEAR(l2f.toScalar(), 0.75, 1e-12);
+    EXPECT_DOUBLE_EQ(l2e.toScalar(), 4.0);
+
+    auto [px, py] = math::pol2cart<2>(Value::scalar(0.0), Value::scalar(5.0));
+    EXPECT_NEAR(px.toScalar(), 5.0, 1e-12);
+    EXPECT_NEAR(py.toScalar(), 0.0, 1e-12);
+    EXPECT_DOUBLE_EQ(math::idivide(math::int32(Value::scalar(7.0)), Value::scalar(2.0), Value::fromString("round")).toScalar(), 4.0);
+
+    const Value vecNan = makeRowVec({1.0, keel::Limits<double>::quiet_nan(), 4.0, 2.0});
+    const Value omitOpts[1] = {Value::fromString("omitnan")};
+    EXPECT_DOUBLE_EQ(math::sum(vecNan, keel::ArrayRef<Value>(omitOpts, 1u)).toScalar(), 7.0);
+
+    auto [maxV, maxI] = math::max<2>(vecNan, keel::ArrayRef<Value>(omitOpts, 1u));
+    EXPECT_DOUBLE_EQ(maxV.toScalar(), 4.0);
+    EXPECT_DOUBLE_EQ(maxI.toScalar(), 3.0);
+
+    const Value seq = makeRowVec({1.0, 2.0, 4.0});
+    EXPECT_DOUBLE_EQ(math::cumsum(seq, keel::ArrayRef<Value>{})(2), 7.0);
+    EXPECT_DOUBLE_EQ(math::diff(seq, keel::ArrayRef<Value>{})(1), 2.0);
+
+    math::RngContext rngCtx;
+    (void)math::rng(Value::scalar(123.0), {}, &rngCtx);
+    const Value szArgs[2] = {Value::scalar(2.0), Value::scalar(3.0)};
+    const Value rMat = math::rand(keel::ArrayRef<Value>(szArgs, 2u), &rngCtx);
+    EXPECT_EQ(rMat.dims().rows(), 2u);
+    EXPECT_EQ(rMat.dims().cols(), 3u);
+
+    const Value zeroArgs[4] = {Value::scalar(2.0), Value::scalar(2.0), Value::fromString("like"), Value::scalar(1.0)};
+    const Value zMat = math::zeros(keel::ArrayRef<Value>(zeroArgs, 4u));
+    EXPECT_EQ(zMat.type(), ValueType::DOUBLE);
+    EXPECT_EQ(zMat.numel(), 4u);
+
+    const Value rep = math::repmat(makeRowVec({5.0, 6.0}), Value::scalar(2.0), {});
+    EXPECT_EQ(rep.dims().rows(), 2u);
+    EXPECT_EQ(rep.dims().cols(), 4u);
+
+    const Value castRes = math::cast(Value::scalar(3.9), Value::fromString("int32"));
+    EXPECT_EQ(castRes.type(), ValueType::INT32);
+    EXPECT_DOUBLE_EQ(castRes.toScalar(), 4.0);
+    const Value tc = math::typecast(castRes, Value::fromString("uint8"));
+    EXPECT_EQ(tc.type(), ValueType::UINT8);
+    EXPECT_EQ(tc.numel(), 4u);
+
+    const Value eqArgs[2] = {vecNan, vecNan};
+    EXPECT_FALSE(math::isequal(keel::ArrayRef<Value>(eqArgs, 2u)).toBool());
+    EXPECT_TRUE(math::isequaln(keel::ArrayRef<Value>(eqArgs, 2u)).toBool());
+
+    const Value zs = math::single(Value::complexScalar(1.5, -2.5));
+    EXPECT_EQ(zs.type(), ValueType::COMPLEX_SINGLE);
+    Value reS = Value::matrix(1u, 3u, ValueType::SINGLE);
+    Value imS = Value::matrix(1u, 3u, ValueType::SINGLE);
+    reS.singleDataMut()[0] = 3.0f;  reS.singleDataMut()[1] = -1.0f; reS.singleDataMut()[2] = 0.0f;
+    imS.singleDataMut()[0] = 4.0f;  imS.singleDataMut()[1] = 2.0f;  imS.singleDataMut()[2] = -5.0f;
+    const Value zv = math::complex(reS, imS);
+    EXPECT_EQ(zv.type(), ValueType::COMPLEX_SINGLE);
+    EXPECT_FLOAT_EQ(math::abs(zv).singleData()[0], 5.0f);
+    const Value canceled = math::plus(zv, math::conj(zv));
+    EXPECT_EQ(canceled.type(), ValueType::SINGLE);
+    EXPECT_FLOAT_EQ(canceled.singleData()[0], 6.0f);
+}
+
+TEST(MathCppApiTest, SurfaceAndFreqspaceApis)
+{
+    const auto [px, py, pz] = math::peaks<3>(Value::scalar(5.0));
+    EXPECT_EQ(px.dims().rows(), 5u);
+    EXPECT_EQ(py.dims().cols(), 5u);
+    EXPECT_EQ(pz.dims().rows(), 5u);
+    EXPECT_DOUBLE_EQ(math::peaks(5u)(2, 2), pz(2, 2));
+
+    const auto [sx, sy, sz] = math::sphere(4u);
+    EXPECT_EQ(sx.dims().rows(), 5u);
+    EXPECT_DOUBLE_EQ(sz(0, 0), -1.0);
+
+    const auto [cx, cy, cz] = math::cylinder(makeRowVec({2.0, 4.0}), 4u);
+    EXPECT_EQ(cx.dims().rows(), 2u);
+    EXPECT_EQ(cy.dims().cols(), 5u);
+    EXPECT_DOUBLE_EQ(cz(1, 0), 1.0);
+
+    const auto [ex, ey, ez] = math::ellipsoid(1.0, 2.0, 3.0, 2.0, 3.0, 4.0, 4u);
+    EXPECT_DOUBLE_EQ(ex(0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(ey(0, 0), 2.0);
+    EXPECT_NEAR(ez(4, 0), 7.0, 1e-13);
+
+    const Value fHalf = math::freqspace(4u, false);
+    EXPECT_EQ(fHalf.numel(), 3u);
+    EXPECT_DOUBLE_EQ(fHalf(0), 0.0);
+    EXPECT_DOUBLE_EQ(fHalf(1), 0.5);
+    EXPECT_DOUBLE_EQ(fHalf(2), 1.0);
+
+    const Value fWhole = math::freqspace(4u, true);
+    EXPECT_EQ(fWhole.numel(), 4u);
+    EXPECT_DOUBLE_EQ(fWhole(0), 0.0);
+    EXPECT_DOUBLE_EQ(fWhole(3), 1.5);
+
+    auto [f1, f2] = math::freqspace<2>(makeRowVec({3.0, 4.0}));
+    EXPECT_EQ(f1.numel(), 4u);
+    EXPECT_EQ(f2.numel(), 3u);
+    EXPECT_DOUBLE_EQ(f1(0), -1.0);
+    EXPECT_NEAR(f2(0), -2.0 / 3.0, 1e-12);
+    EXPECT_DOUBLE_EQ(f2(1), 0.0);
+}
+
+TEST(MathCppApiTest, CircshiftBsxfunAndDispatchApis)
+{
+    const Value v = makeRowVec({10.0, 20.0, 30.0, 40.0});
+    const Value vs = math::circshift(v, 1);
+    EXPECT_DOUBLE_EQ(vs(0), 40.0);
+    EXPECT_DOUBLE_EQ(vs(1), 10.0);
+
+    Value m = Value::matrix(2u, 3u, ValueType::DOUBLE);
+    m.elem(0, 0) = 1.0; m.elem(0, 1) = 3.0; m.elem(0, 2) = 5.0;
+    m.elem(1, 0) = 2.0; m.elem(1, 1) = 4.0; m.elem(1, 2) = 6.0;
+    const Value ms = math::circshift(m, 1, -1);
+    EXPECT_DOUBLE_EQ(ms(0, 0), 4.0);
+    EXPECT_DOUBLE_EQ(ms(1, 2), 1.0);
+
+    const Value iv = math::int32(makeRowVec({1.0, 2.0, 3.0}));
+    const Value ivs = math::circshift(iv, 1);
+    EXPECT_EQ(ivs.type(), ValueType::INT32);
+    EXPECT_EQ(ivs.int32Data()[0], 3);
+    EXPECT_EQ(ivs.int32Data()[1], 1);
+
+    Value cube = Value::matrix3d(2u, 2u, 2u, ValueType::DOUBLE);
+    cube.doubleDataMut()[0] = 1.0; cube.doubleDataMut()[1] = 2.0;
+    cube.doubleDataMut()[2] = 3.0; cube.doubleDataMut()[3] = 4.0;
+    cube.doubleDataMut()[4] = 5.0; cube.doubleDataMut()[5] = 6.0;
+    cube.doubleDataMut()[6] = 7.0; cube.doubleDataMut()[7] = 8.0;
+    const Value cubeS = math::circshift(cube, makeRowVec({1.0, 0.0, 1.0}));
+    EXPECT_DOUBLE_EQ(cubeS.doubleData()[0], 6.0);
+    EXPECT_DOUBLE_EQ(cubeS.doubleData()[4], 2.0);
+
+    MockMathContext ctx;
+    math::install(ctx);
+
+    const Value colA = math::transpose(makeRowVec({1.0, 2.0}));
+    const Value rowB = makeRowVec({10.0, 20.0, 30.0});
+    const Value bsBuiltin = math::bsxfun("plus", colA, rowB);
+    EXPECT_EQ(bsBuiltin.dims().rows(), 2u);
+    EXPECT_EQ(bsBuiltin.dims().cols(), 3u);
+    EXPECT_DOUBLE_EQ(bsBuiltin(1, 2), 32.0);
+
+    const Value bsCb = math::bsxfun(Value::funcHandle("custom_add_sq"), colA, rowB, &ctx);
+    EXPECT_EQ(bsCb.dims().rows(), 2u);
+    EXPECT_EQ(bsCb.dims().cols(), 3u);
+    EXPECT_DOUBLE_EQ(bsCb(1, 1), 402.0);
+
+    const auto *catRec = ctx.findFn("cat");
+    ASSERT_NE(catRec, nullptr);
+    Value catOut[1];
+    const Value catArgs[3] = {Value::scalar(2.0), Value::scalar(7.0), Value::scalar(9.0)};
+    CallContext cctx{&ctx, nullptr};
+    catRec->fn(keel::ArrayRef<Value>(catArgs, 3u), 1u, keel::MutArrayRef<Value>(catOut, 1u), cctx);
+    EXPECT_EQ(catOut[0].numel(), 2u);
+    EXPECT_DOUBLE_EQ(catOut[0](1), 9.0);
 }
 
 } // namespace

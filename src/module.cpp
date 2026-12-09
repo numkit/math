@@ -1,16 +1,34 @@
-// Global registration of all applied-math builtins via compile-time sys::entry.
+// Global registration of all math, elfun, ops, datafun, datatypes, and elmat builtins via compile-time sys::entry.
+
+#include "math_internal.hpp"
 
 #include <numkit/math.hpp>
 #include <numkit/sys/bind.hpp>
+#include <numkit/sys/datafun.hpp>
+#include <numkit/sys/datatypes.hpp>
+#include <numkit/sys/elfun.hpp>
+#include <numkit/sys/elfun_hint.hpp>
+#include <numkit/sys/ops.hpp>
 #include <numkit/sys/plugin.hpp>
+#include <numkit/sys/rng.hpp>
+#include <numkit/value/datatypes.hpp>
+#include <numkit/value/tensor_ops.hpp>
 
 namespace numkit::math {
 namespace {
 
 using sys::entry;
+using sys::entryHint;
 using sys::entryMulti;
 using sys::entryMultiOpts;
 using sys::entryMultiOptsCtx;
+using sys::entryMultiOptsRng;
+using sys::entryN;
+using sys::entryNCtx;
+using sys::entryOpts;
+using sys::entryOptsRng;
+
+constexpr keel::usize kMaxRank = keel::usize{Dims::kMaxRank};
 
 const BuiltinEntry kMathBuiltins[] = {
 // Polynomials (14)
@@ -134,6 +152,246 @@ const BuiltinEntry kMathBuiltins[] = {
     sys::entryMultiOptsCtx<"groupfilter", 3u, 3u, 2u, &groupfilter>(),
     sys::entry<"vec2ind", &vec2ind>(),
     sys::entry<"dist", &dist, 1u>(),
+
+    // Elementary math (elfun)
+    entryHint<"sin",       &sys::sin>(),
+    entryHint<"cos",       &sys::cos>(),
+    entryHint<"tan",       &sys::tan>(),
+    entryHint<"asin",      &sys::asin>(),
+    entryHint<"acos",      &sys::acos>(),
+    entryHint<"atan",      &sys::atan>(),
+    entry<"atan2",         &sys::atan2>(),
+    entryHint<"sind",      &sys::sind>(),
+    entryHint<"cosd",      &sys::cosd>(),
+    entryHint<"tand",      &sys::tand>(),
+    entryHint<"asind",     &sys::asind>(),
+    entryHint<"acosd",     &sys::acosd>(),
+    entryHint<"atand",     &sys::atand>(),
+    entry<"atan2d",        &sys::atan2d>(),
+    entryHint<"sinpi",     &sys::sinpi>(),
+    entryHint<"cospi",     &sys::cospi>(),
+    entryHint<"sinh",      &sys::sinh>(),
+    entryHint<"cosh",      &sys::cosh>(),
+    entryHint<"tanh",      &sys::tanh>(),
+    entryHint<"asinh",     &sys::asinh>(),
+    entryHint<"acosh",     &sys::acosh>(),
+    entryHint<"atanh",     &sys::atanh>(),
+    entryHint<"sec",       &sys::sec>(),
+    entryHint<"csc",       &sys::csc>(),
+    entryHint<"cot",       &sys::cot>(),
+    entryHint<"sech",      &sys::sech>(),
+    entryHint<"csch",      &sys::csch>(),
+    entryHint<"coth",      &sys::coth>(),
+    entryHint<"secd",      &sys::secd>(),
+    entryHint<"cscd",      &sys::cscd>(),
+    entryHint<"cotd",      &sys::cotd>(),
+    entryHint<"asec",      &sys::asec>(),
+    entryHint<"acsc",      &sys::acsc>(),
+    entryHint<"acot",      &sys::acot>(),
+    entryHint<"asech",     &sys::asech>(),
+    entryHint<"acsch",     &sys::acsch>(),
+    entryHint<"acoth",     &sys::acoth>(),
+    entryHint<"asecd",     &sys::asecd>(),
+    entryHint<"acscd",     &sys::acscd>(),
+    entryHint<"acotd",     &sys::acotd>(),
+    entryHint<"deg2rad",   &sys::deg2rad>(),
+    entryHint<"degtorad",  &sys::deg2rad>(),
+    entryHint<"rad2deg",   &sys::rad2deg>(),
+    entryHint<"radtodeg",  &sys::rad2deg>(),
+    entryHint<"wrapToPi",  &sys::wrapToPi>(),
+    entryHint<"wrapTo2Pi", &sys::wrapTo2Pi>(),
+    entryHint<"wrapTo180", &sys::wrapTo180>(),
+    entryHint<"wrapTo360", &sys::wrapTo360>(),
+    entryMulti<"cart2pol", 2u, 3u, 3u, &sys::cart2pol>(),
+    entryMulti<"pol2cart", 2u, 3u, 3u, &sys::pol2cart>(),
+    entryMulti<"cart2sph", 3u, 3u, 3u, &sys::cart2sph>(),
+    entryMulti<"sph2cart", 3u, 3u, 3u, &sys::sph2cart>(),
+    entryHint<"exp",       &sys::exp>(),
+    entryHint<"expm1",     &sys::expm1>(),
+    entryHint<"log",       &sys::log>(),
+    entryMulti<"log2",     1u, 1u, 2u, &sys::log2>(),
+    entryHint<"log10",     &sys::log10>(),
+    entryHint<"log1p",     &sys::log1p>(),
+    entryN<"pow2",         1u, 2u, &sys::pow2>(),
+    entry<"realpow",       &sys::realpow>(),
+    entryHint<"reallog",   &sys::reallog>(),
+    entryHint<"sqrt",      &sys::sqrt>(),
+    entryHint<"realsqrt",  &sys::realsqrt>(),
+    entry<"nthroot",       &sys::nthroot>(),
+    entry<"hypot",         &sys::hypot>(),
+    entryHint<"abs",       &sys::abs>(),
+    entryHint<"floor",     &sys::floor>(),
+    entryHint<"ceil",      &sys::ceil>(),
+    entryN<"round",        1u, 3u, &sys::round>(),
+    entryHint<"fix",       &sys::fix>(),
+    entry<"mod",           &sys::mod>(),
+    entry<"rem",           &sys::rem>(),
+    entryHint<"sign",      &sys::sign>(),
+    entryHint<"subplus",   &sys::subplus>(),
+    entryHint<"real",      &sys::real>(),
+    entryHint<"imag",      &sys::imag>(),
+    entryHint<"conj",      &sys::conj>(),
+    entryHint<"angle",     &sys::angle>(),
+    entryN<"complex",      1u, 2u, &sys::complex>(),
+
+    // Elementwise operators & bitwise math (ops + idivide)
+    entry<"plus",       &sys::plus>(),
+    entry<"minus",      &sys::minus>(),
+    entry<"times",      &sys::times>(),
+    entry<"rdivide",    &sys::rdivide>(),
+    entry<"ldivide",    &sys::ldivide>(),
+    entry<"power",      &sys::elementPower>(),
+    entry<"eq",         &sys::eq>(),
+    entry<"ne",         &sys::ne>(),
+    entry<"lt",         &sys::lt>(),
+    entry<"le",         &sys::le>(),
+    entry<"gt",         &sys::gt>(),
+    entry<"ge",         &sys::ge>(),
+    entry<"and",        &sys::logical_and>(),
+    entry<"or",         &sys::logical_or>(),
+    entry<"xor",        &sys::logical_xor>(),
+    entry<"uminus",     &sys::uminus>(),
+    entry<"uplus",      &sys::uplus>(),
+    entry<"not",        &sys::logical_not>(),
+    entry<"ctranspose", &sys::ctranspose>(),
+    entryN<"bitand",    2u, 3u, &sys::bitand_>(),
+    entryN<"bitor",     2u, 3u, &sys::bitor_>(),
+    entryN<"bitxor",    2u, 3u, &sys::bitxor_>(),
+    entryN<"bitshift",  2u, 3u, &sys::bitshift>(),
+    entryN<"bitcmp",    1u, 2u, &sys::bitcmp>(),
+    entryN<"bitset",    2u, 4u, &sys::bitset>(),
+    entryN<"bitget",    2u, 3u, &sys::bitget>(),
+    entryN<"idivide",   2u, 3u, &sys::idivide>(),
+
+    // Reductions, scans & random generators (datafun)
+    entryN<"linspace", 2u, 3u, &sys::linspace>(),
+    entryN<"logspace", 2u, 3u, &sys::logspace>(),
+    entryOptsRng<"rand",     0u, &sys::rand>(),
+    entryOptsRng<"randn",    0u, &sys::randn>(),
+    entryOptsRng<"randi",    1u, 0u, &sys::randi>(),
+    entryOptsRng<"randperm", 1u, 0u, &sys::randperm>(),
+    entryMultiOptsRng<"rng", 0u, 0u, 1u, &sys::rng, true>(),
+    entryMultiOpts<"max",    1u, 1u, 2u, &sys::max>(),
+    entryMultiOpts<"min",    1u, 1u, 2u, &sys::min>(),
+    entryOpts<"sum",         1u, &sys::sum>(),
+    entryOpts<"prod",        1u, &sys::prod>(),
+    entryOpts<"mean",        1u, &sys::mean>(),
+    entryOpts<"any",         1u, &sys::any>(),
+    entryOpts<"all",         1u, &sys::all>(),
+    entryOpts<"cumsum",      1u, &sys::cumsum>(),
+    entryOpts<"cumprod",     1u, &sys::cumprod>(),
+    entryMultiOpts<"cummax", 1u, 1u, 2u, &sys::cummax>(),
+    entryMultiOpts<"cummin", 1u, 1u, 2u, &sys::cummin>(),
+    entryOpts<"diff",        1u, &sys::diff>(),
+    entry<"full",            &numkit::full>(),
+
+    // Datatypes, predicates & limits (datatypes)
+    entryN<"double",   0u, 1u, &sys::toDouble>(),
+    entryN<"single",   0u, 1u, &sys::single>(),
+    entryN<"int8",     0u, 1u, &sys::int8>(),
+    entryN<"int16",    0u, 1u, &sys::int16>(),
+    entryN<"int32",    0u, 1u, &sys::int32>(),
+    entryN<"int64",    0u, 1u, &sys::int64>(),
+    entryN<"uint8",    0u, 1u, &sys::uint8>(),
+    entryN<"uint16",   0u, 1u, &sys::uint16>(),
+    entryN<"uint32",   0u, 1u, &sys::uint32>(),
+    entryN<"uint64",   0u, 1u, &sys::uint64>(),
+    entry<"logical",           &sys::logical>(),
+    entryN<"cast",     2u, 3u, &sys::cast>(),
+    entry<"swapbytes",         &sys::swapbytes>(),
+    entryN<"typecast", 2u, 2u, &sys::typecast>(),
+    entry<"isnumeric",         &sys::isnumeric>(),
+    entry<"islogical",         &sys::islogical>(),
+    entry<"ischar",            &sys::ischar>(),
+    entry<"isstr",             &sys::ischar>(),
+    entry<"isstring",          &sys::isstring>(),
+    entry<"iscell",            &sys::iscell>(),
+    entry<"isstruct",          &sys::isstruct>(),
+    entry<"isempty",           &sys::isempty>(),
+    entry<"isscalar",          &sys::isscalar>(),
+    entry<"isreal",            &sys::isreal>(),
+    entry<"isinteger",         &sys::isinteger>(),
+    entry<"isfloat",           &sys::isfloat>(),
+    entry<"issingle",          &sys::issingle>(),
+    entry<"issparse",          &sys::issparse>(),
+    entry<"isnan",             &sys::isnan>(),
+    entry<"isinf",             &sys::isinf>(),
+    entry<"isfinite",          &sys::isfinite>(),
+    entryN<"ismissing", 1u, 2u, &sys::ismissing>(),
+    entry<"anymissing",        &sys::anymissing>(),
+    entry<"standardizeMissing",&sys::standardizeMissing>(),
+    entry<"isvector",          &sys::isvector>(),
+    entry<"isrow",             &sys::isrow>(),
+    entry<"iscolumn",          &sys::iscolumn>(),
+    entry<"ismatrix",          &sys::ismatrix>(),
+    entryN<"issorted", 1u, 2u, &sys::issorted>(),
+    entry<"issortedrows",      &sys::issortedrows>(),
+    entry<"isuniform",         &sys::isuniform>(),
+    entryN<"flintmax", 0u, 1u, &sys::flintmax>(),
+    entryN<"intmax",   0u, 1u, &sys::intmax>(),
+    entryN<"intmin",   0u, 1u, &sys::intmin>(),
+    entryN<"realmax",  0u, 1u, &sys::realmax>(),
+    entryN<"realmin",  0u, 1u, &sys::realmin>(),
+    entry<"allfinite",         &sys::allfinite>(),
+    entry<"anynan",            &sys::anynan>(),
+    entryOpts<"isequal",  2u, 0u, &sys::isequal>(),
+    entryOpts<"isequaln", 2u, 0u, &sys::isequaln>(),
+    entry<"validateattributes", &numkit::validateattributes, 3u>(),
+
+    // Elementary matrices, shapes, sorting, find, surfaces & freqspace (elmat + freqspace)
+    entryN<"circshift",  2u, 3u, &circshift>(),
+    entryMulti<"cylinder", 0u, 2u, 3u, &cylinder>(),
+    entryMulti<"ellipsoid", 6u, 7u, 3u, &ellipsoid>(),
+    entryOpts<"eye",     1u, 0u, &numkit::eye>(),
+    entryOpts<"false",   0u, &numkit::falseArray>(),
+    entryMulti<"find",   1u, 3u, 3u, &numkit::find>(),
+    entryN<"flip",       1u, 2u, &numkit::flip>(),
+    entryN<"flipdim",    1u, 2u, &numkit::flip>(),
+    entry<"fliplr",      &numkit::fliplr>(),
+    entry<"flipud",      &numkit::flipud>(),
+    entryMulti<"freqspace", 1u, 2u, 2u, &freqspace>(),
+    entryN<"ichol",      1u, 2u, &numkit::ichol>(),
+    entryMulti<"ind2sub", 2u, 2u, kMaxRank, &numkit::ind2sub>(),
+    entryOpts<"inf",     0u, &numkit::infArray>(),
+    entryOpts<"Inf",     0u, &numkit::infArray>(),
+    entryN<"ipermute",   2u, 2u, &numkit::ipermute>(),
+    entry<"length",      &numkit::length>(),
+    entryMulti<"meshgrid", 1u, 3u, 3u, &sys::meshgrid>(),
+    entryOpts<"nan",     0u, &numkit::nanArray>(),
+    entryOpts<"NaN",     0u, &numkit::nanArray>(),
+    entryMultiOpts<"ndgrid", 1u, kMaxRank, &sys::ndgrid>(),
+    entry<"ndims",       &numkit::ndims>(),
+    entry<"nnz",         &numkit::nnz>(),
+    entry<"nonzeros",    &numkit::nonzeros>(),
+    entry<"numel",       &numkit::numel>(),
+    entryOpts<"ones",    0u, &numkit::ones>(),
+    entryMulti<"peaks",  0u, 1u, 3u, &peaks>(),
+    entryN<"permute",    2u, 2u, &numkit::permute>(),
+    entryN<"repelem",    2u, 3u, &numkit::repelem>(),
+    entryOpts<"repmat",  2u, &numkit::repmat>(),
+    entryOpts<"reshape", 2u, &numkit::reshape>(),
+    entryOpts<"resize",  2u, &numkit::resize>(),
+    entryN<"rot90",      1u, 2u, &numkit::rot90>(),
+    entryMulti<"shiftdim", 1u, 2u, 2u, &numkit::shiftdim>(),
+    entryMulti<"size",   1u, 2u, kMaxRank, &numkit::size>(),
+    entryMultiOpts<"sort", 1u, 2u, &numkit::sort>(),
+    entryMultiOpts<"sortrows", 1u, 2u, &numkit::sortrows>(),
+    entryOpts<"sparse",  1u, 0u, &numkit::sparse>(),
+    entryMultiOpts<"spdiags", 0u, 2u, &numkit::spdiags>(),
+    entryMulti<"sphere", 0u, 1u, 3u, &sphere>(),
+    entry<"squeeze",     &numkit::squeeze>(),
+    entryOpts<"sub2ind", 2u, 1u, &numkit::sub2ind>(),
+    entryMultiOpts<"topkrows", 2u, 2u, &numkit::topkrows>(),
+    entry<"transpose",   &sys::transposeNC>(),
+    entryOpts<"true",    0u, &numkit::trueArray>(),
+    entryOptsRng<"rands", 0u, &sys::rands>(),
+    entryOpts<"zeros",   0u, &numkit::zeros>(),
+    entryOpts<"paddata", 2u, &numkit::paddata>(),
+    entryOpts<"trimdata", 2u, &numkit::trimdata>(),
+    entryN<"head",       1u, 2u, &numkit::head>(),
+    entryN<"tail",       1u, 2u, &numkit::tail>(),
+    entryNCtx<"bsxfun",  3u, 3u, &bsxfun>(),
+    entryN<"eps",        0u, 1u, &sys::epsEntry>(),
 };
 
 } // namespace
@@ -141,6 +399,7 @@ const BuiltinEntry kMathBuiltins[] = {
 void install(PluginContext &ctx)
 {
     ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kMathBuiltins));
+    detail::registerMathHelpers(ctx);
 }
 
 } // namespace numkit::math
