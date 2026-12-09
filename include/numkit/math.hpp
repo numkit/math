@@ -1628,6 +1628,54 @@ template <keel::usize N> requires (N >= 1u && N <= 3u)
 /// @return    `1 x n` 1-based permutation row vector.
 [[nodiscard]] NUMKIT_MATH_API Value symrcm(const Value &s, keel::Allocator *mr = nullptr);
 
+/// @brief Continued-fraction rational approximation (`[N, D] = rat(x[, tol])` or `S = rat(x[, tol])`).
+/// @param x     Input real numeric, logical, or character array.
+/// @param opts  Optional tolerance argument `{tol}` (`<= 0` uses default `1e-6 * max(1, |x|)`).
+/// @param outs  Output slice (`[S]` character array or `[N, D]` numerator/denominator double arrays).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void rat(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param x    Input real numeric, logical, or character array.
+/// @param tol  Approximation tolerance (`<= 0` uses default `1e-6 * max(1, |x|)`).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     Character array of nested continued-fraction expansions.
+[[nodiscard]] NUMKIT_MATH_API Value rat(const Value &x, keel::f64 tol = 0.0, keel::Allocator *mr = nullptr);
+
+/// @brief Typed multi-output @ref rat returning `[S]` or `[N, D]`.
+/// @tparam N     Output arity (`1..2`).
+/// @param x      Input real numeric, logical, or character array.
+/// @param opts   Optional tolerance argument `{tol}`.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+/// @return       Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> rat(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr)
+{ Value outBuf_[N]; rat(x, opts, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+
+/// @overload
+/// @tparam N   Output arity (`1..2`).
+/// @param x    Input real numeric, logical, or character array.
+/// @param tol  Approximation tolerance (`<= 0` uses default `1e-6 * max(1, |x|)`).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     Structured-binding tuple of @p N @ref Value results.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> rat(const Value &x, keel::f64 tol, keel::Allocator *mr = nullptr)
+{ const Value tv = Value::scalar(tol, mr); Value outBuf_[N]; rat(x, keel::ArrayRef<Value>(&tv, 1u), keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+
+/// @brief Fixed-width rational string representation (`rats(x[, len])`).
+/// @param x     Input real numeric, logical, or character array.
+/// @param opts  Optional field length `{len}` (default `13`, rendered field width `len + 1`).
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Character array of centered `numer/denom` fields.
+[[nodiscard]] NUMKIT_MATH_API Value rats(const Value &x, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param x    Input real numeric, logical, or character array.
+/// @param len  Target fraction field length (`<= 0` defaults to `13`).
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+/// @return     Character array of centered `numer/denom` fields.
+[[nodiscard]] NUMKIT_MATH_API Value rats(const Value &x, keel::i32 len, keel::Allocator *mr = nullptr);
+
 // ── Set Operations, Histograms & Grouping ────────────────────────────────────
 
 /// @brief Binning method for histograms.

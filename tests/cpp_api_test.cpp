@@ -119,7 +119,7 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
 {
     MockMathContext ctx;
     math::install(ctx);
-    EXPECT_EQ(ctx.funcs.size(), 338u);
+    EXPECT_EQ(ctx.funcs.size(), 340u);
     EXPECT_EQ(ctx.binOps.size(), 13u);
     EXPECT_EQ(ctx.unOps.size(), 5u);
     EXPECT_EQ(ctx.mSources.size(), 2u);
@@ -133,6 +133,8 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
     EXPECT_NE(ctx.findFn("besselj"), nullptr);
     EXPECT_NE(ctx.findFn("lambertw"), nullptr);
     EXPECT_NE(ctx.findFn("symrcm"), nullptr);
+    EXPECT_NE(ctx.findFn("rat"), nullptr);
+    EXPECT_NE(ctx.findFn("rats"), nullptr);
     EXPECT_NE(ctx.findFn("union"), nullptr);
     EXPECT_NE(ctx.findFn("histcounts2"), nullptr);
     EXPECT_NE(ctx.findFn("splitapply"), nullptr);
@@ -598,6 +600,136 @@ TEST(MathCppApiTest, CircshiftBsxfunAndDispatchApis)
     catRec->fn(keel::ArrayRef<Value>(catArgs, 3u), 1u, keel::MutArrayRef<Value>(catOut, 1u), cctx);
     EXPECT_EQ(catOut[0].numel(), 2u);
     EXPECT_DOUBLE_EQ(catOut[0](1), 9.0);
+}
+
+TEST(MathCppApiTest, RatAndRatsApis)
+{
+    // 1-output continued-fraction char strings
+    EXPECT_EQ(math::rat(Value::scalar(0.5)).toString(), "1 + 1/(-2)");
+    EXPECT_EQ(math::rat(Value::scalar(1.0 / 3.0)).toString(), "0 + 1/(3)");
+    EXPECT_EQ(math::rat(Value::scalar(2.0)).toString(), "2");
+    EXPECT_EQ(math::rat(Value::scalar(0.0)).toString(), "0");
+    EXPECT_EQ(math::rat(Value::scalar(keel::kInf)).toString(), "Inf");
+    EXPECT_EQ(math::rat(Value::scalar(-keel::kInf)).toString(), "-Inf");
+    EXPECT_EQ(math::rat(Value::scalar(keel::kNaN)).toString(), "NaN");
+
+    // 1-output with custom tolerance
+    EXPECT_EQ(math::rat(Value::scalar(keel::kPi), 1e-3).toString(), "3 + 1/(7 + 1/(16))");
+    EXPECT_EQ(math::rat(Value::scalar(keel::kPi), 0.1).toString(), "3 + 1/(7)");
+
+    // 2-output [N, D]
+    auto [nPi, dPi] = math::rat<2>(Value::scalar(keel::kPi));
+    EXPECT_DOUBLE_EQ(nPi.toScalar(), 355.0);
+    EXPECT_DOUBLE_EQ(dPi.toScalar(), 113.0);
+
+    auto [nTol, dTol] = math::rat<2>(Value::scalar(keel::kPi), 0.1);
+    EXPECT_DOUBLE_EQ(nTol.toScalar(), 22.0);
+    EXPECT_DOUBLE_EQ(dTol.toScalar(), 7.0);
+
+    auto [nNeg, dNeg] = math::rat<2>(Value::scalar(-0.5));
+    EXPECT_DOUBLE_EQ(nNeg.toScalar(), -1.0);
+    EXPECT_DOUBLE_EQ(dNeg.toScalar(), 2.0);
+
+    // Matrix & 3-D N-D inputs
+    Value mat = Value::matrix(2u, 2u, ValueType::DOUBLE);
+    mat.elem(0, 0) = 0.5;
+    mat.elem(1, 0) = 2.0;
+    mat.elem(0, 1) = 1.0 / 3.0;
+    mat.elem(1, 1) = keel::kPi;
+
+    const Value matCf = math::rat(mat, 1e-3);
+    EXPECT_EQ(matCf.type(), ValueType::CHAR);
+    EXPECT_EQ(matCf.dims().rows(), 4u);
+    EXPECT_EQ(matCf.dims().cols(), 18u);
+    EXPECT_EQ(matCf.charRow(0), "1 + 1/(-2)        ");
+    EXPECT_EQ(matCf.charRow(1), "2                 ");
+    EXPECT_EQ(matCf.charRow(2), "0 + 1/(3)         ");
+    EXPECT_EQ(matCf.charRow(3), "3 + 1/(7 + 1/(16))");
+
+    const Value tolOpt[1] = {Value::scalar(1e-3)};
+    auto [nMat, dMat] = math::rat<2>(mat, keel::ArrayRef<Value>(tolOpt, 1u));
+    EXPECT_EQ(nMat.dims().rows(), 2u);
+    EXPECT_EQ(nMat.dims().cols(), 2u);
+    EXPECT_DOUBLE_EQ(nMat(0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(dMat(0, 0), 2.0);
+    EXPECT_DOUBLE_EQ(nMat(1, 1), 355.0);
+    EXPECT_DOUBLE_EQ(dMat(1, 1), 113.0);
+
+    Value cube = Value::matrix3d(2u, 2u, 2u, ValueType::DOUBLE);
+    for (keel::usize i = 0u; i < 8u; ++i) {
+        cube.doubleDataMut()[i] = keel::as<keel::f64>(i + 1u) * 0.5;
+    }
+    auto [nCube, dCube] = math::rat<2>(cube);
+    EXPECT_EQ(nCube.dims().ndim(), 3);
+    EXPECT_EQ(nCube.dims().pages(), 2u);
+    EXPECT_EQ(dCube.dims().pages(), 2u);
+    EXPECT_DOUBLE_EQ(nCube(1, 1, 1), 4.0);
+    EXPECT_DOUBLE_EQ(dCube(1, 1, 1), 1.0);
+    const Value cubeCf = math::rat(cube);
+    EXPECT_EQ(cubeCf.dims().rows(), 8u);
+
+    // Empty input handling
+    const Value emptyMat = Value::matrix(0u, 3u, ValueType::DOUBLE);
+    EXPECT_TRUE(math::rat(emptyMat).isEmpty());
+    auto [nEmp, dEmp] = math::rat<2>(emptyMat);
+    EXPECT_EQ(nEmp.dims().rows(), 0u);
+    EXPECT_EQ(nEmp.dims().cols(), 3u);
+    EXPECT_EQ(dEmp.dims().cols(), 3u);
+
+    // rats: default len=13 (width 14), custom len, asterisk overflow, vector & matrix
+    const Value rsHalf = math::rats(Value::scalar(0.5));
+    EXPECT_EQ(rsHalf.type(), ValueType::CHAR);
+    EXPECT_EQ(rsHalf.dims().cols(), 14u);
+    EXPECT_EQ(rsHalf.toString(), "      1/2     ");
+
+    const Value rsInt = math::rats(Value::scalar(3.0));
+    EXPECT_EQ(rsInt.toString(), "             3");
+
+    const Value rsCustom = math::rats(Value::scalar(0.5), 5);
+    EXPECT_EQ(rsCustom.dims().cols(), 6u);
+    EXPECT_EQ(rsCustom.toString(), "  1/2 ");
+
+    // Asterisk overflow when representation exceeds field width
+    const Value rsStarSmall = math::rats(Value::scalar(keel::kPi), 4);
+    EXPECT_EQ(rsStarSmall.dims().cols(), 5u);
+    EXPECT_EQ(rsStarSmall.toString(), "  *  ");
+
+    const Value rsStarHuge = math::rats(Value::scalar(1e15));
+    EXPECT_EQ(rsStarHuge.dims().cols(), 14u);
+    EXPECT_EQ(rsStarHuge.toString(), "       *      ");
+
+    // Vector & column/matrix layout
+    const Value rsRow = math::rats(makeRowVec({0.5, 1.0 / 3.0, keel::kPi}));
+    EXPECT_EQ(rsRow.dims().rows(), 1u);
+    EXPECT_EQ(rsRow.dims().cols(), 42u);
+
+    Value colVec = Value::matrix(2u, 1u, ValueType::DOUBLE);
+    colVec.doubleDataMut()[0] = 0.5;
+    colVec.doubleDataMut()[1] = 3.0;
+    const Value rsCol = math::rats(colVec);
+    EXPECT_EQ(rsCol.dims().rows(), 2u);
+    EXPECT_EQ(rsCol.dims().cols(), 14u);
+    EXPECT_EQ(rsCol.charRow(0), "      1/2     ");
+    EXPECT_EQ(rsCol.charRow(1), "             3");
+
+    // Builtin registration dispatch checks
+    MockMathContext ctx;
+    math::install(ctx);
+    CallContext cctx{&ctx, nullptr};
+    const auto *ratRec = ctx.findFn("rat");
+    ASSERT_NE(ratRec, nullptr);
+    Value ratOuts[2];
+    const Value ratArgs[2] = {Value::scalar(keel::kPi), Value::scalar(1e-3)};
+    ratRec->fn(keel::ArrayRef<Value>(ratArgs, 2u), 2u, keel::MutArrayRef<Value>(ratOuts, 2u), cctx);
+    EXPECT_DOUBLE_EQ(ratOuts[0].toScalar(), 355.0);
+    EXPECT_DOUBLE_EQ(ratOuts[1].toScalar(), 113.0);
+
+    const auto *ratsRec = ctx.findFn("rats");
+    ASSERT_NE(ratsRec, nullptr);
+    Value ratsOut[1];
+    const Value ratsArgs[2] = {Value::scalar(0.5), Value::scalar(5.0)};
+    ratsRec->fn(keel::ArrayRef<Value>(ratsArgs, 2u), 1u, keel::MutArrayRef<Value>(ratsOut, 1u), cctx);
+    EXPECT_EQ(ratsOut[0].toString(), "  1/2 ");
 }
 
 } // namespace

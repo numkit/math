@@ -194,6 +194,7 @@ add_library(numkit_math STATIC
     src/geom.cpp
     src/specfun.cpp
     src/combinatorics.cpp
+    src/rat.cpp
     src/sets.cpp
     src/hist.cpp
     src/group.cpp

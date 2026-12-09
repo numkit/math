@@ -112,7 +112,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entry<"cosint", &cosint>(),
     entry<"lambertw", &lambertw, 1u>(),
 
-    // Combinatorics, number theory & graph ordering (10)
+    // Combinatorics, number theory & graph ordering (12)
     entry<"factor", &factor>(),
     entry<"factorial", &factorial>(),
     entryMulti<"gcd", 2u, 2u, 3u, &gcd>(),
@@ -123,6 +123,8 @@ const BuiltinEntry kMathBuiltins[] = {
     entry<"primes", &primes>(),
     entry<"colperm", &colperm>(),
     entry<"symrcm", &symrcm>(),
+    entryMultiOpts<"rat", 1u, 1u, 2u, &rat>(),
+    entryOpts<"rats", 1u, 1u, &rats>(),
 
 // Sets (10)
     sys::entryMultiOpts<"unique", 1u, 1u, 3u, &unique>(),
