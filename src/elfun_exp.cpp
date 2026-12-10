@@ -20,19 +20,6 @@
 #include "math_elfun_internal.hpp"
 
 namespace numkit::math {
-namespace {
-
-inline bool inNonNegDomain(keel::f64 v) noexcept
-{
-    return keel::is_nan(v) || (v >= 0.0);
-}
-
-inline bool inGeMinusOneDomain(keel::f64 v) noexcept
-{
-    return keel::is_nan(v) || (v >= -1.0);
-}
-
-} // namespace
 
 Value exp(const Value &x, Value *hint, keel::Allocator *mr)
 {
@@ -64,28 +51,26 @@ Value log(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
         return log(x.toFull(mr), hint, mr);
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_log(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::log(in, out, n); },
-        inNonNegDomain,
-        [](keel::f64 v) { return keel::log(v); },
-        elfun_detail::logRealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::log_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::log_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::log(c); },
         mr);
 }
 
 Value log2(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log2(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_log2(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::log2(in, out, n); },
-        inNonNegDomain,
-        [](keel::f64 v) { return keel::log2(v); },
-        elfun_detail::log2RealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::log2_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::log2_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::log2(c); },
         mr);
 }
@@ -94,28 +79,26 @@ Value log10(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
         return log10(x.toFull(mr), hint, mr);
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log10(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_log10(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::log10(in, out, n); },
-        inNonNegDomain,
-        [](keel::f64 v) { return keel::log10(v); },
-        elfun_detail::log10RealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::log10_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::log10_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::log10(c); },
         mr);
 }
 
 Value log1p(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log1p(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_log1p(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::log1p(in, out, n); },
-        inGeMinusOneDomain,
-        [](keel::f64 v) { return keel::log1p(v); },
-        elfun_detail::log1pRealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::log1p_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::log1p_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::log1p(c); },
         mr);
 }
@@ -124,26 +107,29 @@ Value sqrt(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
         return numkit::sparseUnary(x, numkit::SparseUnaryOp::SQRT, mr);
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_sqrt(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_sqrt(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::sqrt(in, out, n); },
-        inNonNegDomain,
-        [](keel::f64 v) { return keel::sqrt(v); },
-        elfun_detail::sqrtRealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::sqrt_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::sqrt_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::sqrt(c); },
         mr);
 }
 
 Value cbrt(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::cbrt(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::cbrt(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::cbrt(in, out, n); },
         [](keel::f64 v) { return keel::cbrt(v); },
-        [](const keel::c64 &c) { return keel::pow(c, 1.0 / 3.0); },
+        [](const keel::c64 &c) {
+            return elfun_detail::evalVmathCx1(
+                [](const keel::c64 *in, keel::c64 *out, keel::usize n) { keel::vmath::cbrt(in, out, n); }, c);
+        },
         mr);
 }
 

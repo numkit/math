@@ -2,6 +2,7 @@
 //
 // Multi-output log2, pow2(f, e), nthroot, pow, and realpow.
 
+#include <keel/arena.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/math.h>
@@ -11,6 +12,7 @@
 
 #include <numkit/math.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/broadcast.hpp>
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
@@ -140,17 +142,55 @@ Value nthroot(const Value &x, const Value &n, keel::Allocator *mr)
     argcheck::require(x, "nthroot", "X", 1, argcheck::kRealFloat | argcheck::ClsLog | argcheck::ClsChr, argcheck::Attr::Real);
     argcheck::require(n, "nthroot", "N", 2, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
     const bool outSingle = (x.type() == ValueType::SINGLE || n.type() == ValueType::SINGLE);
-    Value res = elementwiseDouble(x, n, [](keel::f64 xv, keel::f64 nv) {
-        if (xv < 0.0) {
-            if (!keel::is_finite(nv) || nv == 0.0 || keel::floor(nv) != nv || keel::fmod(keel::abs(nv), 2.0) == 0.0)
-                throw Error("nthroot: if X is negative, N must be an odd integer.",
-                            0, 0, "nthroot", "", "numkit:nthroot:NegXNotOddInt");
-            return -keel::pow(-xv, 1.0 / nv);
+    if (x.isEmpty() || n.isEmpty())
+        return emptyResultForBinary(x, n, outSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+
+    if (x.isScalar() && n.isScalar()) {
+        keel::f64 out = 0.0;
+        if (!keel::nthroot_odd_checked(x.toScalar(), n.toScalar(), out))
+            throw Error("nthroot: if X is negative, N must be an odd integer.",
+                        0, 0, "nthroot", "", "numkit:nthroot:NegXNotOddInt");
+        if (outSingle) {
+            Value r = Value::matrixUninit(1u, 1u, ValueType::SINGLE, mr);
+            r.singleDataMut()[0] = keel::as<keel::f32>(out);
+            return r;
         }
-        if (nv == 0.0) return keel::kNaN;
-        return keel::pow(xv, 1.0 / nv);
-    }, mr);
-    return outSingle ? numkit::narrowDoubleToSingle(res, mr) : res;
+        return Value::scalar(out, mr);
+    }
+
+    Dims outD;
+    if (x.isScalar()) outD = n.dims();
+    else if (n.isScalar() || x.dims() == n.dims()) outD = x.dims();
+    else validateBroadcastDimsOrThrow(x, n, outD, "nthroot");
+
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> nv = n.viewDouble(scratch);
+    Value res = createForDimsUninit(outD, ValueType::DOUBLE, mr);
+    bool ok = false;
+    if (x.dims() == n.dims()) {
+        ok = keel::vmath::try_nthroot_f64(xv.data(), 1u, nv.data(), 1u, res.doubleDataMut(), outD.numel());
+    } else if (n.isScalar()) {
+        ok = keel::vmath::try_nthroot_f64(xv.data(), 1u, nv.data(), 0u, res.doubleDataMut(), outD.numel());
+    } else if (x.isScalar()) {
+        ok = keel::vmath::try_nthroot_f64(xv.data(), 0u, nv.data(), 1u, res.doubleDataMut(), outD.numel());
+    } else {
+        keel::usize bufX[Dims::kMaxRank], bufN[Dims::kMaxRank], bufOut[Dims::kMaxRank];
+        const keel::usize nX = keel::as<keel::usize>(x.dims().ndim());
+        const keel::usize nN = keel::as<keel::usize>(n.dims().ndim());
+        const keel::usize nO = keel::as<keel::usize>(outD.ndim());
+        x.dims().toPaddedArray(keel::MutArrayRef<keel::usize>(bufX, nX), 1u);
+        n.dims().toPaddedArray(keel::MutArrayRef<keel::usize>(bufN, nN), 1u);
+        outD.toPaddedArray(keel::MutArrayRef<keel::usize>(bufOut, nO), 1u);
+        ok = keel::vmath::try_nthroot_nd_f64(
+            xv.data(), keel::ArrayRef<keel::usize>(bufX, nX),
+            nv.data(), keel::ArrayRef<keel::usize>(bufN, nN),
+            res.doubleDataMut(), keel::ArrayRef<keel::usize>(bufOut, nO));
+    }
+    if (!ok)
+        throw Error("nthroot: if X is negative, N must be an odd integer.",
+                    0, 0, "nthroot", "", "numkit:nthroot:NegXNotOddInt");
+    return numkit::narrowDoubleToSingleIf(res, outSingle, mr);
 }
 
 Value pow(const Value &x, const Value &y, keel::Allocator *mr)

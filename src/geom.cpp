@@ -92,7 +92,7 @@ void convhull(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         throw Error("convhull: failed to compute convex hull",
                     0, 0, "convhull", "", "numkit:convhull:failed");
     }
-    if (detail::mg_isCollinear2D(xv, yv, hullRes->indices.as_ref(), hullRes->area)) {
+    if (stem::geom::is_collinear_2d(xv, yv, hullRes->indices.as_ref(), hullRes->area)) {
         throw Error("convhull: points are collinear or fewer than 3 distinct non-collinear points",
                     0, 0, "convhull", "", "numkit:convhull:collinear");
     }

@@ -27,20 +27,16 @@
 namespace numkit::math {
 namespace {
 
-template <typename F32BatchFn, typename F64BatchFn, typename ScalarF64Fn>
+template <typename F32BatchFn, typename F64BatchFn, typename CxBatchFn,
+          typename ScalarF64Fn, typename CxScalarFn>
 Value roundLikeDispatchHint(const Value &x, Value *hint,
-                            F32BatchFn f32Fn, F64BatchFn f64Fn,
-                            ScalarF64Fn scalarFn, keel::Allocator *mr)
+                            F32BatchFn f32Fn, F64BatchFn f64Fn, CxBatchFn cxBatchFn,
+                            ScalarF64Fn scalarFn, CxScalarFn cxScalarFn, keel::Allocator *mr)
 {
     if (isIntegerType(x.type()))
         return copyIntegerSameClass(x, mr);
-    if (x.isComplex()) {
-        auto cxOp = [scalarFn](const keel::c64 &z) {
-            return keel::c64(scalarFn(z.real()), scalarFn(z.imag()));
-        };
-        return elfun_detail::dispatchComplexScalarLoop(x, hint, cxOp, mr);
-    }
-    return elfun_detail::dispatchRealOnlyUnary(x, hint, f32Fn, f64Fn, scalarFn, mr);
+    return elfun_detail::dispatchTotalSimdCxUnary(
+        x, hint, f32Fn, f64Fn, cxBatchFn, scalarFn, cxScalarFn, mr);
 }
 
 } // namespace
@@ -108,7 +104,9 @@ Value floor(const Value &x, Value *hint, keel::Allocator *mr)
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::floor(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::floor(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::floor(in, out, n); },
         [](keel::f64 v) { return keel::floor(v); },
+        [](const keel::c64 &z) { return keel::c64(keel::floor(z.real()), keel::floor(z.imag())); },
         mr);
 }
 
@@ -120,7 +118,9 @@ Value ceil(const Value &x, Value *hint, keel::Allocator *mr)
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::ceil(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::ceil(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::ceil(in, out, n); },
         [](keel::f64 v) { return keel::ceil(v); },
+        [](const keel::c64 &z) { return keel::c64(keel::ceil(z.real()), keel::ceil(z.imag())); },
         mr);
 }
 
@@ -132,7 +132,9 @@ Value round(const Value &x, Value *hint, keel::Allocator *mr)
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::round(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::round(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::round(in, out, n); },
         [](keel::f64 v) { return keel::round(v); },
+        [](const keel::c64 &z) { return keel::c64(keel::round(z.real()), keel::round(z.imag())); },
         mr);
 }
 
@@ -144,13 +146,15 @@ Value fix(const Value &x, Value *hint, keel::Allocator *mr)
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::trunc(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::trunc(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::trunc(in, out, n); },
         [](keel::f64 v) { return keel::trunc(v); },
+        [](const keel::c64 &z) { return keel::c64(keel::trunc(z.real()), keel::trunc(z.imag())); },
         mr);
 }
 
 Value roundN(const Value &x, keel::i32 n, bool significant, keel::Allocator *mr)
 {
-    return detail::roundWithOptions(x, true, n, significant, detail::RoundTieMode::FromZero, mr);
+    return detail::roundWithOptions(x, true, n, significant, keel::RoundTieMode::FromZero, mr);
 }
 
 Value round(const Value &x, const Value &n, const Value &type, keel::Allocator *mr)
@@ -188,7 +192,7 @@ Value round(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     bool hasDigits = false;
     keel::i32 digits = 0;
     bool significant = false;
-    detail::RoundTieMode mode = detail::RoundTieMode::FromZero;
+    keel::RoundTieMode mode = keel::RoundTieMode::FromZero;
 
     keel::usize idx = 0u;
     if (!opts[idx].isText()) {
@@ -225,7 +229,7 @@ Value round(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         opts, idx, kNvNames, "round", "numkit:round:badOption",
         [&](keel::usize, const Value &v) { mode = detail::parseRoundTieMode(v); });
 
-    if (!hasDigits && mode == detail::RoundTieMode::FromZero)
+    if (!hasDigits && mode == keel::RoundTieMode::FromZero)
         return round(x, nullptr, mr);
     return detail::roundWithOptions(x, hasDigits, digits, significant, mode, mr);
 }

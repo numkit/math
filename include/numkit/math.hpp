@@ -816,6 +816,80 @@ requires (N >= 1u && N <= 2u)
     return moveValueOut<N>(outBuf_);
 }
 
+/// @brief Adaptive 1-D numerical integration (`q = integral(fn, a, b, Name, Value...)`).
+/// @param fn    Callable runtime function handle evaluated through \p ctx.
+/// @param a     Finite real or complex lower integration limit.
+/// @param b     Finite real or complex upper integration limit.
+/// @param opts  Optional Name-Value pairs (`'AbsTol'`, `'RelTol'`, `'Waypoints'`, `'ArrayValued'`).
+/// @param ctx   Active plugin context used to evaluate \p fn.
+/// @param mr    Memory resource for output allocation (`nullptr` for context/default).
+/// @return      Integral scalar or array (when `'ArrayValued'` is `true`).
+[[nodiscard]] NUMKIT_MATH_API Value integral(const Value &fn,
+                                             const Value &a,
+                                             const Value &b,
+                                             keel::ArrayRef<Value> opts = {},
+                                             PluginContext *ctx = nullptr,
+                                             keel::Allocator *mr = nullptr);
+
+/// @brief Adaptive 1-D Simpson/Gauss-Kronrod quadrature (`[q, fcnt] = quad(fun, a, b[, tol[, trace]])`).
+/// @param fn    Callable function handle or function name evaluated through \p ctx.
+/// @param a     Finite real lower integration limit.
+/// @param b     Finite real upper integration limit.
+/// @param opts  Optional `[tol, trace, p1, ...]` trailing arguments.
+/// @param ctx   Active plugin context used to evaluate \p fn.
+/// @param outs  Output slice receiving `[q]` or `[q, fcnt]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for context/default).
+NUMKIT_MATH_API void quad(const Value &fn,
+                          const Value &a,
+                          const Value &b,
+                          keel::ArrayRef<Value> opts,
+                          PluginContext *ctx,
+                          keel::MutArrayRef<Value> outs,
+                          keel::Allocator *mr = nullptr);
+
+/// @overload
+/// @param fn    Callable function handle or function name evaluated through \p ctx.
+/// @param a     Finite real lower integration limit.
+/// @param b     Finite real upper integration limit.
+/// @param opts  Optional `[tol, trace, p1, ...]` trailing arguments.
+/// @param ctx   Active plugin context used to evaluate \p fn.
+/// @param mr    Memory resource for output allocation (`nullptr` for context/default).
+/// @return      Integral scalar value `q`.
+[[nodiscard]] inline Value quad(const Value &fn,
+                                const Value &a,
+                                const Value &b,
+                                keel::ArrayRef<Value> opts = {},
+                                PluginContext *ctx = nullptr,
+                                keel::Allocator *mr = nullptr)
+{
+    Value out;
+    quad(fn, a, b, opts, ctx, keel::MutArrayRef<Value>(&out, 1u), mr);
+    return out;
+}
+
+/// @brief Typed multi-output @ref quad returning `ValueOut<N>` (`[q]` or `[q, fcnt]`).
+/// @tparam N    Output arity in `[1, 2]`.
+/// @param fn    Callable function handle or function name evaluated through \p ctx.
+/// @param a     Finite real lower integration limit.
+/// @param b     Finite real upper integration limit.
+/// @param opts  Optional `[tol, trace, p1, ...]` trailing arguments.
+/// @param ctx   Active plugin context used to evaluate \p fn.
+/// @param mr    Memory resource for output allocation (`nullptr` for context/default).
+/// @return      Structured-binding tuple `[q]` or `[q, fcnt]`.
+template <keel::usize N>
+requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> quad(const Value &fn,
+                                      const Value &a,
+                                      const Value &b,
+                                      keel::ArrayRef<Value> opts = {},
+                                      PluginContext *ctx = nullptr,
+                                      keel::Allocator *mr = nullptr)
+{
+    Value outBuf_[N];
+    quad(fn, a, b, opts, ctx, keel::MutArrayRef<Value>(outBuf_, N), mr);
+    return moveValueOut<N>(outBuf_);
+}
+
 /// @brief Numerically evaluate 2-D integral (`integral2(fn, a, b, c, d)`, C++ callback).
 /// @param fn      Integrand callback taking `(x, y)`.
 /// @param a       Finite lower limit in `x`.

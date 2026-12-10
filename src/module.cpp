@@ -76,6 +76,8 @@ const BuiltinEntry kMathBuiltins[] = {
     sys::entry<"cumtrapz", &cumtrapz, 1u>(),
     sys::entryMulti<"__gk15_nodes", 0u, 1u, 3u, &gk15Nodes>(),
     sys::entryMultiOptsCtx<"quadgk", 3u, 3u, 2u, &quadgk>(),
+    sys::entryOptsCtx<"integral", 3u, 3u, static_cast<Value (*)(const Value &, const Value &, const Value &, keel::ArrayRef<Value>, PluginContext *, keel::Allocator *)>(&integral)>(),
+    sys::entryMultiOptsCtx<"quad", 3u, 3u, 2u, static_cast<void (*)(const Value &, const Value &, const Value &, keel::ArrayRef<Value>, PluginContext *, keel::MutArrayRef<Value>, keel::Allocator *)>(&quad)>(),
     sys::entryMultiOptsCtx<"quad2d", 5u, 5u, 2u, &quad2d>(),
     sys::entry<"integral2", static_cast<Value (*)(const Value &, const Value &, const Value &, const Value &, const Value &, keel::ArrayRef<Value>, PluginContext *, keel::Allocator *)>(&integral2), 5u, 1u>(),
     sys::entry<"integral3", static_cast<Value (*)(const Value &, const Value &, const Value &, const Value &, const Value &, const Value &, const Value &, keel::ArrayRef<Value>, PluginContext *, keel::Allocator *)>(&integral3), 7u, 1u>(),

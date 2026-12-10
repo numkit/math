@@ -8,6 +8,7 @@
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/string.h>
+#include <keel/vmath.h>
 
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/coercions.hpp>
@@ -21,102 +22,97 @@
 
 namespace numkit::math::detail {
 
-enum class RoundTieMode : keel::u8 { FromZero = 0, Even, ToZero, PlusInf, MinusInf };
-
-inline RoundTieMode parseRoundTieMode(const Value &v)
+inline keel::RoundTieMode parseRoundTieMode(const Value &v)
 {
     if (!v.isText())
         throw Error("round: 'TieBreaker' value must be text.",
                     0, 0, "round", "", "numkit:round:badTieBreaker");
     const keel::String s = v.toString();
     const keel::StringRef sr(s);
-    if (sr.equals_ignore_ascii_case("fromzero"))  return RoundTieMode::FromZero;
-    if (sr.equals_ignore_ascii_case("even"))      return RoundTieMode::Even;
-    if (sr.equals_ignore_ascii_case("tozero"))    return RoundTieMode::ToZero;
-    if (sr.equals_ignore_ascii_case("plusinf"))   return RoundTieMode::PlusInf;
-    if (sr.equals_ignore_ascii_case("minusinf"))  return RoundTieMode::MinusInf;
+    if (sr.equals_ignore_ascii_case("fromzero"))  return keel::RoundTieMode::FromZero;
+    if (sr.equals_ignore_ascii_case("even"))      return keel::RoundTieMode::Even;
+    if (sr.equals_ignore_ascii_case("tozero"))    return keel::RoundTieMode::ToZero;
+    if (sr.equals_ignore_ascii_case("plusinf"))   return keel::RoundTieMode::PlusInf;
+    if (sr.equals_ignore_ascii_case("minusinf"))  return keel::RoundTieMode::MinusInf;
     throw Error(keel::format("round: unrecognized TieBreaker '{}'.", s.as_ref()),
                 0, 0, "round", "", "numkit:round:badTieBreaker");
 }
 
-inline keel::f64 roundScalarTie(keel::f64 v, RoundTieMode mode) noexcept
+template <typename T>
+inline void runRoundTieOrDigits(const T *src, T *dst, keel::usize n,
+                                bool hasDigits, keel::i32 digits,
+                                bool significant, keel::RoundTieMode mode) noexcept
 {
-    if (!keel::is_finite(v) || v == 0.0 || keel::abs(v) >= 4503599627370496.0)
-        return v;
-    if (mode == RoundTieMode::FromZero)
-        return keel::round(v);
-
-    const keel::f64 t = keel::trunc(v);
-    const keel::f64 af = keel::abs(v - t);
-    if (af > 0.5)
-        return t + keel::copysign(1.0, v);
-    if (af < 0.5)
-        return t;
-
-    switch (mode) {
-    case RoundTieMode::FromZero:
-        return t + keel::copysign(1.0, v);
-    case RoundTieMode::ToZero:
-        return t;
-    case RoundTieMode::PlusInf:
-        return (v > 0.0) ? (t + 1.0) : (t == 0.0 ? 0.0 : t);
-    case RoundTieMode::MinusInf:
-        return (v < 0.0) ? (t - 1.0) : (t == 0.0 ? 0.0 : t);
-    case RoundTieMode::Even: {
-        const keel::f64 ae = keel::fmod(keel::abs(t), 2.0);
-        if (ae == 0.0)
-            return (t == 0.0) ? 0.0 : t;
-        return t + keel::copysign(1.0, v);
-    }
-    }
-    return keel::round(v);
-}
-
-inline keel::f64 roundNScalarTie(keel::f64 v, keel::i32 n, bool significant, RoundTieMode mode) noexcept
-{
-    if (!keel::is_finite(v))
-        return v;
-    if (v == 0.0)
-        return significant ? 0.0 : v;
-    const keel::i32 digits = significant
-        ? (n - keel::as<keel::i32>(keel::floor(keel::log10(keel::abs(v)))) - 1)
-        : n;
-    if (digits == 0)
-        return roundScalarTie(v, mode);
-    if (digits > 0) {
-        const keel::f64 f = keel::pow(10.0, digits);
-        return roundScalarTie(v * f, mode) / f;
-    }
-    const keel::f64 f = keel::pow(10.0, -digits);
-    return roundScalarTie(v / f, mode) * f;
+    if (n == 0u) return;
+    if (hasDigits)
+        keel::vmath::round_digits_tie(src, dst, n, digits, significant, mode);
+    else
+        keel::vmath::round_tie(src, dst, n, mode);
 }
 
 inline Value roundWithOptions(const Value &x, bool hasDigits, keel::i32 digits,
-                              bool significant, RoundTieMode mode, keel::Allocator *mr)
+                              bool significant, keel::RoundTieMode mode, keel::Allocator *mr)
 {
-    auto scalarOp = [hasDigits, digits, significant, mode](keel::f64 v) {
-        return hasDigits ? roundNScalarTie(v, digits, significant, mode) : roundScalarTie(v, mode);
-    };
     if (isIntegerType(x.type())) {
         if (!hasDigits || (!significant && digits >= 0))
             return copyIntegerSameClass(x, mr);
-        Value d = unaryDouble(toDoubleArray(x, mr), scalarOp, mr);
+        if (x.isScalar()) {
+            const keel::f64 rounded = keel::round_digits_tie(x.toScalar(), digits, significant, mode);
+            return Value::convertSaturateRound(Value::scalar(rounded, mr), x.type(), mr);
+        }
+        Value d = toDoubleArray(x, mr);
+        runRoundTieOrDigits(d.doubleData(), d.doubleDataMut(), d.numel(), true, digits, significant, mode);
         return Value::convertSaturateRound(d, x.type(), mr);
     }
     if (x.isComplex()) {
-        return elfun_detail::dispatchComplexScalarLoop(
-            x, nullptr,
-            [&](const keel::c64 &z) { return keel::c64(scalarOp(z.real()), scalarOp(z.imag())); },
+        if (x.type() == ValueType::COMPLEX_SINGLE) {
+            Value r = elfun_detail::allocOrSteal(x, ValueType::COMPLEX_SINGLE, nullptr, mr);
+            runRoundTieOrDigits(x.complexSingleData(), r.complexSingleDataMut(), r.numel(),
+                                hasDigits, digits, significant, mode);
+            return elfun_detail::finishComplexResult(keel::move(r), mr);
+        }
+        if (x.isScalar()) {
+            const keel::c64 z = x.toComplex();
+            keel::c64 out{};
+            runRoundTieOrDigits(&z, &out, 1u, hasDigits, digits, significant, mode);
+            return narrowComplex(Value::complexScalar(out, mr), mr);
+        }
+        Value r = elfun_detail::allocOrSteal(x, ValueType::COMPLEX, nullptr, mr);
+        runRoundTieOrDigits(x.complexData(), r.complexDataMut(), r.numel(),
+                            hasDigits, digits, significant, mode);
+        return elfun_detail::finishComplexResult(keel::move(r), mr);
+    }
+    if (x.isSparse()) {
+        if (!hasDigits && mode == keel::RoundTieMode::FromZero)
+            return numkit::sparseUnary(x, numkit::SparseUnaryOp::ROUND, mr);
+        Value r = x.toFull(mr);
+        runRoundTieOrDigits(r.doubleData(), r.doubleDataMut(), r.numel(),
+                            hasDigits, digits, significant, mode);
+        return r;
+    }
+    if (x.type() == ValueType::SINGLE) {
+        Value r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, nullptr, mr);
+        runRoundTieOrDigits(x.singleData(), r.singleDataMut(), r.numel(),
+                            hasDigits, digits, significant, mode);
+        return r;
+    }
+    if (x.isScalar()) {
+        const keel::f64 v = x.toScalar();
+        return Value::scalar(
+            hasDigits ? keel::round_digits_tie(v, digits, significant, mode) : keel::round_tie(v, mode),
             mr);
     }
-    const bool isSingle = (x.type() == ValueType::SINGLE);
-    if (x.isSparse()) {
-        if (!hasDigits && mode == RoundTieMode::FromZero)
-            return numkit::sparseUnary(x, numkit::SparseUnaryOp::ROUND, mr);
-        return unaryDouble(x.toFull(mr), scalarOp, mr);
+    Value r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, nullptr, mr);
+    const keel::usize n = r.numel();
+    if (n == 0u) return r;
+    if (x.type() == ValueType::DOUBLE) {
+        runRoundTieOrDigits(x.doubleData(), r.doubleDataMut(), n, hasDigits, digits, significant, mode);
+    } else {
+        keel::f64 *dst = r.doubleDataMut();
+        x.copyAsDouble(dst);
+        runRoundTieOrDigits(dst, dst, n, hasDigits, digits, significant, mode);
     }
-    Value res = unaryDouble(x, scalarOp, mr);
-    return isSingle ? numkit::narrowDoubleToSingle(res, mr) : res;
+    return r;
 }
 
 } // namespace numkit::math::detail

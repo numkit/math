@@ -28,54 +28,6 @@ bool isSingleGridScalar(const Value &v) noexcept
     return v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE;
 }
 
-keel::f64 logspaceAdjustPiEndpoint(keel::f64 b, bool allowSinglePi) noexcept
-{
-    if (b == keel::kPi || (allowSinglePi && b == keel::as<keel::f64>(keel::kPiF)))
-        return keel::log10(b);
-    return b;
-}
-
-Value linspaceComplex64(keel::c64 a, keel::c64 b, keel::usize n, keel::Allocator *mr)
-{
-    if (n == 0u) return Value::matrix(1u, 0u, ValueType::COMPLEX, mr);
-    auto r = Value::matrixUninit(1u, n, ValueType::COMPLEX, mr);
-    keel::c64 *dst = r.complexDataMut();
-    if (n == 1u) {
-        dst[0] = b;
-        return r;
-    }
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::usize> idx(n, scratch.allocator());
-    keel::iota(idx.as_mut_ref(), keel::usize{0});
-    const keel::c64 span = b - a;
-    const keel::f64 denom = keel::as<keel::f64>(n - 1u);
-    keel::for_each(idx.as_ref(), [&](keel::usize i) {
-        dst[i] = (i + 1u == n) ? b : (a + span * (keel::as<keel::f64>(i) / denom));
-    });
-    return r;
-}
-
-Value logspaceComplex64(keel::c64 a, keel::c64 b, keel::usize n, bool allowSinglePi, keel::Allocator *mr)
-{
-    if (b.imag() == 0.0)
-        b = keel::c64(logspaceAdjustPiEndpoint(b.real(), allowSinglePi), 0.0);
-    Value exps = linspaceComplex64(a, b, n, mr);
-    if (n == 0u) return exps;
-    auto r = Value::matrixUninit(1u, n, ValueType::COMPLEX, mr);
-    const keel::c64 *ep = exps.complexData();
-    keel::c64 *dst = r.complexDataMut();
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::usize> idx(n, scratch.allocator());
-    keel::iota(idx.as_mut_ref(), keel::usize{0});
-    const keel::f64 ln10 = keel::log(10.0);
-    keel::for_each(idx.as_ref(), [&](keel::usize i) {
-        const keel::f64 mag = keel::pow(10.0, ep[i].real());
-        const keel::f64 ang = ep[i].imag() * ln10;
-        dst[i] = keel::c64(mag * keel::cos(ang), mag * keel::sin(ang));
-    });
-    return r;
-}
-
 void collectNdgridShapeStep(keel::usize k, keel::usize D, const Value &x0, keel::ArrayRef<Value> more,
                             keel::Array<keel::usize> &shape)
 {
@@ -116,9 +68,8 @@ Value linspace(keel::f64 a, keel::f64 b, keel::usize n, keel::Allocator *mr)
 
 Value logspace(keel::f64 a, keel::f64 b, keel::usize n, keel::Allocator *mr)
 {
-    const keel::f64 bAdj = logspaceAdjustPiEndpoint(b, false);
     auto r = Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    keel::vmath::logspace_f64(a, bAdj, n, r.doubleDataMut());
+    keel::vmath::logspace_pi_f64(a, b, n, r.doubleDataMut(), false);
     return r;
 }
 
@@ -133,9 +84,9 @@ Value linspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator
     const keel::usize count = !n.isUnset()
         ? argcheck::floorLength(n, 3u, "n", "linspace") : 100u;
     if (d1.isComplex() || d2.isComplex()) {
-        return numkit::narrowDoubleToSingleIf(
-            linspaceComplex64(d1.toComplex(), d2.toComplex(), count, mr),
-            wantSingle, mr);
+        auto r = Value::matrixUninit(1u, count, ValueType::COMPLEX, mr);
+        keel::vmath::linspace_c64(d1.toComplex(), d2.toComplex(), count, r.complexDataMut());
+        return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
     }
     return numkit::narrowDoubleToSingleIf(
         linspace(d1.toScalar(), d2.toScalar(), count, mr),
@@ -153,13 +104,12 @@ Value logspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator
     const keel::usize count = !n.isUnset()
         ? argcheck::floorLength(n, 3u, "n", "logspace") : 50u;
     if (d1.isComplex() || d2.isComplex()) {
-        return numkit::narrowDoubleToSingleIf(
-            logspaceComplex64(d1.toComplex(), d2.toComplex(), count, wantSingle, mr),
-            wantSingle, mr);
+        auto r = Value::matrixUninit(1u, count, ValueType::COMPLEX, mr);
+        keel::vmath::logspace_pi_c64(d1.toComplex(), d2.toComplex(), count, r.complexDataMut(), wantSingle);
+        return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
     }
-    const keel::f64 bAdj = logspaceAdjustPiEndpoint(d2.toScalar(), wantSingle);
     auto r = Value::matrixUninit(1u, count, ValueType::DOUBLE, mr);
-    keel::vmath::logspace_f64(d1.toScalar(), bAdj, count, r.doubleDataMut());
+    keel::vmath::logspace_pi_f64(d1.toScalar(), d2.toScalar(), count, r.doubleDataMut(), wantSingle);
     return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
 }
 

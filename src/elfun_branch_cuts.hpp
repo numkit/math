@@ -11,9 +11,12 @@
 #include <keel/vmath.h>
 
 #include <numkit/value/broadcast.hpp>
+#include <numkit/value/error.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+
+#include "elfun_dispatch.hpp"
 
 namespace numkit::math::elfun_detail {
 
@@ -136,84 +139,88 @@ inline Value dispatchRealBinarySameOrBroadcast(const Value &a, const Value &b,
     return elementwiseDouble(a, b, scalarBin, mr);
 }
 
-inline keel::c64 asinRealToComplex(keel::f64 v) noexcept
+template <typename BatchFn>
+inline keel::c64 evalVmathCx1(BatchFn batchFn, const keel::c64 &c) noexcept
 {
-    if (keel::is_nan(v))       return keel::c64(v, 0.0);
-    if (v >= -1.0 && v <= 1.0) return keel::c64(keel::asin(v), 0.0);
-    if (v > 1.0)               return keel::c64(keel::kHalfPi, -keel::acosh(v));
-    return keel::c64(-keel::kHalfPi, keel::acosh(-v));
+    keel::c64 out{};
+    batchFn(&c, &out, 1u);
+    return out;
 }
 
-inline keel::c64 acosRealToComplex(keel::f64 v) noexcept
+template <typename R2CF32Fn, typename R2CF64Fn>
+inline Value promoteRealArrayToComplexBatch(const Value &x, R2CF32Fn r2cF32, R2CF64Fn r2cF64,
+                                            keel::Allocator *mr)
 {
-    if (keel::is_nan(v))       return keel::c64(v, 0.0);
-    if (v >= -1.0 && v <= 1.0) return keel::c64(keel::acos(v), 0.0);
-    if (v > 1.0)               return keel::c64(0.0, keel::acosh(v));
-    return keel::c64(keel::kPi, -keel::acosh(-v));
+    if (x.type() == ValueType::SINGLE) {
+        Value cx = createLikeUninit(x, ValueType::COMPLEX_SINGLE, mr);
+        if (cx.numel() > 0u)
+            r2cF32(x.singleData(), cx.complexSingleDataMut(), cx.numel());
+        return cx;
+    }
+    Value cx = createLikeUninit(x, ValueType::COMPLEX, mr);
+    const keel::usize n = cx.numel();
+    if (n == 0u)
+        return cx;
+    if (x.type() == ValueType::DOUBLE) {
+        r2cF64(x.doubleData(), cx.complexDataMut(), n);
+    } else {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+        r2cF64(xv.data(), cx.complexDataMut(), n);
+    }
+    return cx;
 }
 
-inline keel::c64 atanhRealToComplex(keel::f64 v) noexcept
+template <typename TryF32Fn, typename TryF64Fn, typename CxBatchFn,
+          typename R2CF32Fn, typename R2CF64Fn, typename CxScalarFn>
+inline Value dispatchTryDomainBatch(const Value &x, Value *hint,
+                                    TryF32Fn tryF32, TryF64Fn tryF64,
+                                    CxBatchFn cxBatch,
+                                    R2CF32Fn r2cF32, R2CF64Fn r2cF64,
+                                    CxScalarFn cxScalar,
+                                    keel::Allocator *mr)
 {
-    if (keel::is_nan(v))       return keel::c64(v, 0.0);
-    if (v >= -1.0 && v <= 1.0) return keel::c64(keel::atanh(v), 0.0);
-    return keel::c64(keel::atanh(1.0 / v), v > 0.0 ? keel::kHalfPi : -keel::kHalfPi);
-}
+    if (x.isComplex())
+        return dispatchComplexBatch(x, hint, cxBatch, cxScalar, mr);
+    if (isIntegerType(x.type()) ||
+        (x.type() != ValueType::DOUBLE && x.type() != ValueType::SINGLE &&
+         x.type() != ValueType::LOGICAL && x.type() != ValueType::CHAR)) {
+        throw Error("Elementary math function is not defined for integer or non-numeric inputs.");
+    }
 
-inline keel::c64 atanComplex(const keel::c64 &z) noexcept
-{
-    if (z.real() == 0.0 && keel::abs(z.imag()) > 1.0)
-        return keel::c64(z.imag() > 0.0 ? -keel::kHalfPi : keel::kHalfPi,
-                         keel::atanh(1.0 / z.imag()));
-    return keel::atan(z);
-}
+    if (x.type() == ValueType::SINGLE) {
+        if (x.numel() == 0u)
+            return createLike(x, ValueType::SINGLE, mr);
+        Value r = allocOrSteal(x, ValueType::SINGLE, hint, mr);
+        if (tryF32(x.singleData(), r.singleDataMut(), r.numel()))
+            return r;
+        return promoteRealArrayToComplexBatch(x, r2cF32, r2cF64, mr);
+    }
 
-inline keel::c64 atanhComplex(const keel::c64 &z) noexcept
-{
-    if (z.imag() == 0.0 && keel::abs(z.real()) > 1.0)
-        return atanhRealToComplex(z.real());
-    return keel::atanh(z);
-}
+    if (x.isScalar()) {
+        const keel::f64 v = x.toScalar();
+        keel::f64 out = 0.0;
+        if (tryF64(&v, &out, 1u))
+            return Value::scalar(out, mr);
+        keel::c64 cxOut{};
+        r2cF64(&v, &cxOut, 1u);
+        return Value::complexScalar(cxOut, mr);
+    }
 
-inline keel::c64 acoshRealToComplex(keel::f64 v) noexcept
-{
-    if (keel::is_nan(v)) return keel::c64(v, 0.0);
-    if (v >= 1.0)        return keel::c64(keel::acosh(v), 0.0);
-    return keel::acosh(keel::c64(v, 0.0));
-}
-
-inline keel::c64 sqrtRealToComplex(keel::f64 v) noexcept
-{
-    if (keel::is_nan(v)) return keel::c64(v, 0.0);
-    if (v >= 0.0)        return keel::c64(keel::sqrt(v), 0.0);
-    return keel::c64(0.0, keel::sqrt(-v));
-}
-
-inline keel::c64 logRealToComplex(keel::f64 v) noexcept
-{
-    if (keel::is_nan(v)) return keel::c64(v, 0.0);
-    if (v >= 0.0)        return keel::c64(keel::log(v), 0.0);
-    return keel::c64(keel::log(-v), keel::kPi);
-}
-
-inline keel::c64 log2RealToComplex(keel::f64 v) noexcept
-{
-    if (keel::is_nan(v)) return keel::c64(v, 0.0);
-    if (v >= 0.0)        return keel::c64(keel::log2(v), 0.0);
-    return keel::log2(keel::c64(v, 0.0));
-}
-
-inline keel::c64 log10RealToComplex(keel::f64 v) noexcept
-{
-    if (keel::is_nan(v)) return keel::c64(v, 0.0);
-    if (v >= 0.0)        return keel::c64(keel::log10(v), 0.0);
-    return keel::log10(keel::c64(v, 0.0));
-}
-
-inline keel::c64 log1pRealToComplex(keel::f64 v) noexcept
-{
-    if (keel::is_nan(v)) return keel::c64(v, 0.0);
-    if (v >= -1.0)       return keel::c64(keel::log1p(v), 0.0);
-    return keel::c64(keel::log(-(1.0 + v)), keel::kPi);
+    const keel::usize n = x.numel();
+    if (n == 0u)
+        return createLike(x, ValueType::DOUBLE, mr);
+    Value r = allocOrSteal(x, ValueType::DOUBLE, hint, mr);
+    keel::f64 *dst = r.doubleDataMut();
+    if (x.type() == ValueType::DOUBLE) {
+        if (tryF64(x.doubleData(), dst, n))
+            return r;
+    } else {
+        x.copyAsDouble(dst);
+        if (tryF64(dst, dst, n))
+            return r;
+    }
+    return promoteRealArrayToComplexBatch(x, r2cF32, r2cF64, mr);
 }
 
 } // namespace numkit::math::elfun_detail

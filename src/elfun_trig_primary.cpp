@@ -17,19 +17,6 @@
 #include "math_elfun_internal.hpp"
 
 namespace numkit::math {
-namespace {
-
-inline bool inUnitDomain(keel::f64 v) noexcept
-{
-    return keel::is_nan(v) || (v >= -1.0 && v <= 1.0);
-}
-
-inline bool inGeOneDomain(keel::f64 v) noexcept
-{
-    return keel::is_nan(v) || (v >= 1.0);
-}
-
-} // namespace
 
 Value sin(const Value &x, Value *hint, keel::Allocator *mr)
 {
@@ -75,40 +62,39 @@ Value tan(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value asin(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_asin(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_asin(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::asin(in, out, n); },
-        inUnitDomain,
-        [](keel::f64 v) { return keel::asin(v); },
-        elfun_detail::asinRealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::asin_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::asin_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::asin(c); },
         mr);
 }
 
 Value acos(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_acos(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_acos(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::acos(in, out, n); },
-        inUnitDomain,
-        [](keel::f64 v) { return keel::acos(v); },
-        elfun_detail::acosRealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::acos_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::acos_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::acos(c); },
         mr);
 }
 
 Value atan(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::atan(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::atan(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::atan_branch(in, out, n); },
         [](keel::f64 v) { return keel::atan(v); },
-        [](const keel::c64 &c) { return elfun_detail::atanComplex(c); },
+        [](const keel::c64 &c) { return keel::atan_branch(c); },
         mr);
 }
 
@@ -194,94 +180,99 @@ Value asinh(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value acosh(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_acosh(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_acosh(in, out, n); },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::acosh(in, out, n); },
-        inGeOneDomain,
-        [](keel::f64 v) { return keel::acosh(v); },
-        elfun_detail::acoshRealToComplex,
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::acosh_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::acosh_real_to_complex(in, out, n); },
         [](const keel::c64 &c) { return keel::acosh(c); },
         mr);
 }
 
 Value atanh(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainUnary(
+    return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_atanh(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_atanh(in, out, n); },
-        inUnitDomain,
-        [](keel::f64 v) { return keel::atanh(v); },
-        elfun_detail::atanhRealToComplex,
-        [](const keel::c64 &c) { return elfun_detail::atanhComplex(c); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::atanh_branch(in, out, n); },
+        [](const keel::f32 *in, keel::c32 *out, keel::usize n) { keel::vmath::atanh_real_to_complex(in, out, n); },
+        [](const keel::f64 *in, keel::c64 *out, keel::usize n) { keel::vmath::atanh_real_to_complex(in, out, n); },
+        [](const keel::c64 &c) { return keel::atanh_branch(c); },
         mr);
 }
 
 Value sind(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::sind(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::sind(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::sind(in, out, n); },
         [](keel::f64 v) { return keel::sind(v); },
-        [](const keel::c64 &c) { return keel::sin(c * keel::deg_to_rad(1.0)); },
+        [](const keel::c64 &c) { return keel::sind(c); },
         mr);
 }
 
 Value cosd(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::cosd(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::cosd(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::cosd(in, out, n); },
         [](keel::f64 v) { return keel::cosd(v); },
-        [](const keel::c64 &c) { return keel::cos(c * keel::deg_to_rad(1.0)); },
+        [](const keel::c64 &c) { return keel::cosd(c); },
         mr);
 }
 
 Value tand(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::tand(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::tand(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::tand(in, out, n); },
         [](keel::f64 v) { return keel::tand(v); },
-        [](const keel::c64 &c) { return keel::tan(c * keel::deg_to_rad(1.0)); },
+        [](const keel::c64 &c) { return keel::tand(c); },
         mr);
 }
 
 Value asind(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::asind(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::asind(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::asind(in, out, n); },
         [](keel::f64 v) { return keel::asind(v); },
-        [](const keel::c64 &c) { return keel::asin(c) * keel::rad_to_deg(1.0); },
+        [](const keel::c64 &c) { return keel::asind(c); },
         mr);
 }
 
 Value acosd(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::acosd(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::acosd(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::acosd(in, out, n); },
         [](keel::f64 v) { return keel::acosd(v); },
-        [](const keel::c64 &c) { return keel::acos(c) * keel::rad_to_deg(1.0); },
+        [](const keel::c64 &c) { return keel::acosd(c); },
         mr);
 }
 
 Value atand(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::atand(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::atand(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::atand(in, out, n); },
         [](keel::f64 v) { return keel::atand(v); },
-        [](const keel::c64 &c) { return elfun_detail::atanComplex(c) * keel::rad_to_deg(1.0); },
+        [](const keel::c64 &c) { return keel::atand(c); },
         mr);
 }
 
@@ -301,29 +292,25 @@ Value atan2d(const Value &y, const Value &x, keel::Allocator *mr)
 
 Value sinpi(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::sinpi(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::sinpi(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::sinpi(in, out, n); },
         [](keel::f64 v) { return keel::sinpi(v); },
-        [](const keel::c64 &c) {
-            return keel::c64(keel::sinpi(c.real()) * keel::cosh(keel::kPi * c.imag()),
-                             keel::cospi(c.real()) * keel::sinh(keel::kPi * c.imag()));
-        },
+        [](const keel::c64 &c) { return keel::sinpi(c); },
         mr);
 }
 
 Value cospi(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::cospi(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::cospi(in, out, n); },
+        [](const auto *in, auto *out, keel::usize n) { keel::vmath::cospi(in, out, n); },
         [](keel::f64 v) { return keel::cospi(v); },
-        [](const keel::c64 &c) {
-            return keel::c64(keel::cospi(c.real()) * keel::cosh(keel::kPi * c.imag()),
-                             -keel::sinpi(c.real()) * keel::sinh(keel::kPi * c.imag()));
-        },
+        [](const keel::c64 &c) { return keel::cospi(c); },
         mr);
 }
 

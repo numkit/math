@@ -10,7 +10,7 @@ class Value;
 
 namespace numkit::math::detail {
 
-void registerEmbeddedMath(PluginContext &ctx);
+void registerInterpolantClasses(PluginContext &ctx);
 void registerArrayDispatch(PluginContext &ctx);
 void registerBaseOperators(PluginContext &ctx);
 void registerMathHelpers(PluginContext &ctx);

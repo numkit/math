@@ -203,6 +203,8 @@ add_library(numkit_math STATIC
     src/interp.cpp
     src/interp_grid.cpp
     src/interp_extra.cpp
+    src/interpolant_classes.cpp
+    src/integral.cpp
     src/quad.cpp
     src/geom.cpp
     src/specfun.cpp
@@ -240,7 +242,6 @@ add_library(numkit_math STATIC
     src/datatypes_math.cpp
     src/elmat_math.cpp
     src/surface_math.cpp
-    src/embedded_math.cpp
     src/array_dispatch.cpp
     src/math_help.cpp
     src/module.cpp

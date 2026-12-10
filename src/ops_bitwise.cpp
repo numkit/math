@@ -10,10 +10,12 @@
 #include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
+#include <keel/vmath.h>
 
 #include <numkit/math.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/broadcast.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/shape_ops.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
@@ -26,65 +28,17 @@
 namespace numkit::math {
 namespace {
 
-template <typename T>
-Value makeTypedScalar(ValueType vt, T val, keel::Allocator *mr)
+Dims resolveBinaryBroadcastDims(const Value &a, const Value &b, const char *fn)
 {
-    if constexpr (keel::IsSame<T, keel::f64>) {
-        return Value::scalar(val, mr);
-    } else {
-        auto r = Value::matrixUninit(1u, 1u, vt, mr);
-        r.dataMut<T>()[0] = val;
-        return r;
-    }
+    if (a.isScalar()) return b.dims();
+    if (b.isScalar() || a.dims() == b.dims()) return a.dims();
+    Dims outD;
+    validateBroadcastDimsOrThrow(a, b, outD, fn);
+    return outD;
 }
 
-template <typename IntT, typename IndexCheck, typename Op>
-Value applyTypedAndIndex(const Value &a, const Value &idx, ValueType opIntType, ValueType outType,
-                         const char *fn, IndexCheck idxCheck, Op op, keel::Allocator *mr)
-{
-    if (a.isEmpty() || idx.isEmpty())
-        return emptyResultForBinary(a, idx, outType, mr);
-
-    Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, fn, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> idxv = idx.viewDouble(scratch);
-    const IntT *ap = aTyped.data<IntT>();
-
-    if (aTyped.isScalar() && idx.isScalar()) {
-        const keel::i32 ii = idxCheck(idxv[0]);
-        const IntT res = op(ap[0], ii);
-        return (outType == ValueType::DOUBLE)
-            ? Value::scalar(keel::as<keel::f64>(res), mr)
-            : makeTypedScalar<IntT>(outType, res, mr);
-    }
-
-    Value resInt;
-    if (aTyped.isScalar()) {
-        resInt = createLikeUninit(idx, opIntType, mr);
-        const IntT sa = ap[0];
-        keel::transform(idxv, [&](keel::f64 iv) -> IntT { return op(sa, idxCheck(iv)); },
-                        keel::MutArrayRef<IntT>(resInt.dataMut<IntT>(), idx.numel()));
-    } else if (idx.isScalar()) {
-        resInt = createLikeUninit(aTyped, opIntType, mr);
-        const keel::i32 si = idxCheck(idxv[0]);
-        const keel::usize n = aTyped.numel();
-        keel::transform(keel::ArrayRef<IntT>(ap, n), [&](IntT xv) -> IntT { return op(xv, si); },
-                        keel::MutArrayRef<IntT>(resInt.dataMut<IntT>(), n));
-    } else {
-        Dims outD;
-        validateBroadcastDimsOrThrow(aTyped, idx, outD, fn);
-        resInt = createForDimsUninit(outD, opIntType, mr);
-        IntT *dst = resInt.dataMut<IntT>();
-        forEachNDPair(aTyped.dims(), idx.dims(), outD, [&](keel::usize outIdx, keel::usize aOff, keel::usize bOff) {
-            dst[outIdx] = op(ap[aOff], idxCheck(idxv[bOff]));
-        });
-    }
-    return (outType == ValueType::DOUBLE) ? detail::castIntArrayToDouble<IntT>(resInt, mr) : resInt;
-}
-
-template <typename IntOp>
 Value runBinaryBitwise(const Value &a, const Value &b, const Value &assumedType,
-                       const char *fn, IntOp intOp, keel::Allocator *mr)
+                       const char *fn, keel::vmath::BitwiseBinaryOp op, keel::Allocator *mr)
 {
     ValueType opIntType = ValueType::UINT64;
     ValueType outType = ValueType::DOUBLE;
@@ -98,8 +52,14 @@ Value runBinaryBitwise(const Value &a, const Value &b, const Value &assumedType,
         }
         Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, fn, mr);
         Value bTyped = detail::extractTypedOrCheckedDouble<IntT>(b, opIntType, fn, mr);
-        Value resInt = elementwiseTyped<IntT>(aTyped, bTyped, opIntType,
-                                              [&](IntT x, IntT y) -> IntT { return intOp(x, y); }, mr);
+        const Dims outD = resolveBinaryBroadcastDims(aTyped, bTyped, fn);
+        Value resInt = createForDimsUninit(outD, opIntType, mr);
+        keel::usize bufA[Dims::kMaxRank], bufB[Dims::kMaxRank], bufOut[Dims::kMaxRank];
+        keel::vmath::bit_binary_nd<IntT>(
+            op,
+            aTyped.data<IntT>(), detail::fillPaddedDims(aTyped.dims(), bufA),
+            bTyped.data<IntT>(), detail::fillPaddedDims(bTyped.dims(), bufB),
+            resInt.dataMut<IntT>(), detail::fillPaddedDims(outD, bufOut));
         return (outType == ValueType::DOUBLE) ? detail::castIntArrayToDouble<IntT>(resInt, mr) : resInt;
     });
 }
@@ -113,9 +73,7 @@ Value bitand_(const Value &a, const Value &b, keel::Allocator *mr)
 
 Value bitand_(const Value &a, const Value &b, const Value &assumedType, keel::Allocator *mr)
 {
-    return runBinaryBitwise(
-        a, b, assumedType, "bitand",
-        []<typename T>(T x, T y) -> T { return keel::as<T>(x & y); }, mr);
+    return runBinaryBitwise(a, b, assumedType, "bitand", keel::vmath::BitwiseBinaryOp::And, mr);
 }
 
 Value bitor_(const Value &a, const Value &b, keel::Allocator *mr)
@@ -125,9 +83,7 @@ Value bitor_(const Value &a, const Value &b, keel::Allocator *mr)
 
 Value bitor_(const Value &a, const Value &b, const Value &assumedType, keel::Allocator *mr)
 {
-    return runBinaryBitwise(
-        a, b, assumedType, "bitor",
-        []<typename T>(T x, T y) -> T { return keel::as<T>(x | y); }, mr);
+    return runBinaryBitwise(a, b, assumedType, "bitor", keel::vmath::BitwiseBinaryOp::Or, mr);
 }
 
 Value bitxor_(const Value &a, const Value &b, keel::Allocator *mr)
@@ -137,9 +93,7 @@ Value bitxor_(const Value &a, const Value &b, keel::Allocator *mr)
 
 Value bitxor_(const Value &a, const Value &b, const Value &assumedType, keel::Allocator *mr)
 {
-    return runBinaryBitwise(
-        a, b, assumedType, "bitxor",
-        []<typename T>(T x, T y) -> T { return keel::as<T>(x ^ y); }, mr);
+    return runBinaryBitwise(a, b, assumedType, "bitxor", keel::vmath::BitwiseBinaryOp::Xor, mr);
 }
 
 Value bitshift(const Value &a, const Value &k, keel::Allocator *mr)
@@ -155,10 +109,22 @@ Value bitshift(const Value &a, const Value &k, const Value &assumedType, keel::A
     detail::resolveBitwiseTypes(a, nullptr, assumedType, "bitshift", opIntType, outType);
     return dispatchIntegerType(opIntType, [&](auto tag) {
         using IntT = decltype(tag);
-        return applyTypedAndIndex<IntT>(
-            a, k, opIntType, outType, "bitshift",
-            [](keel::f64 kv) { return detail::checkShiftInt(kv); },
-            [](IntT x, keel::i32 shift) -> IntT { return keel::bit_shift<IntT>(x, shift); }, mr);
+        if (a.isEmpty() || k.isEmpty())
+            return emptyResultForBinary(a, k, outType, mr);
+        Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, "bitshift", mr);
+        const Dims outD = resolveBinaryBroadcastDims(aTyped, k, "bitshift");
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> kv = k.viewDouble(scratch);
+        Value resInt = createForDimsUninit(outD, opIntType, mr);
+        keel::usize bufA[Dims::kMaxRank], bufK[Dims::kMaxRank], bufOut[Dims::kMaxRank];
+        if (!keel::vmath::bitshift_broadcast_nd<IntT>(
+                aTyped.data<IntT>(), detail::fillPaddedDims(aTyped.dims(), bufA),
+                kv.data(), detail::fillPaddedDims(k.dims(), bufK),
+                resInt.dataMut<IntT>(), detail::fillPaddedDims(outD, bufOut))) {
+            throw Error("bitshift: K must contain finite integers.",
+                        0, 0, "bitshift", "", "numkit:bitshift:nonIntK");
+        }
+        return (outType == ValueType::DOUBLE) ? detail::castIntArrayToDouble<IntT>(resInt, mr) : resInt;
     });
 }
 
@@ -168,19 +134,42 @@ Value bitcmp(const Value &a, keel::i32 width, keel::Allocator *mr)
         throw Error("bitcmp: width must be between 1 and 64",
                     0, 0, "bitcmp", "", "numkit:bitcmp:badWidth");
     argcheck::require(a, "bitcmp", "A", 1, argcheck::kRealNumeric, argcheck::Attr::Real);
-    const keel::u64 mask = keel::low_bits_mask<keel::u64>(keel::as<keel::u32>(width));
     if (isIntegerType(a.type())) {
+        if (a.isEmpty())
+            return createLike(a, a.type(), mr);
         return dispatchIntegerType(a.type(), [&](auto tag) {
             using T = decltype(tag);
-            return unaryTyped<T>(a, a.type(), [mask](T v) -> T {
-                return keel::as<T>((~keel::as<keel::u64>(v)) & mask);
-            }, mr);
+            Value r = createLikeUninit(a, a.type(), mr);
+            keel::vmath::bit_cmp_width_n<T>(a.data<T>(), r.dataMut<T>(), a.numel(), width);
+            return r;
         });
     }
-    return unaryDouble(a, [mask](keel::f64 xv) {
-        const keel::u64 v = detail::checkAndCastToInt<keel::u64>(xv, "bitcmp");
-        return keel::as<keel::f64>((~v) & mask);
-    }, mr);
+    if (a.type() == ValueType::DOUBLE) {
+        if (a.isEmpty())
+            return createLike(a, ValueType::DOUBLE, mr);
+        if (a.isScalar()) {
+            const keel::f64 xv = a.toScalar();
+            keel::f64 out = 0.0;
+            const auto st = keel::vmath::try_bit_cmp_width_f64(&xv, &out, 1u, width);
+            if (st != keel::vmath::BitwiseCheckStatus::Ok)
+                detail::throwBitwiseCheckStatus(st, "bitcmp");
+            return Value::scalar(out, mr);
+        }
+        Value r = createLikeUninit(a, ValueType::DOUBLE, mr);
+        const auto st = keel::vmath::try_bit_cmp_width_f64(a.doubleData(), r.doubleDataMut(), a.numel(), width);
+        if (st != keel::vmath::BitwiseCheckStatus::Ok)
+            detail::throwBitwiseCheckStatus(st, "bitcmp");
+        return r;
+    }
+    if (a.isEmpty())
+        return createLike(a, ValueType::SINGLE, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto dv = a.viewDouble(scratch);
+    Value r = createLikeUninit(a, ValueType::DOUBLE, scratch.allocator());
+    const auto st = keel::vmath::try_bit_cmp_width_f64(dv.data(), r.doubleDataMut(), dv.size(), width);
+    if (st != keel::vmath::BitwiseCheckStatus::Ok)
+        detail::throwBitwiseCheckStatus(st, "bitcmp");
+    return numkit::narrowDoubleToSingle(r, mr);
 }
 
 Value bitcmp(const Value &a, const Value &assumedTypeOrWidth, keel::Allocator *mr)
@@ -199,7 +188,8 @@ Value bitcmp(const Value &a, const Value &assumedTypeOrWidth, keel::Allocator *m
         if (a.isEmpty())
             return createLike(a, outType, mr);
         Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, "bitcmp", mr);
-        Value resInt = unaryTyped<IntT>(aTyped, opIntType, [](IntT v) -> IntT { return keel::as<IntT>(~v); }, mr);
+        Value resInt = createLikeUninit(aTyped, opIntType, mr);
+        keel::vmath::bit_not_n<IntT>(aTyped.data<IntT>(), resInt.dataMut<IntT>(), aTyped.numel());
         return (outType == ValueType::DOUBLE) ? detail::castIntArrayToDouble<IntT>(resInt, mr) : resInt;
     });
 }
@@ -239,13 +229,23 @@ Value bitget(const Value &a, const Value &n, const Value &assumedType, keel::All
     detail::resolveBitwiseTypes(a, nullptr, assumedType, "bitget", opIntType, outType);
     return dispatchIntegerType(opIntType, [&](auto tag) {
         using IntT = decltype(tag);
-        constexpr keel::i32 maxBits = keel::Limits<IntT>::kBits;
-        return applyTypedAndIndex<IntT>(
-            a, n, opIntType, outType, "bitget",
-            [maxBits](keel::f64 bv) { return detail::checkBitPos(bv, maxBits, "bitget"); },
-            [](IntT x, keel::i32 bit) -> IntT {
-                return keel::as<IntT>((keel::as<keel::u64>(x) >> (bit - 1)) & 1ULL);
-            }, mr);
+        if (a.isEmpty() || n.isEmpty())
+            return emptyResultForBinary(a, n, outType, mr);
+        Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, "bitget", mr);
+        const Dims outD = resolveBinaryBroadcastDims(aTyped, n, "bitget");
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::ArrayRef<keel::f64> nv = n.viewDouble(scratch);
+        Value resInt = createForDimsUninit(outD, opIntType, mr);
+        keel::usize bufA[Dims::kMaxRank], bufN[Dims::kMaxRank], bufOut[Dims::kMaxRank];
+        if (!keel::vmath::bitget_broadcast_nd<IntT>(
+                aTyped.data<IntT>(), detail::fillPaddedDims(aTyped.dims(), bufA),
+                nv.data(), detail::fillPaddedDims(n.dims(), bufN),
+                resInt.dataMut<IntT>(), detail::fillPaddedDims(outD, bufOut))) {
+            constexpr keel::i32 maxBits = keel::Limits<IntT>::kBits;
+            throw Error(keel::format("bitget: BIT must be an integer between 1 and {}.", maxBits),
+                        0, 0, "bitget", "", "numkit:bitget:bitOutOfRange");
+        }
+        return (outType == ValueType::DOUBLE) ? detail::castIntArrayToDouble<IntT>(resInt, mr) : resInt;
     });
 }
 

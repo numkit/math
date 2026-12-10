@@ -287,7 +287,7 @@ void registerMathHelpers(PluginContext &ctx)
 {
     registerArrayDispatch(ctx);
     registerBaseOperators(ctx);
-    registerEmbeddedMath(ctx);
+    registerInterpolantClasses(ctx);
 }
 
 } // namespace detail

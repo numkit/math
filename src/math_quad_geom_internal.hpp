@@ -252,6 +252,95 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
     }
 }
 
+inline Value mq_resolveCallable(const Value &fn, PluginContext *ctx,
+                                keel::StringRef callerName, keel::Allocator *&mr)
+{
+    PluginContext::requireContext(ctx, callerName, mr);
+    if (fn.isFuncHandle()) return fn;
+    if (fn.isText()) {
+        const keel::String name = fn.toString();
+        if (!name.empty()) return Value::funcHandle(name.as_ref(), mr);
+    }
+    throw Error(keel::format_small<192>("{}: 1st argument must be a function handle", callerName).c_str(),
+                0, 0, callerName, "", keel::format_small<96>("numkit:{}:fnType", callerName));
+}
+
+inline keel::c64 mq_finiteComplexScalar(const Value &v, keel::i32 argNum, keel::StringRef argName,
+                                        keel::StringRef fn)
+{
+    argcheck::requireNumericOrLogical(v, fn, argName, argNum);
+    if (!v.isScalar()) {
+        throw Error(keel::format("{}: {} must be a scalar", fn, argName),
+                    0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
+    }
+    const keel::c64 z = v.isComplex() ? v.toComplex() : keel::c64(v.toScalar(), 0.0);
+    if (!keel::is_finite(z.real()) || !keel::is_finite(z.imag())) {
+        throw Error(keel::format("{}: bounds must be finite", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
+    }
+    return z;
+}
+
+inline void mq_parseIntegralOpts(keel::ArrayRef<Value> opts, keel::f64 &absTol, keel::f64 &relTol,
+                                 keel::Array<keel::c64> &waypoints, bool &arrayValued,
+                                 keel::ArenaTemp &scratch)
+{
+    absTol = 1e-10;
+    relTol = 0.0;
+    arrayValued = false;
+    if ((opts.size() & 1u) != 0u) {
+        throw Error("integral: option name without a value",
+                    0, 0, "integral", "", "numkit:integral:badFlag");
+    }
+    for (keel::usize i = 0u; i + 1u < opts.size(); i += 2u) {
+        if (!opts[i].isText()) {
+            throw Error("integral: expected option name (text)",
+                        0, 0, "integral", "", "numkit:integral:badFlag");
+        }
+        keel::String key = opts[i].toString();
+        key.to_ascii_lower_in_place();
+        const keel::i32 valArgNum = keel::as<keel::i32>(i + 5u);
+        if (key == "abstol") {
+            absTol = argcheck::expectedReal(opts[i + 1u], valArgNum, "AbsTol", "integral");
+        } else if (key == "reltol") {
+            relTol = argcheck::expectedReal(opts[i + 1u], valArgNum, "RelTol", "integral");
+        } else if (key == "arrayvalued") {
+            arrayValued = (argcheck::expectedReal(opts[i + 1u], valArgNum, "ArrayValued", "integral") != 0.0);
+        } else if (key == "waypoints") {
+            const Value &wp = opts[i + 1u];
+            argcheck::requireNumericOrLogical(wp, "integral", "Waypoints", valArgNum);
+            if (!wp.isEmpty()) {
+                if (wp.isComplex()) {
+                    const auto cv = wp.viewComplex(scratch);
+                    for (keel::usize k = 0u; k < cv.size(); ++k) {
+                        if (!keel::is_finite(cv[k].real()) || !keel::is_finite(cv[k].imag())) {
+                            throw Error("integral: Waypoints must be finite",
+                                        0, 0, "integral", "", "numkit:integral:badWaypoints");
+                        }
+                        waypoints.push_back(cv[k]);
+                    }
+                } else {
+                    const auto dv = wp.viewDouble(scratch);
+                    for (keel::usize k = 0u; k < dv.size(); ++k) {
+                        if (!keel::is_finite(dv[k])) {
+                            throw Error("integral: Waypoints must be finite",
+                                        0, 0, "integral", "", "numkit:integral:badWaypoints");
+                        }
+                        waypoints.push_back(keel::c64(dv[k], 0.0));
+                    }
+                }
+            }
+        } else {
+            throw Error("integral: unsupported option",
+                        0, 0, "integral", "", "numkit:integral:badFlag");
+        }
+    }
+    if (!keel::is_finite(absTol) || !keel::is_finite(relTol) || absTol <= 0.0 || relTol < 0.0) {
+        throw Error("integral: absTol must be positive",
+                    0, 0, "integral", "", "numkit:integral:badTol");
+    }
+}
+
 inline Value mq_evalIntegral3VariableBounds(FnHandle fn, keel::f64 a, keel::f64 b,
                                             const Value &cArg, const Value &dArg,
                                             const Value &eArg, const Value &fArg,

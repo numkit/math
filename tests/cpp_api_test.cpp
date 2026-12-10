@@ -119,13 +119,17 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
 {
     MockMathContext ctx;
     math::install(ctx);
-    EXPECT_EQ(ctx.funcs.size(), 349u);
+    EXPECT_EQ(ctx.funcs.size(), 351u);
     EXPECT_NE(ctx.findFn("rectint"), nullptr);
     EXPECT_EQ(ctx.binOps.size(), 14u);
     EXPECT_EQ(ctx.unOps.size(), 5u);
-    EXPECT_EQ(ctx.mSources.size(), 2u);
-    EXPECT_EQ(ctx.classSources.size(), 2u);
+    EXPECT_EQ(ctx.mSources.size(), 0u);
+    EXPECT_EQ(ctx.classSources.size(), 0u);
     EXPECT_NE(ctx.findClass("RandStream"), nullptr);
+    EXPECT_NE(ctx.findClass("griddedInterpolant"), nullptr);
+    EXPECT_NE(ctx.findClass("scatteredInterpolant"), nullptr);
+    EXPECT_NE(ctx.findFn("integral"), nullptr);
+    EXPECT_NE(ctx.findFn("quad"), nullptr);
 
     EXPECT_NE(ctx.findFn("speye"), nullptr);
     EXPECT_NE(ctx.findFn("spones"), nullptr);

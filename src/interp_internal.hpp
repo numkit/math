@@ -230,29 +230,16 @@ inline void mp_interpnBuildGridsAndQueries(
     }
 
     outShape.resize(nDim);
-    keel::usize total = 1u;
+    keel::Array<keel::ArrayRef<keel::f64>> qAxisRefs(nDim, sa);
     for (keel::usize d = 0u; d < nDim; ++d) {
         outShape[d] = queriesIn[d].numel();
-        total *= outShape[d];
+        qAxisRefs[d] = queriesIn[d].viewDouble(scratch);
     }
-    queryStorage.reserve(nDim);
-    keel::usize inner = 1u;
-    for (keel::usize d = 0u; d < nDim; ++d) {
-        const keel::usize len = outShape[d];
-        const keel::ArrayRef<keel::f64> qv = queriesIn[d].viewDouble(scratch);
-        keel::Array<keel::f64> expanded(total, sa);
-        const keel::usize outer = (len > 0u) ? (total / (inner * len)) : 0u;
-        for (keel::usize o = 0u; o < outer; ++o) {
-            for (keel::usize i = 0u; i < len; ++i) {
-                const keel::f64 val = qv[i];
-                const keel::usize base = (o * len + i) * inner;
-                for (keel::usize in = 0u; in < inner; ++in) expanded[base + in] = val;
-            }
-        }
-        inner *= len;
-        queryStorage.push_back(keel::move(expanded));
-        xqRefs[d] = queryStorage.back().as_ref();
+    if (stem::interp::expand_ndgrid_queries(qAxisRefs.as_ref(), queryStorage, sa) != keel::ErrorCode::Ok) {
+        throw Error("interpn: failed to expand grid queries",
+                    0, 0, "interpn", "", "numkit:interpn:queryShape");
     }
+    for (keel::usize d = 0u; d < nDim; ++d) xqRefs[d] = queryStorage[d].as_ref();
 }
 
 inline void mi_expandMeshgrid3D(
@@ -261,25 +248,10 @@ inline void mi_expandMeshgrid3D(
     keel::ArrayRef<keel::f64> &xqRef, keel::ArrayRef<keel::f64> &yqRef,
     keel::ArrayRef<keel::f64> &zqRef, keel::Allocator *sa)
 {
-    const keel::usize ny = yVec.size();
-    const keel::usize nx = xVec.size();
-    const keel::usize nz = zVec.size();
-    const keel::usize total = ny * nx * nz;
+    const keel::usize total = yVec.size() * xVec.size() * zVec.size();
     keel::Array<keel::f64> xBuf(total, sa), yBuf(total, sa), zBuf(total, sa);
-    for (keel::usize p = 0u; p < nz; ++p) {
-        const keel::f64 zv = zVec[p];
-        const keel::usize pageOff = p * ny * nx;
-        for (keel::usize c = 0u; c < nx; ++c) {
-            const keel::f64 xv = xVec[c];
-            const keel::usize colOff = pageOff + c * ny;
-            for (keel::usize r = 0u; r < ny; ++r) {
-                const keel::usize idx = colOff + r;
-                xBuf[idx] = xv;
-                yBuf[idx] = yVec[r];
-                zBuf[idx] = zv;
-            }
-        }
-    }
+    (void)stem::interp::expand_meshgrid_3d(
+        xVec, yVec, zVec, xBuf.as_mut_ref(), yBuf.as_mut_ref(), zBuf.as_mut_ref());
     queryStorage.reserve(queryStorage.size() + 3u);
     queryStorage.push_back(keel::move(xBuf));
     xqRef = queryStorage.back().as_ref();
@@ -303,17 +275,10 @@ inline void mi_buildRefinedAxes3D(
     stem::interp::fill_index_grid_1based(yGrid.as_mut_ref());
     stem::interp::fill_index_grid_1based(zGrid.as_mut_ref());
 
-    const keel::usize step = keel::usize{1u} << keel::as<keel::usize>(kRefine);
-    auto makeRefined = [&](keel::usize len) -> keel::Array<keel::f64> {
-        const keel::usize n = (len - 1u) * step + 1u;
-        keel::Array<keel::f64> v(n, sa);
-        const keel::f64 inv = 1.0 / keel::as<keel::f64>(step);
-        for (keel::usize i = 0u; i < n; ++i) v[i] = 1.0 + keel::as<keel::f64>(i) * inv;
-        return v;
-    };
-    const keel::Array<keel::f64> xv = makeRefined(C);
-    const keel::Array<keel::f64> yv = makeRefined(R);
-    const keel::Array<keel::f64> zv = makeRefined(P);
+    keel::Array<keel::f64> xv(sa), yv(sa), zv(sa);
+    (void)stem::interp::build_refined_grid_1based(C, kRefine, xv, sa);
+    (void)stem::interp::build_refined_grid_1based(R, kRefine, yv, sa);
+    (void)stem::interp::build_refined_grid_1based(P, kRefine, zv, sa);
     outDims = Dims(yv.size(), xv.size(), zv.size());
     mi_expandMeshgrid3D(xv.as_ref(), yv.as_ref(), zv.as_ref(), queryStorage, xqRef, yqRef, zqRef, sa);
 }
@@ -358,31 +323,7 @@ inline void mi_applyInterp2Extrap(
     keel::ArrayRef<keel::f64> xq, keel::ArrayRef<keel::f64> yq,
     bool isGrid, keel::f64 extrapVal, keel::MutArrayRef<keel::f64> out) noexcept
 {
-    if (xGrid.empty() || yGrid.empty()) return;
-    const keel::f64 xLo = xGrid.front(), xHi = xGrid.back();
-    const keel::f64 yLo = yGrid.front(), yHi = yGrid.back();
-    if (isGrid) {
-        const keel::usize ny = yq.size(), nx = xq.size();
-        for (keel::usize c = 0u; c < nx; ++c) {
-            const keel::f64 xv = xq[c];
-            const bool xNan = keel::is_nan(xv);
-            const bool xOob = !xNan && (xv < xLo || xv > xHi);
-            for (keel::usize r = 0u; r < ny; ++r) {
-                const keel::f64 yv = yq[r];
-                const keel::usize idx = c * ny + r;
-                if (xNan || keel::is_nan(yv)) out[idx] = keel::kNaN;
-                else if (xOob || yv < yLo || yv > yHi) out[idx] = extrapVal;
-            }
-        }
-        return;
-    }
-    const keel::usize n = out.size();
-    for (keel::usize i = 0u; i < n; ++i) {
-        const keel::f64 xv = xq[xq.size() == 1u ? 0u : i];
-        const keel::f64 yv = yq[yq.size() == 1u ? 0u : i];
-        if (keel::is_nan(xv) || keel::is_nan(yv)) out[i] = keel::kNaN;
-        else if (xv < xLo || xv > xHi || yv < yLo || yv > yHi) out[i] = extrapVal;
-    }
+    stem::interp::apply_extrap_2d(xGrid, yGrid, xq, yq, isGrid, extrapVal, out);
 }
 
 } // namespace numkit::math::detail

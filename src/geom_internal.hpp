@@ -68,24 +68,6 @@ inline void mg_extractXY(const Value &x, const Value &y, keel::StringRef fn, boo
     yv = y.viewDouble(scratch);
 }
 
-inline bool mg_isCollinear2D(keel::ArrayRef<keel::f64> xv, keel::ArrayRef<keel::f64> yv,
-                             keel::ArrayRef<keel::usize> hullIdx, keel::f64 area) noexcept
-{
-    if (xv.size() < 3u || hullIdx.size() < 4u || !(area > 0.0)) return true;
-    keel::f64 minX = xv[0], maxX = xv[0];
-    keel::f64 minY = yv[0], maxY = yv[0];
-    for (keel::usize i = 1u; i < xv.size(); ++i) {
-        if (xv[i] < minX) minX = xv[i];
-        if (xv[i] > maxX) maxX = xv[i];
-        if (yv[i] < minY) minY = yv[i];
-        if (yv[i] > maxY) maxY = yv[i];
-    }
-    const keel::f64 dx = maxX - minX;
-    const keel::f64 dy = maxY - minY;
-    const keel::f64 diagSq = dx * dx + dy * dy;
-    return !(diagSq > 0.0) || (area <= 1e-12 * diagSq);
-}
-
 inline void mg_extractDelaunayPoints(const Value &x, const Value &y, const Value &z,
                                      keel::ArenaTemp &scratch,
                                      keel::ArrayRef<keel::f64> &xv, keel::ArrayRef<keel::f64> &yv,
