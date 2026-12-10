@@ -12,6 +12,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/error.hpp>
@@ -38,6 +39,8 @@ Value uminus(const Value &x, keel::Allocator *mr)
         return unaryDouble(x, [](keel::f64 v) { return -v; }, p);
     if (x.type() == ValueType::SINGLE)
         return unaryTyped<keel::f32>(x, ValueType::SINGLE, [](keel::f32 v) { return -v; }, p);
+    if (x.isLogical() || x.isChar())
+        return unaryDouble(toDoubleArray(x, p), [](keel::f64 v) { return -v; }, p);
     if (isIntegerType(x.type())) {
         return dispatchIntegerType(x.type(), [&](auto tag) {
             using T = decltype(tag);
@@ -55,6 +58,9 @@ Value uplus(const Value &x, keel::Allocator *mr)
 {
     if (x.isSparse())
         return numkit::sparseUnary(x, numkit::SparseUnaryOp::UPLUS, mr);
+    argcheck::require(x, "uplus", "A", 1, argcheck::kNumericLogicalChar);
+    if (x.isLogical() || x.isChar())
+        return toDoubleArray(x, mr);
     return x;
 }
 
@@ -66,6 +72,9 @@ Value logical_not(const Value &x, keel::Allocator *mr)
     keel::Allocator *p = mr;
     if (x.isSparse())
         return numkit::sparseUnary(x, numkit::SparseUnaryOp::NOT, p);
+    if (x.isComplex())
+        throw Error("Complex values cannot be converted to logicals.");
+    argcheck::require(x, "not", "A", 1, argcheck::kNumericLogicalChar);
     if (x.isLogical()) {
         if (x.isScalar())
             return Value::logicalScalar(!x.toBool(), p);
@@ -81,18 +90,6 @@ Value logical_not(const Value &x, keel::Allocator *mr)
         }
         auto r = createLike(x, ValueType::LOGICAL, p);
         if (!keel::vmath::logical_not_f64(x.doubleData(), r.logicalDataMut(), x.numel()))
-            nanErr();
-        return r;
-    }
-    if (x.type() == ValueType::COMPLEX) {
-        auto r = createLike(x, ValueType::LOGICAL, p);
-        if (!keel::vmath::logical_not_c64(x.complexData(), r.logicalDataMut(), x.numel()))
-            nanErr();
-        return r;
-    }
-    if (x.type() == ValueType::COMPLEX_SINGLE) {
-        auto r = createLike(x, ValueType::LOGICAL, p);
-        if (!keel::vmath::logical_not_c32(x.complexSingleData(), r.logicalDataMut(), x.numel()))
             nanErr();
         return r;
     }

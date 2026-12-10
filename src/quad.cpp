@@ -402,15 +402,18 @@ Value integral3(const Value &fn, const Value &a, const Value &b, const Value &c,
     PluginContext::requireFuncHandle(fn, ctx, "integral3", mr);
     const keel::f64 av = detail::mq_finiteRealScalar(a, 2, "a", "integral3", "badBounds");
     const keel::f64 bv = detail::mq_finiteRealScalar(b, 3, "b", "integral3", "badBounds");
-    const keel::f64 cv = detail::mq_finiteRealScalar(c, 4, "c", "integral3", "badBounds");
-    const keel::f64 dv = detail::mq_finiteRealScalar(d, 5, "d", "integral3", "badBounds");
-    const keel::f64 ev = detail::mq_finiteRealScalar(e, 6, "e", "integral3", "badBounds");
-    const keel::f64 fv = detail::mq_finiteRealScalar(f, 7, "f", "integral3", "badBounds");
     keel::f64 absTol = 1e-10;
     keel::f64 relTol = 0.0;
     detail::mq_parseQuadOpts(opts, "integral3", true, absTol, relTol);
     const detail::MqPluginFnBridge bridge{ctx, &fn};
-    return evalIntegral3Core(bridge, av, bv, cv, dv, ev, fv, absTol, relTol, mr);
+    if (!c.isFuncHandle() && !d.isFuncHandle() && !e.isFuncHandle() && !f.isFuncHandle()) {
+        const keel::f64 cv = detail::mq_finiteRealScalar(c, 4, "c", "integral3", "badBounds");
+        const keel::f64 dv = detail::mq_finiteRealScalar(d, 5, "d", "integral3", "badBounds");
+        const keel::f64 ev = detail::mq_finiteRealScalar(e, 6, "e", "integral3", "badBounds");
+        const keel::f64 fv = detail::mq_finiteRealScalar(f, 7, "f", "integral3", "badBounds");
+        return evalIntegral3Core(bridge, av, bv, cv, dv, ev, fv, absTol, relTol, mr);
+    }
+    return detail::mq_evalIntegral3VariableBounds(bridge, av, bv, c, d, e, f, absTol, relTol, ctx, mr);
 }
 
 void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs,

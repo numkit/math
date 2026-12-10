@@ -13,6 +13,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/argcheck.hpp>
 #include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/broadcast.hpp>
 #include <numkit/value/error.hpp>
@@ -81,6 +82,10 @@ template <typename Op>
 Value logicalBinary(const char *opName, keel::vmath::LogicalBinOp vop, Op op,
                     keel::Allocator *mr, const Value &a, const Value &b)
 {
+    if (a.isComplex() || b.isComplex())
+        throw Error("Complex values cannot be converted to logicals.");
+    argcheck::require(a, opName, "A", 1, argcheck::kNumericLogicalChar);
+    argcheck::require(b, opName, "B", 2, argcheck::kNumericLogicalChar);
     if (a.isScalar() && b.isScalar())
         return Value::logicalScalar(op(scalarTruth(a), scalarTruth(b)), mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);

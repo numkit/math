@@ -24,11 +24,12 @@ using sys::entryOpts;
 using sys::entryOptsRng;
 
 using IsSortedRowsOptsFn = Value (*)(const Value &, keel::ArrayRef<Value>, keel::Allocator *);
+using LimitLikeFn = Value (*)(const Value &, const Value &, keel::Allocator *);
 constexpr keel::usize kMaxRank = keel::usize{Dims::kMaxRank};
 
-Value epsEntry(const Value &x, keel::Allocator *mr)
+Value epsEntry(const Value &x, const Value &proto, keel::Allocator *mr)
 {
-    return x.isUnset() ? numkit::eps(mr) : numkit::eps(x, mr);
+    return numkit::epsEntry(x, proto, mr);
 }
 
 void rngEntry(keel::ArrayRef<Value> opts, RngContext *rngCtx,
@@ -49,17 +50,17 @@ const BuiltinEntry kMathBuiltins[] = {
     entry<"polyvalm", &polyvalm>(),
     entryMulti<"polyfit", 3u, 3u, 3u, &polyfit>(),
     entryMulti<"polydiv", 2u, 2u, 2u, &polydiv>(),
-    entryMulti<"residue", 2u, 3u, 3u, &residue>(),
+    entryMulti<"residue", 2u, 4u, 3u, &residue>(),
     entryMulti<"residuez", 2u, 3u, 3u, &residuez>(),
     entryMulti<"tf2zp", 2u, 2u, 3u, &tf2zp>(),
     entryMulti<"zp2tf", 3u, 3u, 2u, &zp2tf>(),
-    entryMulti<"padecoef", 2u, 2u, 2u, &padecoef>(),
+    entryMulti<"padecoef", 1u, 2u, 2u, &padecoef>(),
     entryMulti<"latc2tf", 1u, 2u, 2u, &latc2tf>(),
 
     // Interpolation & Piecewise Polynomials (12)
     entry<"interp1", &interp1, 2u>(),
     entry<"interp2", &interp2, 3u>(),
-    entry<"interp3", &interp3, 4u>(),
+    entry<"interp3", &interp3, 1u>(),
     entry<"interpn", &interpn, 1u>(),
     entry<"pchip", &pchip, 2u>(),
     entry<"makima", &makima, 2u>(),
@@ -85,19 +86,20 @@ const BuiltinEntry kMathBuiltins[] = {
     sys::entryMulti<"inpolygon", 4u, 4u, 2u, &inpolygon>(),
     sys::entryMultiOpts<"convhull", 1u, 2u, 2u, &convhull>(),
     sys::entry<"polyarea", &polyarea, 2u>(),
-    sys::entryMulti<"boundary", 1u, 3u, 2u, &boundary>(),
+    sys::entryMulti<"boundary", 1u, 4u, 2u, &boundary>(),
     sys::entry<"delaunay", &delaunay, 1u>(),
+    sys::entry<"rectint", &rectint>(),
     sys::entryMulti<"dsearchn", 2u, 4u, 2u, &dsearchn>(),
     sys::entryMulti<"matchpairs", 2u, 3u, 3u, &matchpairs>(),
     sys::entryMulti<"assignmentoptimal", 1u, 1u, 2u, &assignmentoptimal>(),
 
 // Special functions (28)
-    entryMulti<"airy", 1u, 3u, 2u, &airy>(),
-    entryMulti<"besselh", 2u, 4u, 2u, &besselh>(),
-    entryMulti<"besseli", 2u, 3u, 2u, &besseli>(),
-    entryMulti<"besselj", 2u, 3u, 2u, &besselj>(),
-    entryMulti<"besselk", 2u, 3u, 2u, &besselk>(),
-    entryMulti<"bessely", 2u, 3u, 2u, &bessely>(),
+    entry<"airy", &airy, 1u>(),
+    entry<"besselh", &besselh, 2u>(),
+    entry<"besseli", &besseli, 2u>(),
+    entry<"besselj", &besselj, 2u>(),
+    entry<"besselk", &besselk, 2u>(),
+    entry<"bessely", &bessely, 2u>(),
     entry<"beta", &beta>(),
     entry<"betainc", &betainc, 3u>(),
     entry<"betaincinv", &betaincinv, 3u>(),
@@ -233,7 +235,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entryHint<"abs",       &abs>(),
     entryHint<"floor",     &floor>(),
     entryHint<"ceil",      &ceil>(),
-    entryN<"round",        1u, 3u, &round>(),
+    entryOpts<"round",     1u, static_cast<Value (*)(const Value &, keel::ArrayRef<Value>, keel::Allocator *)>(&round)>(),
     entryHint<"fix",       &fix>(),
     entry<"mod",           &mod>(),
     entry<"rem",           &rem>(),
@@ -244,6 +246,8 @@ const BuiltinEntry kMathBuiltins[] = {
     entryHint<"conj",      &conj>(),
     entryHint<"angle",     &angle>(),
     entryN<"complex",      1u, 2u, &complex>(),
+    entryN<"cplxpair",     1u, 3u, static_cast<Value (*)(const Value &, const Value &, const Value &, keel::Allocator *)>(&cplxpair)>(),
+    entryN<"unwrap",       1u, 3u, static_cast<Value (*)(const Value &, const Value &, const Value &, keel::Allocator *)>(&unwrap)>(),
 
     // Elementwise operators & bitwise math (ops + idivide)
     entry<"plus",       &plus>(),
@@ -297,16 +301,16 @@ const BuiltinEntry kMathBuiltins[] = {
     entry<"full",            &numkit::full>(),
 
     // Datatypes, predicates & limits (datatypes)
-    entryN<"double",   0u, 1u, &numkit::toDouble>(),
-    entryN<"single",   0u, 1u, &numkit::single>(),
-    entryN<"int8",     0u, 1u, &numkit::int8>(),
-    entryN<"int16",    0u, 1u, &numkit::int16>(),
-    entryN<"int32",    0u, 1u, &numkit::int32>(),
-    entryN<"int64",    0u, 1u, &numkit::int64>(),
-    entryN<"uint8",    0u, 1u, &numkit::uint8>(),
-    entryN<"uint16",   0u, 1u, &numkit::uint16>(),
-    entryN<"uint32",   0u, 1u, &numkit::uint32>(),
-    entryN<"uint64",   0u, 1u, &numkit::uint64>(),
+    entry<"double",   &numkit::toDouble>(),
+    entry<"single",   &numkit::single>(),
+    entry<"int8",     &numkit::int8>(),
+    entry<"int16",    &numkit::int16>(),
+    entry<"int32",    &numkit::int32>(),
+    entry<"int64",    &numkit::int64>(),
+    entry<"uint8",    &numkit::uint8>(),
+    entry<"uint16",   &numkit::uint16>(),
+    entry<"uint32",   &numkit::uint32>(),
+    entry<"uint64",   &numkit::uint64>(),
     entry<"logical",           &numkit::logical>(),
     entryN<"cast",     2u, 3u, &numkit::cast>(),
     entry<"swapbytes",         &numkit::swapbytes>(),
@@ -338,11 +342,11 @@ const BuiltinEntry kMathBuiltins[] = {
     entryN<"issorted", 1u, 2u, &numkit::issorted>(),
     entryOpts<"issortedrows", 1u, static_cast<IsSortedRowsOptsFn>(&numkit::issortedrows)>(),
     entry<"isuniform",         &numkit::isuniform>(),
-    entryN<"flintmax", 0u, 1u, &numkit::flintmax>(),
-    entryN<"intmax",   0u, 1u, &numkit::intmax>(),
-    entryN<"intmin",   0u, 1u, &numkit::intmin>(),
-    entryN<"realmax",  0u, 1u, &numkit::realmax>(),
-    entryN<"realmin",  0u, 1u, &numkit::realmin>(),
+    entryN<"flintmax", 0u, 2u, static_cast<LimitLikeFn>(&numkit::flintmax)>(),
+    entryN<"intmax",   0u, 2u, static_cast<LimitLikeFn>(&numkit::intmax)>(),
+    entryN<"intmin",   0u, 2u, static_cast<LimitLikeFn>(&numkit::intmin)>(),
+    entryN<"realmax",  0u, 2u, static_cast<LimitLikeFn>(&numkit::realmax)>(),
+    entryN<"realmin",  0u, 2u, static_cast<LimitLikeFn>(&numkit::realmin)>(),
     entry<"allfinite",         &numkit::allfinite>(),
     entry<"anynan",            &numkit::anynan>(),
     entryOpts<"isequal",  2u, 0u, &numkit::isequal>(),
@@ -353,7 +357,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entryN<"circshift",  2u, 3u, &circshift>(),
     entryMulti<"cylinder", 0u, 2u, 3u, &cylinder>(),
     entryMulti<"ellipsoid", 6u, 7u, 3u, &ellipsoid>(),
-    entryOpts<"eye",     1u, 0u, &numkit::eye>(),
+    entryOpts<"eye",     0u, 0u, &numkit::eye>(),
     entryOpts<"false",   0u, &numkit::falseArray>(),
     entryMulti<"find",   1u, 3u, 3u, &numkit::find>(),
     entryN<"flip",       1u, 2u, &numkit::flip>(),
@@ -390,6 +394,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entryMultiOpts<"sortrows", 1u, 2u, &numkit::sortrows>(),
     entryOpts<"sparse",  1u, 0u, &numkit::sparse>(),
     entryN<"spalloc",    3u, 3u, static_cast<Value (*)(const Value &, const Value &, const Value &, keel::Allocator *)>(&spalloc)>(),
+    entry<"spconvert",   &spconvert>(),
     entryMultiOpts<"spdiags", 0u, 2u, &numkit::spdiags>(),
     entryOpts<"speye",   1u, 0u, &speye>(),
     entryNCtx<"spfun",   2u, 2u, &spfun>(),
@@ -408,7 +413,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entryN<"head",       1u, 2u, &numkit::head>(),
     entryN<"tail",       1u, 2u, &numkit::tail>(),
     entryNCtx<"bsxfun",  3u, 3u, &bsxfun>(),
-    entryN<"eps",        0u, 1u, &epsEntry>(),
+    entryN<"eps",        0u, 2u, &epsEntry>(),
 };
 
 } // namespace

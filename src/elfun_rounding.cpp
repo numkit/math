@@ -21,24 +21,11 @@
 #include <numkit/value/value_factory.hpp>
 
 #include "elfun_dispatch.hpp"
+#include "elfun_rounding_internal.hpp"
 #include "math_elfun_internal.hpp"
 
 namespace numkit::math {
 namespace {
-
-inline keel::f64 roundNScalar(keel::f64 v, keel::i32 n, bool significant) noexcept
-{
-    if (!keel::is_finite(v))
-        return v;
-    keel::i32 digits = n;
-    if (significant) {
-        if (v == 0.0)
-            return 0.0;
-        digits = n - keel::as<keel::i32>(keel::floor(keel::log10(keel::abs(v)))) - 1;
-    }
-    const keel::f64 f = keel::pow(10.0, digits);
-    return keel::round(v * f) / f;
-}
 
 template <typename F32BatchFn, typename F64BatchFn, typename ScalarF64Fn>
 Value roundLikeDispatchHint(const Value &x, Value *hint,
@@ -163,12 +150,14 @@ Value fix(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value roundN(const Value &x, keel::i32 n, bool significant, keel::Allocator *mr)
 {
-    return unaryDouble(x, [n, significant](keel::f64 v) { return roundNScalar(v, n, significant); }, mr);
+    return detail::roundWithOptions(x, true, n, significant, detail::RoundTieMode::FromZero, mr);
 }
 
 Value round(const Value &x, const Value &n, const Value &type, keel::Allocator *mr)
 {
-    if (n.isUnset() || n.isEmpty())
+    if (n.isUnset() && type.isUnset())
+        return round(x, nullptr, mr);
+    if (!n.isUnset() && n.isEmpty() && type.isUnset())
         return round(x, nullptr, mr);
     const keel::i32 digits = argcheck::expectedInteger(
         argcheck::expectedReal(n, 2u, "digits", "round"), 2u, "digits", "round");
@@ -181,11 +170,64 @@ Value round(const Value &x, const Value &n, const Value &type, keel::Allocator *
         else
             throw Error("round: type must be 'decimals' or 'significant'",
                          0, 0, "round", "", "numkit:round:badType");
+    } else if (!type.isUnset()) {
+        throw Error("round: type must be 'decimals' or 'significant'",
+                    0, 0, "round", "", "numkit:round:badType");
     }
     if (significant && digits < 1)
         throw Error("round: N must be >= 1 for 'significant'",
                      0, 0, "round", "", "numkit:round:badN");
     return roundN(x, digits, significant, mr);
+}
+
+Value round(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
+{
+    if (opts.empty())
+        return round(x, nullptr, mr);
+
+    bool hasDigits = false;
+    keel::i32 digits = 0;
+    bool significant = false;
+    detail::RoundTieMode mode = detail::RoundTieMode::FromZero;
+
+    keel::usize idx = 0u;
+    if (!opts[idx].isText()) {
+        if (!opts[idx].isEmpty()) {
+            hasDigits = true;
+            digits = argcheck::expectedInteger(
+                argcheck::expectedReal(opts[idx], 2u, "digits", "round"), 2u, "digits", "round");
+        }
+        ++idx;
+    }
+
+    if (hasDigits && idx < opts.size()) {
+        if (!opts[idx].isText())
+            throw Error("round: type must be 'decimals' or 'significant'",
+                        0, 0, "round", "", "numkit:round:badType");
+        const keel::String flag = opts[idx].toString();
+        const keel::StringRef fr(flag);
+        if (!fr.equals_ignore_ascii_case("TieBreaker")) {
+            if (fr.equals_ignore_ascii_case("significant"))      significant = true;
+            else if (fr.equals_ignore_ascii_case("decimals"))  significant = false;
+            else
+                throw Error("round: type must be 'decimals' or 'significant'",
+                            0, 0, "round", "", "numkit:round:badType");
+            ++idx;
+        }
+    }
+
+    if (significant && digits < 1)
+        throw Error("round: N must be >= 1 for 'significant'",
+                    0, 0, "round", "", "numkit:round:badN");
+
+    static constexpr keel::StringRef kNvNames[] = {"TieBreaker"};
+    argcheck::forEachNvPair<keel::StringRef>(
+        opts, idx, kNvNames, "round", "numkit:round:badOption",
+        [&](keel::usize, const Value &v) { mode = detail::parseRoundTieMode(v); });
+
+    if (!hasDigits && mode == detail::RoundTieMode::FromZero)
+        return round(x, nullptr, mr);
+    return detail::roundWithOptions(x, hasDigits, digits, significant, mode, mr);
 }
 
 Value sign(const Value &x, Value *hint, keel::Allocator *mr)

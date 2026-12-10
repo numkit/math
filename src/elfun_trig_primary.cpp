@@ -103,13 +103,12 @@ Value acos(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value atan(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalSimdCxUnary(
+    return elfun_detail::dispatchTotalUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::atan(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::atan(in, out, n); },
-        [](const auto *in, auto *out, keel::usize n) { keel::vmath::atan(in, out, n); },
         [](keel::f64 v) { return keel::atan(v); },
-        [](const keel::c64 &c) { return keel::atan(c); },
+        [](const keel::c64 &c) { return elfun_detail::atanComplex(c); },
         mr);
 }
 
@@ -129,6 +128,10 @@ Value atan2(const Value &y, const Value &x, keel::Allocator *mr)
 
 Value hypot(const Value &a, const Value &b, keel::Allocator *mr)
 {
+    if (a.isComplex() || b.isComplex()) {
+        return hypot(a.isComplex() ? abs(a, nullptr, mr) : a,
+                     b.isComplex() ? abs(b, nullptr, mr) : b, mr);
+    }
     return elfun_detail::dispatchRealBinarySameOrBroadcast(
         a, b,
         [](const keel::f32 *aa, const keel::f32 *bb, keel::f32 *out, keel::usize n) {
@@ -205,15 +208,14 @@ Value acosh(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value atanh(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTryDomainSimdCxUnary(
+    return elfun_detail::dispatchTryDomainUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_atanh(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { return keel::vmath::try_atanh(in, out, n); },
-        [](const auto *in, auto *out, keel::usize n) { keel::vmath::atanh(in, out, n); },
         inUnitDomain,
         [](keel::f64 v) { return keel::atanh(v); },
         elfun_detail::atanhRealToComplex,
-        [](const keel::c64 &c) { return keel::atanh(c); },
+        [](const keel::c64 &c) { return elfun_detail::atanhComplex(c); },
         mr);
 }
 
@@ -279,7 +281,7 @@ Value atand(const Value &x, Value *hint, keel::Allocator *mr)
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::atand(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::atand(in, out, n); },
         [](keel::f64 v) { return keel::atand(v); },
-        [](const keel::c64 &c) { return keel::atan(c) * keel::rad_to_deg(1.0); },
+        [](const keel::c64 &c) { return elfun_detail::atanComplex(c) * keel::rad_to_deg(1.0); },
         mr);
 }
 
@@ -304,7 +306,10 @@ Value sinpi(const Value &x, Value *hint, keel::Allocator *mr)
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::sinpi(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::sinpi(in, out, n); },
         [](keel::f64 v) { return keel::sinpi(v); },
-        [](const keel::c64 &c) { return keel::sin(keel::kPi * c); },
+        [](const keel::c64 &c) {
+            return keel::c64(keel::sinpi(c.real()) * keel::cosh(keel::kPi * c.imag()),
+                             keel::cospi(c.real()) * keel::sinh(keel::kPi * c.imag()));
+        },
         mr);
 }
 
@@ -315,7 +320,10 @@ Value cospi(const Value &x, Value *hint, keel::Allocator *mr)
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::cospi(in, out, n); },
         [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::cospi(in, out, n); },
         [](keel::f64 v) { return keel::cospi(v); },
-        [](const keel::c64 &c) { return keel::cos(keel::kPi * c); },
+        [](const keel::c64 &c) {
+            return keel::c64(keel::cospi(c.real()) * keel::cosh(keel::kPi * c.imag()),
+                             -keel::sinpi(c.real()) * keel::sinh(keel::kPi * c.imag()));
+        },
         mr);
 }
 

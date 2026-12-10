@@ -2,9 +2,12 @@
 //
 // Grid generators: linspace, logspace, meshgrid, ndgrid.
 
+#include <keel/algo.h>
 #include <keel/arena.h>
 #include <keel/array.h>
+#include <keel/complex.h>
 #include <keel/core.h>
+#include <keel/math.h>
 #include <keel/memory.h>
 #include <keel/ref.h>
 #include <keel/tuple.h>
@@ -12,31 +15,94 @@
 
 #include <numkit/math.hpp>
 #include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
+#include <numkit/value/error.hpp>
+#include <numkit/value/tensor_ops.hpp>
 #include <numkit/value/value.hpp>
 
 namespace numkit::math {
 namespace {
 
-void collectNdgridAxesStep(keel::usize k, keel::usize D, const Value &x0, keel::ArrayRef<Value> more,
-                           keel::ArenaTemp &scratch, keel::Array<keel::ArrayRef<keel::f64>> &axes,
-                           keel::Array<keel::usize> &shape)
+bool isSingleGridScalar(const Value &v) noexcept
+{
+    return v.type() == ValueType::SINGLE || v.type() == ValueType::COMPLEX_SINGLE;
+}
+
+keel::f64 logspaceAdjustPiEndpoint(keel::f64 b, bool allowSinglePi) noexcept
+{
+    if (b == keel::kPi || (allowSinglePi && b == keel::as<keel::f64>(keel::kPiF)))
+        return keel::log10(b);
+    return b;
+}
+
+Value linspaceComplex64(keel::c64 a, keel::c64 b, keel::usize n, keel::Allocator *mr)
+{
+    if (n == 0u) return Value::matrix(1u, 0u, ValueType::COMPLEX, mr);
+    auto r = Value::matrixUninit(1u, n, ValueType::COMPLEX, mr);
+    keel::c64 *dst = r.complexDataMut();
+    if (n == 1u) {
+        dst[0] = b;
+        return r;
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::usize> idx(n, scratch.allocator());
+    keel::iota(idx.as_mut_ref(), keel::usize{0});
+    const keel::c64 span = b - a;
+    const keel::f64 denom = keel::as<keel::f64>(n - 1u);
+    keel::for_each(idx.as_ref(), [&](keel::usize i) {
+        dst[i] = (i + 1u == n) ? b : (a + span * (keel::as<keel::f64>(i) / denom));
+    });
+    return r;
+}
+
+Value logspaceComplex64(keel::c64 a, keel::c64 b, keel::usize n, bool allowSinglePi, keel::Allocator *mr)
+{
+    if (b.imag() == 0.0)
+        b = keel::c64(logspaceAdjustPiEndpoint(b.real(), allowSinglePi), 0.0);
+    Value exps = linspaceComplex64(a, b, n, mr);
+    if (n == 0u) return exps;
+    auto r = Value::matrixUninit(1u, n, ValueType::COMPLEX, mr);
+    const keel::c64 *ep = exps.complexData();
+    keel::c64 *dst = r.complexDataMut();
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::usize> idx(n, scratch.allocator());
+    keel::iota(idx.as_mut_ref(), keel::usize{0});
+    const keel::f64 ln10 = keel::log(10.0);
+    keel::for_each(idx.as_ref(), [&](keel::usize i) {
+        const keel::f64 mag = keel::pow(10.0, ep[i].real());
+        const keel::f64 ang = ep[i].imag() * ln10;
+        dst[i] = keel::c64(mag * keel::cos(ang), mag * keel::sin(ang));
+    });
+    return r;
+}
+
+void collectNdgridShapeStep(keel::usize k, keel::usize D, const Value &x0, keel::ArrayRef<Value> more,
+                            keel::Array<keel::usize> &shape)
 {
     if (k >= D) return;
     const Value &xk = more.empty() ? x0 : ((k == 0u) ? x0 : more[k - 1u]);
-    const keel::ArrayRef<keel::f64> xv = xk.viewDouble(scratch);
-    axes.push_back(xv);
-    shape.push_back(xv.size());
-    collectNdgridAxesStep(k + 1u, D, x0, more, scratch, axes, shape);
+    shape.push_back(xk.numel());
+    collectNdgridShapeStep(k + 1u, D, x0, more, shape);
 }
 
-void allocNdgridOutsStep(keel::usize m, keel::usize outCount, keel::ArrayRef<keel::usize> shape,
-                         keel::MutArrayRef<Value> outs, keel::Array<keel::f64 *> &outPtrs,
-                         keel::Allocator *mr)
+void buildNdgridOutsStep(keel::usize m, keel::usize D, keel::usize outCount,
+                         const Value &x0, keel::ArrayRef<Value> more,
+                         keel::ArrayRef<keel::usize> shape,
+                         keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (m >= outCount) return;
-    outs[m] = Value::matrixNDUninit(shape.data(), keel::as<keel::i32>(shape.size()), ValueType::DOUBLE, mr);
-    outPtrs.push_back(outs[m].doubleDataMut());
-    allocNdgridOutsStep(m + 1u, outCount, shape, outs, outPtrs, mr);
+    const Value &xm = more.empty() ? x0 : ((m == 0u) ? x0 : more[m - 1u]);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::usize> axisDims(D, keel::usize{1}, scratch.allocator());
+    keel::Array<keel::usize> tiles(D, keel::usize{1}, scratch.allocator());
+    keel::Array<keel::usize> dIdx(D, scratch.allocator());
+    keel::iota(dIdx.as_mut_ref(), keel::usize{0});
+    keel::for_each(dIdx.as_ref(), [&](keel::usize d) { tiles[d] = shape[d]; });
+    axisDims[m] = shape[m];
+    tiles[m] = 1u;
+    Value shaped = xm.reshapeDims(Dims(axisDims.data(), keel::as<keel::i32>(D)), scratch.allocator());
+    outs[m] = numkit::repmatND(shaped, tiles.as_ref(), mr);
+    buildNdgridOutsStep(m + 1u, D, outCount, x0, more, shape, outs, mr);
 }
 
 } // namespace
@@ -50,27 +116,51 @@ Value linspace(keel::f64 a, keel::f64 b, keel::usize n, keel::Allocator *mr)
 
 Value logspace(keel::f64 a, keel::f64 b, keel::usize n, keel::Allocator *mr)
 {
+    const keel::f64 bAdj = logspaceAdjustPiEndpoint(b, false);
     auto r = Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    keel::vmath::logspace_f64(a, b, n, r.doubleDataMut());
+    keel::vmath::logspace_f64(a, bAdj, n, r.doubleDataMut());
     return r;
 }
 
 Value linspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator *mr)
 {
-    const keel::f64 a = d1.toScalar();
-    const keel::f64 b = d2.toScalar();
+    argcheck::require(d1, "linspace", "x1", 1u, argcheck::kNumericLogicalChar);
+    argcheck::require(d2, "linspace", "x2", 2u, argcheck::kNumericLogicalChar);
+    if (d1.numel() != 1u || d2.numel() != 1u)
+        throw Error("linspace: endpoints must be scalars",
+                    0, 0, "linspace", "", "numkit:linspace:notScalar");
+    const bool wantSingle = isSingleGridScalar(d1) || isSingleGridScalar(d2);
     const keel::usize count = !n.isUnset()
         ? argcheck::floorLength(n, 3u, "n", "linspace") : 100u;
-    return linspace(a, b, count, mr);
+    if (d1.isComplex() || d2.isComplex()) {
+        return numkit::narrowDoubleToSingleIf(
+            linspaceComplex64(d1.toComplex(), d2.toComplex(), count, mr),
+            wantSingle, mr);
+    }
+    return numkit::narrowDoubleToSingleIf(
+        linspace(d1.toScalar(), d2.toScalar(), count, mr),
+        wantSingle, mr);
 }
 
 Value logspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator *mr)
 {
-    const keel::f64 a = d1.toScalar();
-    const keel::f64 b = d2.toScalar();
+    argcheck::require(d1, "logspace", "a", 1u, argcheck::kNumericLogicalChar);
+    argcheck::require(d2, "logspace", "b", 2u, argcheck::kNumericLogicalChar);
+    if (d1.numel() != 1u || d2.numel() != 1u)
+        throw Error("logspace: endpoints must be scalars",
+                    0, 0, "logspace", "", "numkit:logspace:notScalar");
+    const bool wantSingle = isSingleGridScalar(d1) || isSingleGridScalar(d2);
     const keel::usize count = !n.isUnset()
         ? argcheck::floorLength(n, 3u, "n", "logspace") : 50u;
-    return logspace(a, b, count, mr);
+    if (d1.isComplex() || d2.isComplex()) {
+        return numkit::narrowDoubleToSingleIf(
+            logspaceComplex64(d1.toComplex(), d2.toComplex(), count, wantSingle, mr),
+            wantSingle, mr);
+    }
+    const keel::f64 bAdj = logspaceAdjustPiEndpoint(d2.toScalar(), wantSingle);
+    auto r = Value::matrixUninit(1u, count, ValueType::DOUBLE, mr);
+    keel::vmath::logspace_f64(d1.toScalar(), bAdj, count, r.doubleDataMut());
+    return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
 }
 
 keel::Tuple<Value, Value> meshgrid(const Value &x, keel::Allocator *mr)
@@ -81,57 +171,81 @@ keel::Tuple<Value, Value> meshgrid(const Value &x, keel::Allocator *mr)
 keel::Tuple<Value, Value> meshgrid(const Value &x, const Value &y, keel::Allocator *mr)
 {
     const keel::usize nx = x.numel(), ny = y.numel();
-    auto X = Value::matrixUninit(ny, nx, ValueType::DOUBLE, mr);
-    auto Y = Value::matrixUninit(ny, nx, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::vmath::meshgrid_2d_f64(
-        x.viewDouble(scratch), y.viewDouble(scratch), X.doubleDataMut(), Y.doubleDataMut());
-    return keel::make_tuple(keel::move(X), keel::move(Y));
+    if (nx == 0u || ny == 0u) {
+        return keel::make_tuple(
+            Value::matrix(0u, 0u, x.type(), mr),
+            Value::matrix(0u, 0u, y.type(), mr));
+    }
+    Value xRow = x.reshapeDims(Dims(1u, nx), mr);
+    Value yCol = y.reshapeDims(Dims(ny, 1u), mr);
+    const keel::usize xTiles[2] = {ny, 1u};
+    const keel::usize yTiles[2] = {1u, nx};
+    return keel::make_tuple(
+        numkit::repmatND(xRow, keel::ArrayRef<keel::usize>(xTiles, 2u), mr),
+        numkit::repmatND(yCol, keel::ArrayRef<keel::usize>(yTiles, 2u), mr));
 }
 
 keel::Tuple<Value, Value, Value>
 meshgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
 {
     const keel::usize nx = x.numel(), ny = y.numel(), nz = z.numel();
-    auto X = Value::matrix3dUninit(ny, nx, nz, ValueType::DOUBLE, mr);
-    auto Y = Value::matrix3dUninit(ny, nx, nz, ValueType::DOUBLE, mr);
-    auto Z = Value::matrix3dUninit(ny, nx, nz, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::vmath::meshgrid_3d_f64(
-        x.viewDouble(scratch), y.viewDouble(scratch), z.viewDouble(scratch),
-        X.doubleDataMut(), Y.doubleDataMut(), Z.doubleDataMut());
-    return keel::make_tuple(keel::move(X), keel::move(Y), keel::move(Z));
+    if (nx == 0u || ny == 0u || nz == 0u) {
+        return keel::make_tuple(
+            Value::matrix3d(0u, 0u, 0u, x.type(), mr),
+            Value::matrix3d(0u, 0u, 0u, y.type(), mr),
+            Value::matrix3d(0u, 0u, 0u, z.type(), mr));
+    }
+    Value xv = x.reshapeDims(Dims(1u, nx, 1u), mr);
+    Value yv = y.reshapeDims(Dims(ny, 1u, 1u), mr);
+    Value zv = z.reshapeDims(Dims(1u, 1u, nz), mr);
+    const keel::usize xTiles[3] = {ny, 1u, nz};
+    const keel::usize yTiles[3] = {1u, nx, nz};
+    const keel::usize zTiles[3] = {ny, nx, 1u};
+    return keel::make_tuple(
+        numkit::repmatND(xv, keel::ArrayRef<keel::usize>(xTiles, 3u), mr),
+        numkit::repmatND(yv, keel::ArrayRef<keel::usize>(yTiles, 3u), mr),
+        numkit::repmatND(zv, keel::ArrayRef<keel::usize>(zTiles, 3u), mr));
 }
 
 keel::Tuple<Value, Value> ndgrid(const Value &x, const Value &y, keel::Allocator *mr)
 {
     const keel::usize nx = x.numel(), ny = y.numel();
-    auto X = Value::matrixUninit(nx, ny, ValueType::DOUBLE, mr);
-    auto Y = Value::matrixUninit(nx, ny, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::vmath::ndgrid_2d_f64(
-        x.viewDouble(scratch), y.viewDouble(scratch), X.doubleDataMut(), Y.doubleDataMut());
-    return keel::make_tuple(keel::move(X), keel::move(Y));
+    Value xCol = x.reshapeDims(Dims(nx, 1u), mr);
+    Value yRow = y.reshapeDims(Dims(1u, ny), mr);
+    const keel::usize xTiles[2] = {1u, ny};
+    const keel::usize yTiles[2] = {nx, 1u};
+    return keel::make_tuple(
+        numkit::repmatND(xCol, keel::ArrayRef<keel::usize>(xTiles, 2u), mr),
+        numkit::repmatND(yRow, keel::ArrayRef<keel::usize>(yTiles, 2u), mr));
 }
 
 keel::Tuple<Value, Value, Value>
 ndgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
 {
     const keel::usize nx = x.numel(), ny = y.numel(), nz = z.numel();
-    auto X = Value::matrix3dUninit(nx, ny, nz, ValueType::DOUBLE, mr);
-    auto Y = Value::matrix3dUninit(nx, ny, nz, ValueType::DOUBLE, mr);
-    auto Z = Value::matrix3dUninit(nx, ny, nz, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::vmath::ndgrid_3d_f64(
-        x.viewDouble(scratch), y.viewDouble(scratch), z.viewDouble(scratch),
-        X.doubleDataMut(), Y.doubleDataMut(), Z.doubleDataMut());
-    return keel::make_tuple(keel::move(X), keel::move(Y), keel::move(Z));
+    Value xv = x.reshapeDims(Dims(nx, 1u, 1u), mr);
+    Value yv = y.reshapeDims(Dims(1u, ny, 1u), mr);
+    Value zv = z.reshapeDims(Dims(1u, 1u, nz), mr);
+    const keel::usize xTiles[3] = {1u, ny, nz};
+    const keel::usize yTiles[3] = {nx, 1u, nz};
+    const keel::usize zTiles[3] = {nx, ny, 1u};
+    return keel::make_tuple(
+        numkit::repmatND(xv, keel::ArrayRef<keel::usize>(xTiles, 3u), mr),
+        numkit::repmatND(yv, keel::ArrayRef<keel::usize>(yTiles, 3u), mr),
+        numkit::repmatND(zv, keel::ArrayRef<keel::usize>(zTiles, 3u), mr));
 }
 
 void meshgrid(const Value &x, const Value &y, const Value &z, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (y.isUnset()) {
-        argcheck::checkNargout(outs.size(), 2u, "meshgrid");
+        argcheck::checkNargout(outs.size(), 3u, "meshgrid");
+        if (outs.size() == 3u) {
+            auto [X, Y, Z] = meshgrid(x, x, x, mr);
+            outs[0] = keel::move(X);
+            outs[1] = keel::move(Y);
+            outs[2] = keel::move(Z);
+            return;
+        }
         auto [X, Y] = meshgrid(x, x, mr);
         if (outs.size() > 0u) outs[0] = keel::move(X);
         if (outs.size() > 1u) outs[1] = keel::move(Y);
@@ -144,6 +258,7 @@ void meshgrid(const Value &x, const Value &y, const Value &z, keel::MutArrayRef<
         if (outs.size() > 1u) outs[1] = keel::move(Y);
         return;
     }
+    argcheck::checkNargout(outs.size(), 3u, "meshgrid");
     auto [X, Y, Z] = meshgrid(x, y, z, mr);
     if (outs.size() > 0u) outs[0] = keel::move(X);
     if (outs.size() > 1u) outs[1] = keel::move(Y);
@@ -172,6 +287,7 @@ void ndgrid(const Value &x0, keel::ArrayRef<Value> more, keel::MutArrayRef<Value
             return;
         }
     } else {
+        argcheck::checkNargout(outs.size(), 1u + more.size(), "ndgrid");
         if (more.size() == 1u) {
             auto [X, Y] = ndgrid(x0, more[0], mr);
             if (outs.size() > 0u) outs[0] = keel::move(X);
@@ -192,16 +308,10 @@ void ndgrid(const Value &x0, keel::ArrayRef<Value> more, keel::MutArrayRef<Value
     if (D == 0u || outCount == 0u) return;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::Array<keel::ArrayRef<keel::f64>> axes(scratch.allocator());
     keel::Array<keel::usize> shape(scratch.allocator());
-    axes.reserve(D);
     shape.reserve(D);
-    collectNdgridAxesStep(0u, D, x0, more, scratch, axes, shape);
-
-    keel::Array<keel::f64 *> outPtrs(scratch.allocator());
-    outPtrs.reserve(outCount);
-    allocNdgridOutsStep(0u, outCount, shape, outs, outPtrs, mr);
-    keel::vmath::ndgrid_nd_f64(axes, outPtrs);
+    collectNdgridShapeStep(0u, D, x0, more, shape);
+    buildNdgridOutsStep(0u, D, outCount, x0, more, shape.as_ref(), outs, mr);
 }
 
 } // namespace numkit::math

@@ -3,6 +3,7 @@
 // Reciprocal/inverse-reciprocal trigonometry, degree/radian conversions,
 // and angle wrapping functions.
 
+#include <keel/algo.h>
 #include <keel/complex.h>
 #include <keel/core.h>
 #include <keel/math.h>
@@ -244,32 +245,48 @@ Value acoth(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value asecd(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    if (!x.isComplex() && x.isScalar() && x.type() != ValueType::SINGLE) {
-        const keel::f64 v = x.toScalar();
-        if (v > -1.0 && v < 1.0)
-            return Value::complexScalar(elfun_detail::acosRealToComplex(1.0 / v) * keel::rad_to_deg(1.0), mr);
-    }
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTryDomainUnary(
         x, hint,
-        [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::asecd(in, out, n); },
-        [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::asecd(in, out, n); },
+        [](const keel::f32 *in, keel::f32 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f32>(in, n),
+                              [](keel::f32 v) { return inAsecDomain(keel::as<keel::f64>(v)); }))
+                return false;
+            keel::vmath::asecd(in, out, n);
+            return true;
+        },
+        [](const keel::f64 *in, keel::f64 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f64>(in, n), inAsecDomain))
+                return false;
+            keel::vmath::asecd(in, out, n);
+            return true;
+        },
+        inAsecDomain,
         [](keel::f64 v) { return keel::acosd(1.0 / v); },
+        [](keel::f64 v) { return asecRealToComplex(v) * keel::rad_to_deg(1.0); },
         [](const keel::c64 &c) { return keel::acos(keel::c64(1.0, 0.0) / c) * keel::rad_to_deg(1.0); },
         mr);
 }
 
 Value acscd(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    if (!x.isComplex() && x.isScalar() && x.type() != ValueType::SINGLE) {
-        const keel::f64 v = x.toScalar();
-        if (v > -1.0 && v < 1.0 && v != 0.0)
-            return Value::complexScalar(elfun_detail::asinRealToComplex(1.0 / v) * keel::rad_to_deg(1.0), mr);
-    }
-    return elfun_detail::dispatchTotalUnary(
+    return elfun_detail::dispatchTryDomainUnary(
         x, hint,
-        [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::acscd(in, out, n); },
-        [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::acscd(in, out, n); },
+        [](const keel::f32 *in, keel::f32 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f32>(in, n),
+                              [](keel::f32 v) { return inAcscDomain(keel::as<keel::f64>(v)); }))
+                return false;
+            keel::vmath::acscd(in, out, n);
+            return true;
+        },
+        [](const keel::f64 *in, keel::f64 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f64>(in, n), inAcscDomain))
+                return false;
+            keel::vmath::acscd(in, out, n);
+            return true;
+        },
+        inAcscDomain,
         [](keel::f64 v) { return keel::asind(1.0 / v); },
+        [](keel::f64 v) { return acscRealToComplex(v) * keel::rad_to_deg(1.0); },
         [](const keel::c64 &c) { return keel::asin(keel::c64(1.0, 0.0) / c) * keel::rad_to_deg(1.0); },
         mr);
 }

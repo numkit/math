@@ -223,19 +223,43 @@ void freqspace(const Value &n, const Value &wholeOpt, keel::MutArrayRef<Value> o
                     0, 0, "freqspace", "", "numkit:freqspace:invalidN");
     }
     bool whole = false;
-    if (!wholeOpt.isUnset() && wholeOpt.isText()) {
+    bool isMeshgrid = false;
+    if (!wholeOpt.isUnset()) {
+        if (!wholeOpt.isText()) {
+            throw Error("freqspace: second argument must be 'whole' or 'meshgrid'",
+                        0, 0, "freqspace", "", "numkit:freqspace:badOption");
+        }
         keel::String s = wholeOpt.toString();
         s.to_ascii_lower_in_place();
-        whole = (s == "whole");
+        if (s == "whole") {
+            whole = true;
+        } else if (s == "meshgrid") {
+            isMeshgrid = true;
+        } else {
+            throw Error(keel::format("freqspace: unknown option '{}'", wholeOpt.toString()),
+                        0, 0, "freqspace", "", "numkit:freqspace:badOption");
+        }
     }
     if (outs.size() > 1u) {
         if (whole) {
             throw Error("freqspace: 2-output 'whole' form is not supported",
                         0, 0, "freqspace", "", "numkit:freqspace:badWhole");
         }
-        outs[0] = centeredVec(nCols, mr);
-        outs[1] = centeredVec(nRows, mr);
+        Value f1 = centeredVec(nCols, mr);
+        Value f2 = centeredVec(nRows, mr);
+        if (isMeshgrid) {
+            auto [F1, F2] = meshgrid(f1, f2, mr);
+            outs[0] = keel::move(F1);
+            outs[1] = keel::move(F2);
+            return;
+        }
+        outs[0] = keel::move(f1);
+        outs[1] = keel::move(f2);
         return;
+    }
+    if (isMeshgrid) {
+        throw Error("freqspace: 'meshgrid' requires 2 output arguments",
+                    0, 0, "freqspace", "", "numkit:freqspace:nargout");
     }
     if (n.numel() == 2u) {
         throw Error("freqspace: 2-vec input requires 2 output args",

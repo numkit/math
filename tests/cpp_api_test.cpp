@@ -119,7 +119,8 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
 {
     MockMathContext ctx;
     math::install(ctx);
-    EXPECT_EQ(ctx.funcs.size(), 345u);
+    EXPECT_EQ(ctx.funcs.size(), 349u);
+    EXPECT_NE(ctx.findFn("rectint"), nullptr);
     EXPECT_EQ(ctx.binOps.size(), 14u);
     EXPECT_EQ(ctx.unOps.size(), 5u);
     EXPECT_EQ(ctx.mSources.size(), 2u);
@@ -735,6 +736,109 @@ TEST(MathCppApiTest, RatAndRatsApis)
     const Value ratsArgs[2] = {Value::scalar(0.5), Value::scalar(5.0)};
     ratsRec->fn(keel::ArrayRef<Value>(ratsArgs, 2u), 1u, keel::MutArrayRef<Value>(ratsOut, 1u), cctx);
     EXPECT_EQ(ratsOut[0].toString(), "  1/2 ");
+}
+
+TEST(MathCppApiTest, Wave3B2Coverage)
+{
+    Value aRect = Value::matrix(2u, 4u, ValueType::DOUBLE);
+    aRect.doubleDataMut()[0] = 0.0; aRect.doubleDataMut()[1] = 2.0;
+    aRect.doubleDataMut()[2] = 0.0; aRect.doubleDataMut()[3] = 2.0;
+    aRect.doubleDataMut()[4] = 2.0; aRect.doubleDataMut()[5] = 2.0;
+    aRect.doubleDataMut()[6] = 2.0; aRect.doubleDataMut()[7] = 2.0;
+    Value bRect = Value::matrix(1u, 4u, ValueType::DOUBLE);
+    bRect.doubleDataMut()[0] = 0.0;
+    bRect.doubleDataMut()[1] = 0.0;
+    bRect.doubleDataMut()[2] = 2.0;
+    bRect.doubleDataMut()[3] = 2.0;
+    const Value area = math::rectint(aRect, bRect);
+    EXPECT_EQ(area.dims().rows(), 2u);
+    EXPECT_EQ(area.dims().cols(), 1u);
+    EXPECT_DOUBLE_EQ(area.doubleData()[0], 4.0);
+    EXPECT_DOUBLE_EQ(area.doubleData()[1], 0.0);
+
+    auto [num, den] = math::padecoef<2>(Value::scalar(0.5));
+    ASSERT_EQ(num.numel(), 2u);
+    EXPECT_DOUBLE_EQ(num.doubleData()[0], -1.0);
+    EXPECT_DOUBLE_EQ(num.doubleData()[1], 4.0);
+    EXPECT_DOUBLE_EQ(den.doubleData()[0], 1.0);
+    EXPECT_DOUBLE_EQ(den.doubleData()[1], 4.0);
+
+    Value r = Value::matrix(2u, 1u, ValueType::DOUBLE);
+    r.doubleDataMut()[0] = 2.0; r.doubleDataMut()[1] = -1.0;
+    Value p = Value::matrix(2u, 1u, ValueType::DOUBLE);
+    p.doubleDataMut()[0] = -1.0; p.doubleDataMut()[1] = -2.0;
+    auto [bPoly, aPoly] = math::residue<2>(r, p, Value::scalar(3.0));
+    ASSERT_EQ(bPoly.numel(), 3u);
+    EXPECT_NEAR(bPoly.doubleData()[0], 3.0, 1e-12);
+    EXPECT_NEAR(bPoly.doubleData()[1], 10.0, 1e-12);
+    EXPECT_NEAR(bPoly.doubleData()[2], 9.0, 1e-12);
+    EXPECT_NEAR(aPoly.doubleData()[0], 1.0, 1e-12);
+    EXPECT_NEAR(aPoly.doubleData()[1], 3.0, 1e-12);
+    EXPECT_NEAR(aPoly.doubleData()[2], 2.0, 1e-12);
+
+    const Value px = Value({0.0, 1.0, 2.0});
+    const Value py = Value({0.0, 1.0, 4.0});
+    const Value ppOpts[2] = {Value::fromString("linear"), Value::fromString("pp")};
+    const Value pp = math::interp1(px, py, keel::ArrayRef<Value>(ppOpts, 2u));
+    ASSERT_TRUE(pp.isStruct());
+    EXPECT_TRUE(pp.hasField("orient"));
+    EXPECT_EQ(pp.field("orient").toString(), "first");
+
+    const Value clampedY = Value({0.0, 0.0, 1.0, 4.0, 4.0});
+    const Value ys = math::spline(px, clampedY, Value::scalar(0.5));
+    EXPECT_NEAR(ys.toScalar(), 0.25, 1e-10);
+
+    Value vol = Value::matrix3dUninit(2u, 2u, 2u, ValueType::DOUBLE);
+    for (keel::usize i = 0u; i < 8u; ++i) vol.doubleDataMut()[i] = keel::as<keel::f64>(i + 1u);
+    const Value vRef = math::interp3(vol);
+    EXPECT_EQ(vRef.dims().rows(), 3u);
+    EXPECT_EQ(vRef.dims().cols(), 3u);
+    EXPECT_EQ(vRef.dims().pages(), 3u);
+
+    Value pts = Value::matrix(5u, 3u, ValueType::DOUBLE);
+    const keel::f64 coords[15] = {
+        0.0, 1.0, 0.0, 0.0, 0.25,
+        0.0, 0.0, 1.0, 0.0, 0.25,
+        0.0, 0.0, 0.0, 1.0, 0.25
+    };
+    for (keel::usize i = 0u; i < 15u; ++i) pts.doubleDataMut()[i] = coords[i];
+    const Value tets = math::delaunay(pts);
+    EXPECT_EQ(tets.dims().cols(), 4u);
+    EXPECT_GT(tets.dims().rows(), 0u);
+    auto [bfacets, bvol] = math::boundary<2>(pts, Value::scalar(0.0));
+    EXPECT_EQ(bfacets.dims().cols(), 3u);
+    EXPECT_NEAR(bvol.toScalar(), 1.0 / 6.0, 1e-10);
+
+    // Complex airy & single-output besselh C++ API checks.
+    const Value zCx = Value::complexScalar(0.5, 0.5);
+    const Value aiCx = math::airy(Value::scalar(0.0), zCx);
+    const Value aipCx = math::airy(Value::scalar(1.0), zCx);
+    const Value biCx = math::airy(Value::scalar(2.0), zCx);
+    const Value bipCx = math::airy(Value::scalar(3.0), zCx);
+    ASSERT_TRUE(aiCx.isComplex() && aipCx.isComplex() && biCx.isComplex() && bipCx.isComplex());
+    const keel::c64 wrAiry = aiCx.toComplexScalar() * bipCx.toComplexScalar()
+                           - aipCx.toComplexScalar() * biCx.toComplexScalar();
+    EXPECT_NEAR(keel::abs(wrAiry - keel::c64(keel::kInvPi, 0.0)), 0.0, 1e-11);
+
+    const Value hcx = math::besselh(Value::scalar(1.0), Value::complexScalar(1.5, 0.5));
+    ASSERT_TRUE(hcx.isComplex());
+    EXPECT_TRUE(keel::is_finite(hcx.toComplexScalar().real()));
+
+    // 4-arg residue with tol & 3-arg inverse residuez.
+    auto [bTol, aTol] = math::residue<2>(r, p, Value::scalar(3.0), Value::scalar(1e-6));
+    ASSERT_EQ(bTol.numel(), 3u);
+    EXPECT_NEAR(bTol.doubleData()[0], 3.0, 1e-12);
+    EXPECT_NEAR(aTol.doubleData()[2], 2.0, 1e-12);
+
+    Value rzMut = Value::matrix(2u, 1u, ValueType::DOUBLE);
+    rzMut.doubleDataMut()[0] = 2.0; rzMut.doubleDataMut()[1] = -1.0;
+    Value pz = Value::matrix(2u, 1u, ValueType::DOUBLE);
+    pz.doubleDataMut()[0] = 0.5; pz.doubleDataMut()[1] = 0.25;
+    auto [bzOut, azOut] = math::residuez<2>(rzMut, pz, Value::scalar(3.0));
+    ASSERT_EQ(bzOut.numel(), 3u);
+    EXPECT_NEAR(bzOut.doubleData()[0], 4.0, 1e-12);
+    EXPECT_NEAR(bzOut.doubleData()[1], -2.25, 1e-12);
+    EXPECT_NEAR(azOut.doubleData()[1], -0.75, 1e-12);
 }
 
 } // namespace

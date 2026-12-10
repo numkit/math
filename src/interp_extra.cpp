@@ -16,7 +16,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 
-#include "math_poly_internal.hpp"
+#include "interp_internal.hpp"
 
 namespace numkit::math {
 
@@ -198,22 +198,28 @@ Value griddatan(const Value &X, const Value &v, const Value &xi, const Value &me
     }
 
     if (method == "linear") {
-        if (n != 2u) {
-            throw Error("griddatan: 'linear' method requires n == 2 (use 'nearest' for higher dimensions)",
-                        0, 0, "griddatan", "", "numkit:griddatan:linearNDUnsupported");
-        }
         if (k == 0u) return out;
-        const auto xd = X.viewDouble(scratch);
-        const auto vd = v.viewDouble(scratch);
-        const auto xid = xi.viewDouble(scratch);
-        (void)stem::geom::griddata(
-            keel::ArrayRef<keel::f64>(xd.data(), m),
-            keel::ArrayRef<keel::f64>(xd.data() + m, m),
-            vd,
-            keel::ArrayRef<keel::f64>(xid.data(), k),
-            keel::ArrayRef<keel::f64>(xid.data() + k, k),
-            stem::geom::ScatteredMethod::Linear,
+        if (n == 2u) {
+            const auto xd = X.viewDouble(scratch);
+            const auto vd = v.viewDouble(scratch);
+            const auto xid = xi.viewDouble(scratch);
+            (void)stem::geom::griddata(
+                keel::ArrayRef<keel::f64>(xd.data(), m),
+                keel::ArrayRef<keel::f64>(xd.data() + m, m),
+                vd,
+                keel::ArrayRef<keel::f64>(xid.data(), k),
+                keel::ArrayRef<keel::f64>(xid.data() + k, k),
+                stem::geom::ScatteredMethod::Linear,
+                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k), scratch.allocator());
+            return out;
+        }
+        const keel::Error err = stem::geom::griddatan_linear(
+            X.viewMatDouble(scratch), v.viewDouble(scratch), xi.viewMatDouble(scratch),
             keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k), scratch.allocator());
+        if (!err.is_ok()) {
+            throw Error("griddatan: linear interpolation failed for given dimension or point configuration",
+                        0, 0, "griddatan", "", "numkit:griddatan:linearFailed");
+        }
         return out;
     }
 

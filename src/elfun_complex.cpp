@@ -159,8 +159,11 @@ Value complex(const Value &re, const Value &im, keel::Allocator *mr)
 {
     if (im.isUnset())
         return complex(re, mr);
-    const bool outSingle = (re.type() == ValueType::SINGLE || re.type() == ValueType::COMPLEX_SINGLE ||
-                            im.type() == ValueType::SINGLE || im.type() == ValueType::COMPLEX_SINGLE);
+    if (re.isComplex() || im.isComplex())
+        throw Error("complex: inputs must be real.", 0, 0, "complex", "", "numkit:complex:complexInput");
+    argcheck::require(re, "complex", "A", 1, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+    argcheck::require(im, "complex", "B", 2, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+    const bool outSingle = (re.type() == ValueType::SINGLE || im.type() == ValueType::SINGLE);
     if (re.isScalar() && im.isScalar()) {
         if (outSingle)
             return Value::complexSingleScalar(keel::as<keel::f32>(re.toScalar()),
@@ -272,20 +275,37 @@ Value cplxpair(const Value &x, const Value &tol, const Value &dim, keel::Allocat
 
 Value isreal(const Value &x, keel::Allocator *mr)
 {
-    return Value::logicalScalar(!x.isComplex(), mr);
+    const bool realData = (x.isNumeric() || x.isLogical() || x.isChar()) && !x.isComplex();
+    return Value::logicalScalar(realData, mr);
 }
 
-Value unwrap(const Value &p, keel::f64 tol, keel::i32 /*dim*/, keel::Allocator *mr)
+Value unwrap(const Value &p, keel::f64 tol, keel::i32 dim, keel::Allocator *mr)
 {
+    argcheck::require(p, "unwrap", "P", 1, argcheck::kRealFloat | argcheck::ClsLog | argcheck::ClsChr, argcheck::Attr::Real);
+    const bool isSingle = (p.type() == ValueType::SINGLE);
     if (p.isEmpty())
-        return p;
+        return isSingle ? createLike(p, ValueType::SINGLE, mr) : toDoubleArray(p, mr);
 
-    Value out = (p.type() != ValueType::DOUBLE) ? toDoubleArray(p, mr) : Value(p);
-    const keel::usize n = out.numel();
-    if (n <= 1u)
-        return out;
-    keel::vmath::unwrap_1d_f64(out.doubleDataMut(), n, tol);
-    return out;
+    const keel::i32 d = (dim <= 0) ? resolveDim(p, 0, "unwrap") : dim;
+    Value out = toDoubleArray(p, mr);
+    if (keel::as<keel::usize>(d) > keel::as<keel::usize>(out.dims().ndim()))
+        return isSingle ? narrowDoubleToSingle(out, mr) : out;
+    const auto ext = bnoExtentForDim(out.dims(), d);
+    if (ext.N <= 1u || ext.B == 0u || ext.O == 0u)
+        return isSingle ? narrowDoubleToSingle(out, mr) : out;
+    keel::vmath::unwrap_bno_f64(out.doubleDataMut(), ext.B, ext.N, ext.O, keel::abs(tol));
+    return isSingle ? narrowDoubleToSingle(out, mr) : out;
+}
+
+Value unwrap(const Value &p, const Value &tol, const Value &dim, keel::Allocator *mr)
+{
+    const keel::f64 tolVal = (tol.isUnset() || tol.isEmpty())
+        ? keel::kPi
+        : argcheck::expectedReal(tol, 2u, "tol", "unwrap");
+    const keel::i32 dimVal = (dim.isUnset() || dim.isEmpty())
+        ? 0
+        : argcheck::dimArg(dim, "unwrap");
+    return unwrap(p, tolVal, dimVal, mr);
 }
 
 } // namespace numkit::math

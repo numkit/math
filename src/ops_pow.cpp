@@ -212,6 +212,35 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
             return r;
         }
     }
+    if (isIntegerType(a.type()) || isIntegerType(b.type())) {
+        const ValueType target = resolveIntegerPairType(a, b);
+        if (b.isComplex())
+            throw Error("Integers can only be raised to positive integral powers.",
+                        0, 0, "power", "", "numkit:power:complexExponent");
+        if (b.isScalar()) {
+            const keel::f64 eb = b.toScalar();
+            if (!keel::is_finite(eb) || keel::floor(eb) != eb || eb < 0.0)
+                throw Error("Integers can only be raised to positive integral powers.",
+                            0, 0, "power", "", "numkit:power:integerNegativePower");
+        } else if (isIntegerType(b.type())) {
+            dispatchIntegerType(b.type(), [&](auto tag) {
+                using T = decltype(tag);
+                if constexpr (keel::IsSigned<T>) {
+                    if (!keel::all_of(keel::ArrayRef<T>(b.data<T>(), b.numel()),
+                                      [](T y) { return y >= T{0}; })) {
+                        throw Error("Integers can only be raised to positive integral powers.",
+                                    0, 0, "power", "", "numkit:power:integerNegativePower");
+                    }
+                }
+            });
+        } else {
+            throw Error("Integers can only be raised to positive integral powers.",
+                        0, 0, "power", "", "numkit:power:nonScalarDoublePower");
+        }
+        if (a.type() == ValueType::DOUBLE && (a.isComplex() || !a.isScalar()))
+            throw Error("Integers can only be combined with integers of the same class, or scalar double values.");
+        (void)target;
+    }
     {
         auto r = dispatchIntegerBinaryOp(a, b, [](auto x, auto y) -> decltype(x) {
             using T = decltype(x);

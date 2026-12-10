@@ -206,64 +206,73 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
     Value buf[N]; polydiv(b, a, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
 }
 
-/// @brief Partial fraction expansion in the Laplace s-domain (`[r, p, k] = residue(b, a[, tol])`).
-/// @param b     Numerator polynomial coefficients in descending powers of `s`.
-/// @param a     Denominator polynomial coefficients in descending powers of `s`.
-/// @param tol   Optional pole-grouping tolerance argument.
-/// @param outs  Output slice (`[r]`, `[r, p]`, or `[r, p, k]`).
-/// @param mr    Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void residue(const Value &b, const Value &a, const Value &tol, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @brief Partial fraction expansion and inverse synthesis (`[r, p, k] = residue(b, a)` or `[b, a] = residue(r, p, k[, tol])`).
+/// @param bOrR    Numerator polynomial `b` (2-arg forward PFE) or residue vector `r` (3/4-arg inverse form).
+/// @param aOrP    Denominator polynomial `a` (2-arg forward PFE) or pole vector `p` (3/4-arg inverse form).
+/// @param kOpt    Optional direct-term polynomial `k` enabling inverse partial-fraction synthesis.
+/// @param tolOpt  Optional pole-grouping relative tolerance for inverse partial-fraction synthesis.
+/// @param outs    Output slice (`[r]`, `[r, p]`, `[r, p, k]` in forward mode; `[b]` or `[b, a]` in inverse mode).
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void residue(const Value &bOrR, const Value &aOrP, const Value &kOpt, const Value &tolOpt,
+                             keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 
 /// @overload
-/// @param b    Numerator polynomial coefficients.
-/// @param a    Denominator polynomial coefficients.
-/// @param tol  Optional pole-grouping tolerance argument.
-/// @param mr   Memory resource for output allocation (`nullptr` for process default).
-/// @return     Column vector of residues `r`.
-[[nodiscard]] inline Value residue(const Value &b, const Value &a, const Value &tol = Value(), keel::Allocator *mr = nullptr) {
-    Value out; residue(b, a, tol, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+/// @param bOrR    Numerator polynomial `b` or residue vector `r`.
+/// @param aOrP    Denominator polynomial `a` or pole vector `p`.
+/// @param kOpt    Optional direct-term polynomial `k` for inverse synthesis.
+/// @param tolOpt  Optional pole-grouping relative tolerance.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+/// @return        Column vector of residues `r` (forward) or numerator polynomial row vector `b` (inverse).
+[[nodiscard]] inline Value residue(const Value &bOrR, const Value &aOrP, const Value &kOpt = Value(),
+                                   const Value &tolOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value out; residue(bOrR, aOrP, kOpt, tolOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
 }
 
-/// @brief Typed multi-output @ref residue returning `[r]`, `[r, p]`, or `[r, p, k]`.
-/// @tparam N   Output arity in `[1, 3]`.
-/// @param b    Numerator polynomial coefficients.
-/// @param a    Denominator polynomial coefficients.
-/// @param tol  Optional pole-grouping tolerance argument.
-/// @param mr   Memory resource for output allocation (`nullptr` for process default).
-/// @return     Structured tuple `{r[, p[, k]]}`.
+/// @brief Typed multi-output @ref residue returning `[r[, p[, k]]]` or `[b[, a]]`.
+/// @tparam N      Output arity in `[1, 3]`.
+/// @param bOrR    Numerator polynomial `b` or residue vector `r`.
+/// @param aOrP    Denominator polynomial `a` or pole vector `p`.
+/// @param kOpt    Optional direct-term polynomial `k` for inverse synthesis.
+/// @param tolOpt  Optional pole-grouping relative tolerance.
+/// @param mr      Memory resource for output allocation (`nullptr` for process default).
+/// @return        Structured tuple `{r[, p[, k]]}` or `{b[, a]}`.
 template <keel::usize N> requires (N >= 1u && N <= 3u)
-[[nodiscard]] inline ValueOut<N> residue(const Value &b, const Value &a, const Value &tol = Value(), keel::Allocator *mr = nullptr) {
-    Value buf[N]; residue(b, a, tol, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+[[nodiscard]] inline ValueOut<N> residue(const Value &bOrR, const Value &aOrP, const Value &kOpt = Value(),
+                                        const Value &tolOpt = Value(), keel::Allocator *mr = nullptr) {
+    Value buf[N]; residue(bOrR, aOrP, kOpt, tolOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
 }
 
-/// @brief Partial fraction expansion in the Z-domain (`[r, p, k] = residuez(b, a[, tol])`).
-/// @param b     Numerator polynomial coefficients in ascending powers of `z^-1`.
-/// @param a     Denominator polynomial coefficients in ascending powers of `z^-1`.
-/// @param tol   Optional pole-grouping tolerance argument.
-/// @param outs  Output slice (`[r]`, `[r, p]`, or `[r, p, k]`).
+/// @brief Z-domain partial fraction expansion and inverse synthesis (`[r, p, k] = residuez(b, a)` or `[b, a] = residuez(r, p, k)`).
+/// @param bOrR  Numerator polynomial `b` in ascending powers of `z^-1` or residue vector `r`.
+/// @param aOrP  Denominator polynomial `a` in ascending powers of `z^-1` or pole vector `p`.
+/// @param kOpt  Optional direct-term polynomial `k` enabling inverse Z-domain synthesis.
+/// @param outs  Output slice (`[r]`, `[r, p]`, `[r, p, k]` or `[b[, a]]`).
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void residuez(const Value &b, const Value &a, const Value &tol, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+NUMKIT_MATH_API void residuez(const Value &bOrR, const Value &aOrP, const Value &kOpt,
+                              keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 
 /// @overload
-/// @param b    Numerator polynomial coefficients.
-/// @param a    Denominator polynomial coefficients.
-/// @param tol  Optional pole-grouping tolerance argument.
-/// @param mr   Memory resource for output allocation (`nullptr` for process default).
-/// @return     Column vector of residues `r`.
-[[nodiscard]] inline Value residuez(const Value &b, const Value &a, const Value &tol = Value(), keel::Allocator *mr = nullptr) {
-    Value out; residuez(b, a, tol, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
+/// @param bOrR  Numerator polynomial `b` or residue vector `r`.
+/// @param aOrP  Denominator polynomial `a` or pole vector `p`.
+/// @param kOpt  Optional direct-term polynomial `k` for inverse Z-domain synthesis.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Column vector of residues `r` (forward) or numerator polynomial row vector `b` (inverse).
+[[nodiscard]] inline Value residuez(const Value &bOrR, const Value &aOrP, const Value &kOpt = Value(),
+                                    keel::Allocator *mr = nullptr) {
+    Value out; residuez(bOrR, aOrP, kOpt, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
 }
 
-/// @brief Typed multi-output @ref residuez returning `[r]`, `[r, p]`, or `[r, p, k]`.
-/// @tparam N   Output arity in `[1, 3]`.
-/// @param b    Numerator polynomial coefficients.
-/// @param a    Denominator polynomial coefficients.
-/// @param tol  Optional pole-grouping tolerance argument.
-/// @param mr   Memory resource for output allocation (`nullptr` for process default).
-/// @return     Structured tuple `{r[, p[, k]]}`.
+/// @brief Typed multi-output @ref residuez returning `[r[, p[, k]]]` or `[b[, a]]`.
+/// @tparam N    Output arity in `[1, 3]`.
+/// @param bOrR  Numerator polynomial `b` or residue vector `r`.
+/// @param aOrP  Denominator polynomial `a` or pole vector `p`.
+/// @param kOpt  Optional direct-term polynomial `k` for inverse Z-domain synthesis.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+/// @return      Structured tuple `{r[, p[, k]]}` or `{b[, a]}`.
 template <keel::usize N> requires (N >= 1u && N <= 3u)
-[[nodiscard]] inline ValueOut<N> residuez(const Value &b, const Value &a, const Value &tol = Value(), keel::Allocator *mr = nullptr) {
-    Value buf[N]; residuez(b, a, tol, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
+[[nodiscard]] inline ValueOut<N> residuez(const Value &bOrR, const Value &aOrP, const Value &kOpt = Value(),
+                                         keel::Allocator *mr = nullptr) {
+    Value buf[N]; residuez(bOrR, aOrP, kOpt, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
 }
 
 /// @brief Transfer function to zero-pole-gain conversion (`[z, p, k] = tf2zp(b, a)`).
@@ -323,30 +332,30 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
     Value buf[N]; zp2tf(z, p, k, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf);
 }
 
-/// @brief Pade approximation of continuous time delay (`[num, den] = padecoef(T, N)`).
+/// @brief Pade approximation of continuous time delay (`[num, den] = padecoef(T[, N])`).
 /// @param T     Time delay scalar.
-/// @param N     Non-negative integer approximation order.
+/// @param N     Non-negative integer approximation order (default `1`).
 /// @param outs  Output slice (`[num]` or `[num, den]`).
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
 NUMKIT_MATH_API void padecoef(const Value &T, const Value &N, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
 
 /// @overload
 /// @param T   Time delay scalar.
-/// @param N   Non-negative integer approximation order.
+/// @param N   Non-negative integer approximation order (default `1`).
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 /// @return    Numerator polynomial row vector `num`.
-[[nodiscard]] inline Value padecoef(const Value &T, const Value &N, keel::Allocator *mr = nullptr) {
+[[nodiscard]] inline Value padecoef(const Value &T, const Value &N = Value(), keel::Allocator *mr = nullptr) {
     Value out; padecoef(T, N, keel::MutArrayRef<Value>(&out, 1u), mr); return out;
 }
 
 /// @brief Typed multi-output @ref padecoef returning `[num]` or `[num, den]`.
 /// @tparam M  Output arity in `[1, 2]`.
 /// @param T   Time delay scalar.
-/// @param N   Non-negative integer approximation order.
+/// @param N   Non-negative integer approximation order (default `1`).
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 /// @return    Structured tuple `{num[, den]}`.
 template <keel::usize M> requires (M >= 1u && M <= 2u)
-[[nodiscard]] inline ValueOut<M> padecoef(const Value &T, const Value &N, keel::Allocator *mr = nullptr) {
+[[nodiscard]] inline ValueOut<M> padecoef(const Value &T, const Value &N = Value(), keel::Allocator *mr = nullptr) {
     Value buf[M]; padecoef(T, N, keel::MutArrayRef<Value>(buf, M), mr); return moveValueOut<M>(buf);
 }
 
@@ -396,15 +405,15 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @return      Interpolated 2-D array.
 [[nodiscard]] NUMKIT_MATH_API Value interp2(const Value &a0, const Value &a1, const Value &a2, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 
-/// @brief 3-D gridded data interpolation (`interp3([X, Y, Z, ]V, Xq, Yq, Zq[, method])`).
+/// @brief 3-D gridded data interpolation (`interp3([X, Y, Z, ]V, Xq, Yq, Zq[, method[, extrapval]])` or `interp3(V[, k[, method]])`).
 /// @param a0    Grid `X` or 3-D sample volume `V`.
-/// @param a1    Grid `Y` or query array `Xq`.
-/// @param a2    Grid `Z` or query array `Yq`.
+/// @param a1    Grid `Y`, query array `Xq`, refinement `k`, or method name.
+/// @param a2    Grid `Z`, query array `Yq`, or method name.
 /// @param a3    Sample volume `V` or query array `Zq`.
-/// @param opts  Optional tail arguments (`[method]` or `[Xq, Yq, Zq[, method]]`).
+/// @param opts  Optional tail arguments (`[method[, extrapval]]` or `[Xq, Yq, Zq[, method[, extrapval]]]`).
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
 /// @return      Interpolated 3-D array.
-[[nodiscard]] NUMKIT_MATH_API Value interp3(const Value &a0, const Value &a1, const Value &a2, const Value &a3, keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
+[[nodiscard]] NUMKIT_MATH_API Value interp3(const Value &a0, const Value &a1 = Value(), const Value &a2 = Value(), const Value &a3 = Value(), keel::ArrayRef<Value> opts = {}, keel::Allocator *mr = nullptr);
 
 /// @brief N-D gridded data interpolation (`interpn([X1..XN, ]V, Xq1..XqN[, method])`).
 /// @param a0    First grid coordinate array `X1` or N-D sample array `V`.
@@ -1035,34 +1044,39 @@ requires (N >= 1u && N <= 2u)
                                              const Value &dim = Value(),
                                              keel::Allocator *mr = nullptr);
 
-/// @brief Boundary / alpha-shape polygon of 2-D points (`[k, v] = boundary(x, y[, s])` or `boundary(P[, s])`).
-/// @param x       Point x-coordinates or `N x 2` matrix `P`.
+/// @brief Boundary / alpha-shape of 2-D or 3-D points (`[k, v] = boundary(x, y[, z][, s])` or `boundary(P[, s])`).
+/// @param x       Point x-coordinates or `N x 2` / `N x 3` matrix `P`.
 /// @param y       Optional point y-coordinates (or scalar shrink factor when `P` is passed).
-/// @param shrink  Optional shrink factor in `[0, 1]` (default `0.5`).
+/// @param shrink  Optional z-coordinates (3-D form) or shrink factor in `[0, 1]`.
+/// @param s4      Optional shrink factor in 4-argument 3-D form `boundary(x, y, z, s)`.
 /// @param outs    Output slice receiving `[k]` or `[k, v]`.
 /// @param mr      Memory resource for output allocation (`nullptr` for default).
 NUMKIT_MATH_API void boundary(const Value &x,
                               const Value &y,
                               const Value &shrink,
+                              const Value &s4,
                               keel::MutArrayRef<Value> outs,
                               keel::Allocator *mr = nullptr);
 
 /// @overload
-/// @param x       Point x-coordinates or `N x 2` matrix `P`.
+/// @param x       Point x-coordinates or `N x 2` / `N x 3` matrix `P`.
 /// @param y       Optional point y-coordinates (or scalar shrink factor when `P` is passed).
-/// @param shrink  Optional shrink factor in `[0, 1]` (default `0.5`).
+/// @param shrink  Optional z-coordinates (3-D form) or shrink factor in `[0, 1]`.
+/// @param s4      Optional shrink factor in 4-argument 3-D form.
 /// @param mr      Memory resource for output allocation (`nullptr` for default).
-/// @return        Column vector `k` of 1-based closed boundary vertex indices.
+/// @return        Column vector (2-D) or facet index matrix (3-D) of 1-based vertex indices.
 [[nodiscard]] NUMKIT_MATH_API Value boundary(const Value &x,
                                              const Value &y = Value(),
                                              const Value &shrink = Value(),
+                                             const Value &s4 = Value(),
                                              keel::Allocator *mr = nullptr);
 
 /// @overload
 /// @tparam N      Output arity in `[1, 2]`.
-/// @param x       Point x-coordinates or `N x 2` matrix `P`.
+/// @param x       Point x-coordinates or `N x 2` / `N x 3` matrix `P`.
 /// @param y       Optional point y-coordinates (or scalar shrink factor when `P` is passed).
-/// @param shrink  Optional shrink factor in `[0, 1]` (default `0.5`).
+/// @param shrink  Optional z-coordinates (3-D form) or shrink factor in `[0, 1]`.
+/// @param s4      Optional shrink factor in 4-argument 3-D form.
 /// @param mr      Memory resource for output allocation (`nullptr` for default).
 /// @return        Structured-binding tuple `[k]` or `[k, v]`.
 template <keel::usize N>
@@ -1070,21 +1084,33 @@ requires (N >= 1u && N <= 2u)
 [[nodiscard]] inline ValueOut<N> boundary(const Value &x,
                                           const Value &y = Value(),
                                           const Value &shrink = Value(),
+                                          const Value &s4 = Value(),
                                           keel::Allocator *mr = nullptr)
 {
     Value outBuf_[N];
-    boundary(x, y, shrink, keel::MutArrayRef<Value>(outBuf_, N), mr);
+    boundary(x, y, shrink, s4, keel::MutArrayRef<Value>(outBuf_, N), mr);
     return moveValueOut<N>(outBuf_);
 }
 
-/// @brief 2-D Delaunay triangulation (`delaunay(x, y)` or `delaunay(P)`).
-/// @param x   Point x-coordinates or `N x 2` matrix `P`.
+/// @brief 2-D or 3-D Delaunay triangulation (`delaunay(x, y[, z])` or `delaunay(P)`).
+/// @param x   Point x-coordinates or `N x 2` / `N x 3` matrix `P`.
 /// @param y   Optional point y-coordinates (`Value()` when `P` is passed).
+/// @param z   Optional point z-coordinates for 3-D tetrahedralization.
 /// @param mr  Memory resource for output allocation (`nullptr` for default).
-/// @return    `M x 3` matrix of 1-based triangle vertex indices.
+/// @return    `M x 3` triangle (2-D) or `M x 4` tetrahedron (3-D) 1-based index matrix.
 [[nodiscard]] NUMKIT_MATH_API Value delaunay(const Value &x,
                                              const Value &y = Value(),
+                                             const Value &z = Value(),
                                              keel::Allocator *mr = nullptr);
+
+/// @brief Pairwise intersection area of axis-aligned rectangles (`rectint(A, B)`).
+/// @param a   `M x 4` matrix of `[x, y, width, height]` rectangles.
+/// @param b   `N x 4` matrix of `[x, y, width, height]` rectangles.
+/// @param mr  Memory resource for output allocation (`nullptr` for default).
+/// @return    `M x N` matrix of intersection areas.
+[[nodiscard]] NUMKIT_MATH_API Value rectint(const Value &a,
+                                            const Value &b,
+                                            keel::Allocator *mr = nullptr);
 
 /// @brief N-D nearest-point search (`[k, d] = dsearchn(P, [T, ]PQ[, outval])`).
 /// @param p     Reference point matrix `P` (`M x D`).
@@ -1208,164 +1234,54 @@ requires (N >= 1u && N <= 2u)
 
 // ── Special Functions (28) ───────────────────────────────────────────────────
 
-/// @brief Airy functions and derivatives (`[w, ierr] = airy([k,] z[, scale])`).
+/// @brief Airy functions and derivatives (`w = airy([k,] z[, scale])`).
 /// @param kOrZ   Derivative/kind index `0..3` when @p z is provided, or input array `z` for 1-arg form.
 /// @param z      Input array `z` (unset in 1-arg form).
 /// @param scale  Optional scaling flag `0` (unscaled, default) or `1` (exponentially scaled).
-/// @param outs   Output slice (`[w]` or `[w, ierr]`).
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void airy(const Value &kOrZ, const Value &z, const Value &scale, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
-/// @overload
-/// @param kOrZ   Derivative/kind index `0..3` or input array `z`.
-/// @param z      Optional input array `z`.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Primary Airy function result @ref Value.
-[[nodiscard]] inline Value airy(const Value &kOrZ, const Value &z = Value(), const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value out; airy(kOrZ, z, scale, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
-/// @brief Typed multi-output @ref airy returning `[w]` or `[w, ierr]`.
-/// @tparam N     Output arity (`1..2`).
-/// @param kOrZ   Derivative/kind index `0..3` or input array `z`.
-/// @param z      Optional input array `z`.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> airy(const Value &kOrZ, const Value &z = Value(), const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; airy(kOrZ, z, scale, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+/// @return       Airy function result @ref Value.
+[[nodiscard]] NUMKIT_MATH_API Value airy(const Value &kOrZ, const Value &z = Value(), const Value &scale = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Hankel function of the third kind (`[w, ierr] = besselh(nu, [k,] z[, scale])`).
+/// @brief Hankel function of the third kind (`w = besselh(nu, [k,] z[, scale])`).
 /// @param nu     Order of the Hankel function.
 /// @param kOrZ   Hankel kind (`1` or `2`) when @p z is provided, or input `z` when 2-arg form.
 /// @param z      Input argument `z` (unset in 2-arg form).
 /// @param scale  Optional scaling flag `0` or `1`.
-/// @param outs   Output slice (`[w]` or `[w, ierr]`).
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void besselh(const Value &nu, const Value &kOrZ, const Value &z, const Value &scale, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
-/// @overload
-/// @param nu     Order of the Hankel function.
-/// @param kOrZ   Hankel kind (`1` or `2`) or input `z`.
-/// @param z      Optional input argument `z`.
-/// @param scale  Optional scaling flag `0` or `1`.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Complex Hankel function values.
-[[nodiscard]] inline Value besselh(const Value &nu, const Value &kOrZ, const Value &z = Value(), const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value out; besselh(nu, kOrZ, z, scale, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
-/// @brief Typed multi-output @ref besselh returning `[w]` or `[w, ierr]`.
-/// @tparam N     Output arity (`1..2`).
-/// @param nu     Order of the Hankel function.
-/// @param kOrZ   Hankel kind (`1` or `2`) or input `z`.
-/// @param z      Optional input argument `z`.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> besselh(const Value &nu, const Value &kOrZ, const Value &z = Value(), const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; besselh(nu, kOrZ, z, scale, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] NUMKIT_MATH_API Value besselh(const Value &nu, const Value &kOrZ, const Value &z = Value(), const Value &scale = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Modified Bessel function of the first kind (`[w, ierr] = besseli(nu, z[, scale])`).
+/// @brief Modified Bessel function of the first kind (`w = besseli(nu, z[, scale])`).
 /// @param nu     Order of the modified Bessel function.
 /// @param z      Input argument array or scalar.
 /// @param scale  Optional scaling flag `0` or `1` (scales by `exp(-|Re(z)|)`).
-/// @param outs   Output slice (`[w]` or `[w, ierr]`).
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void besseli(const Value &nu, const Value &z, const Value &scale, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
-/// @overload
-/// @param nu     Order of the modified Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Modified Bessel function values `I_nu(z)`.
-[[nodiscard]] inline Value besseli(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value out; besseli(nu, z, scale, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
-/// @brief Typed multi-output @ref besseli returning `[w]` or `[w, ierr]`.
-/// @tparam N     Output arity (`1..2`).
-/// @param nu     Order of the modified Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> besseli(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; besseli(nu, z, scale, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] NUMKIT_MATH_API Value besseli(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Bessel function of the first kind (`[w, ierr] = besselj(nu, z[, scale])`).
-/// @param nu     Order of the Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param outs   Output slice (`[w]` or `[w, ierr]`).
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void besselj(const Value &nu, const Value &z, const Value &scale, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
-/// @overload
+/// @brief Bessel function of the first kind (`w = besselj(nu, z[, scale])`).
 /// @param nu     Order of the Bessel function.
 /// @param z      Input argument array or scalar.
 /// @param scale  Optional scaling flag `0` or `1`.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Bessel function values `J_nu(z)`.
-[[nodiscard]] inline Value besselj(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value out; besselj(nu, z, scale, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
-/// @brief Typed multi-output @ref besselj returning `[w]` or `[w, ierr]`.
-/// @tparam N     Output arity (`1..2`).
-/// @param nu     Order of the Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> besselj(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; besselj(nu, z, scale, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] NUMKIT_MATH_API Value besselj(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Modified Bessel function of the second kind (`[w, ierr] = besselk(nu, z[, scale])`).
+/// @brief Modified Bessel function of the second kind (`w = besselk(nu, z[, scale])`).
 /// @param nu     Order of the modified Bessel function.
 /// @param z      Input argument array or scalar.
 /// @param scale  Optional scaling flag `0` or `1` (scales by `exp(z)`).
-/// @param outs   Output slice (`[w]` or `[w, ierr]`).
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void besselk(const Value &nu, const Value &z, const Value &scale, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
-/// @overload
-/// @param nu     Order of the modified Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Modified Bessel function values `K_nu(z)`.
-[[nodiscard]] inline Value besselk(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value out; besselk(nu, z, scale, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
-/// @brief Typed multi-output @ref besselk returning `[w]` or `[w, ierr]`.
-/// @tparam N     Output arity (`1..2`).
-/// @param nu     Order of the modified Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> besselk(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; besselk(nu, z, scale, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] NUMKIT_MATH_API Value besselk(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr);
 
-/// @brief Bessel function of the second kind (`[w, ierr] = bessely(nu, z[, scale])`).
-/// @param nu     Order of the Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param outs   Output slice (`[w]` or `[w, ierr]`).
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-NUMKIT_MATH_API void bessely(const Value &nu, const Value &z, const Value &scale, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
-/// @overload
+/// @brief Bessel function of the second kind (`w = bessely(nu, z[, scale])`).
 /// @param nu     Order of the Bessel function.
 /// @param z      Input argument array or scalar.
 /// @param scale  Optional scaling flag `0` or `1`.
 /// @param mr     Memory resource for output allocation (`nullptr` for process default).
 /// @return       Bessel function values `Y_nu(z)`.
-[[nodiscard]] inline Value bessely(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value out; bessely(nu, z, scale, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
-/// @brief Typed multi-output @ref bessely returning `[w]` or `[w, ierr]`.
-/// @tparam N     Output arity (`1..2`).
-/// @param nu     Order of the Bessel function.
-/// @param z      Input argument array or scalar.
-/// @param scale  Optional scaling flag `0` or `1`.
-/// @param mr     Memory resource for output allocation (`nullptr` for process default).
-/// @return       Structured-binding tuple of @p N @ref Value results.
-template <keel::usize N> requires (N >= 1u && N <= 2u)
-[[nodiscard]] inline ValueOut<N> bessely(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr)
-{ Value outBuf_[N]; bessely(nu, z, scale, keel::MutArrayRef<Value>(outBuf_, N), mr); return moveValueOut<N>(outBuf_); }
+[[nodiscard]] NUMKIT_MATH_API Value bessely(const Value &nu, const Value &z, const Value &scale = Value(), keel::Allocator *mr = nullptr);
 
 /// @brief Beta function (`B(z, w) = Gamma(z) * Gamma(w) / Gamma(z + w)`).
 /// @param z   First operand.
@@ -2669,6 +2585,12 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param dim  1-based dimension (`-1` for first non-singleton).
 /// @param mr   Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value unwrap(const Value &p, keel::f64 tol = keel::kPi, keel::i32 dim = -1, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param p    Phase array in radians.
+/// @param tol  Jump threshold scalar Value (`[]` for default `pi`).
+/// @param dim  Optional 1-based dimension scalar Value.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value unwrap(const Value &p, const Value &tol, const Value &dim = Value(), keel::Allocator *mr = nullptr);
 /// @brief Check whether array stores purely real values (`isreal(x)`).
 /// @param x   Input array.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
@@ -2684,6 +2606,11 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param type  Optional `"decimals"` or `"significant"` selector.
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value round(const Value &x, const Value &n, const Value &type = Value(), keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x     Input array.
+/// @param opts  Optional rounding digits, mode flag, and `TieBreaker` Name-Value options.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value round(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr = nullptr);
 /// @brief Round to `n` decimals or significant digits (`roundN(x, n, significant)`).
 /// @param x            Input array.
 /// @param n            Digit count.
@@ -3693,6 +3620,11 @@ template <keel::usize N> requires (N == 1u)
 /// @param x   Input numeric array or class name Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value eps(const Value &x, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param x      Option tag (`"like"`).
+/// @param proto  Prototype array whose floating-point class matches the result.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value eps(const Value &x, const Value &proto, keel::Allocator *mr = nullptr);
 /// @brief Smallest positive normalized floating-point value (`realmin([className])`).
 /// @param className  Floating-point class name (default `"double"`).
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
@@ -3701,6 +3633,11 @@ template <keel::usize N> requires (N == 1u)
 /// @param t   Optional class name Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value realmin(const Value &t, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t      Option tag (`"like"`).
+/// @param proto  Prototype floating-point array.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realmin(const Value &t, const Value &proto, keel::Allocator *mr = nullptr);
 /// @brief Largest finite floating-point value (`realmax([className])`).
 /// @param className  Floating-point class name (default `"double"`).
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
@@ -3709,6 +3646,11 @@ template <keel::usize N> requires (N == 1u)
 /// @param t   Optional class name Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value realmax(const Value &t, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t      Option tag (`"like"`).
+/// @param proto  Prototype floating-point array.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value realmax(const Value &t, const Value &proto, keel::Allocator *mr = nullptr);
 /// @brief Smallest value of integer class (`intmin([className])`).
 /// @param className  Integer class name (default `"int32"`).
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
@@ -3717,6 +3659,11 @@ template <keel::usize N> requires (N == 1u)
 /// @param t   Optional integer class name Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value intmin(const Value &t, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t      Option tag (`"like"`).
+/// @param proto  Prototype integer array.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value intmin(const Value &t, const Value &proto, keel::Allocator *mr = nullptr);
 /// @brief Largest value of integer class (`intmax([className])`).
 /// @param className  Integer class name (default `"int32"`).
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
@@ -3725,6 +3672,11 @@ template <keel::usize N> requires (N == 1u)
 /// @param t   Optional integer class name Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value intmax(const Value &t, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t      Option tag (`"like"`).
+/// @param proto  Prototype integer array.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value intmax(const Value &t, const Value &proto, keel::Allocator *mr = nullptr);
 /// @brief Largest consecutive floating-point integer (`flintmax([className])`).
 /// @param className  Floating-point class name (default `"double"`).
 /// @param mr         Memory resource for output allocation (`nullptr` for process default).
@@ -3733,6 +3685,11 @@ template <keel::usize N> requires (N == 1u)
 /// @param t   Optional class name Value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value flintmax(const Value &t, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param t      Option tag (`"like"`).
+/// @param proto  Prototype floating-point array.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value flintmax(const Value &t, const Value &proto, keel::Allocator *mr = nullptr);
 
 /// @brief Test whether structure contains field (`isfield(s, field)`).
 /// @param s      Structure array.
@@ -4390,6 +4347,10 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param x   Input sparse or dense matrix.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value spones(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Sparse matrix from `[i, j, re(, im)]` matrix (`spconvert(D)`).
+/// @param d   Sparse matrix or 3/4-column dense triplet table.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value spconvert(const Value &d, keel::Allocator *mr = nullptr);
 /// @brief Allocate space for sparse matrix (`spalloc(m, n, nzmax)`).
 /// @param m      Row count.
 /// @param n      Column count.

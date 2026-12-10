@@ -16,8 +16,7 @@
 
 namespace numkit::math {
 
-void airy(const Value &kOrZ, const Value &z, const Value &scale,
-          keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+Value airy(const Value &kOrZ, const Value &z, const Value &scale, keel::Allocator *mr)
 {
     keel::i32 k = 0;
     const Value *zPtr = &kOrZ;
@@ -28,11 +27,10 @@ void airy(const Value &kOrZ, const Value &z, const Value &scale,
         zPtr = &z;
         doScale = detail::msParseScaleFlag(scale, 3, "airy");
     }
-    detail::msEmitWithIerr(detail::msEvalAiry(*zPtr, k, doScale, mr), outs, mr);
+    return detail::msEvalAiry(*zPtr, k, doScale, mr);
 }
 
-void besselh(const Value &nu, const Value &kOrZ, const Value &z, const Value &scale,
-             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+Value besselh(const Value &nu, const Value &kOrZ, const Value &z, const Value &scale, keel::Allocator *mr)
 {
     keel::i32 k = 1;
     const Value *zPtr = &kOrZ;
@@ -46,61 +44,74 @@ void besselh(const Value &nu, const Value &kOrZ, const Value &z, const Value &sc
     const stem::specfun::HankelKind hk = (k == 1)
         ? stem::specfun::HankelKind::First
         : stem::specfun::HankelKind::Second;
-    Value w = detail::msBroadcastBinary<true>(
-        nu, *zPtr, "besselh", "nu", "Z",
-        [hk, doScale](keel::f64 n, keel::f64 xv) {
-            return stem::specfun::besselh(n, xv, hk, doScale);
+    return detail::msBroadcastRealNuComplexZ(
+        nu, *zPtr, "besselh", false,
+        [hk, doScale](keel::f64 n, keel::c64 zv) {
+            return stem::specfun::besselh_c64(n, zv, hk, doScale);
         },
         mr);
-    detail::msEmitWithIerr(keel::move(w), outs, mr);
 }
 
-void besseli(const Value &nu, const Value &z, const Value &scale,
-             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+Value besseli(const Value &nu, const Value &z, const Value &scale, keel::Allocator *mr)
 {
     const bool doScale = detail::msParseScaleFlag(scale, 3, "besseli");
-    Value w = detail::msBroadcastBinary(
-        nu, z, "besseli", "nu", "Z",
-        [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::besseli(n, xv, doScale); },
-        mr);
-    detail::msEmitWithIerr(keel::move(w), outs, mr);
+    return (z.isComplex() || detail::msHasNegativeReal(z))
+        ? detail::msBroadcastRealNuComplexZ(
+              nu, z, "besseli", true,
+              [doScale](keel::f64 n, keel::c64 zv) { return stem::specfun::besseli_c64(n, zv, doScale); },
+              mr)
+        : detail::msBroadcastBinary(
+              nu, z, "besseli", "nu", "Z",
+              [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::besseli(n, xv, doScale); },
+              mr);
 }
 
-void besselj(const Value &nu, const Value &z, const Value &scale,
-             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+Value besselj(const Value &nu, const Value &z, const Value &scale, keel::Allocator *mr)
 {
     const bool doScale = detail::msParseScaleFlag(scale, 3, "besselj");
-    Value w = detail::msBroadcastBinary(
-        nu, z, "besselj", "nu", "Z",
-        [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::besselj(n, xv, doScale); },
-        mr);
-    detail::msEmitWithIerr(keel::move(w), outs, mr);
+    return (z.isComplex() || detail::msHasNegativeReal(z))
+        ? detail::msBroadcastRealNuComplexZ(
+              nu, z, "besselj", true,
+              [doScale](keel::f64 n, keel::c64 zv) { return stem::specfun::besselj_c64(n, zv, doScale); },
+              mr)
+        : detail::msBroadcastBinary(
+              nu, z, "besselj", "nu", "Z",
+              [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::besselj(n, xv, doScale); },
+              mr);
 }
 
-void besselk(const Value &nu, const Value &z, const Value &scale,
-             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+Value besselk(const Value &nu, const Value &z, const Value &scale, keel::Allocator *mr)
 {
     const bool doScale = detail::msParseScaleFlag(scale, 3, "besselk");
-    Value w = detail::msBroadcastBinary(
-        nu, z, "besselk", "nu", "Z",
-        [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::besselk(n, xv, doScale); },
-        mr);
-    detail::msEmitWithIerr(keel::move(w), outs, mr);
+    return (z.isComplex() || detail::msHasNegativeReal(z))
+        ? detail::msBroadcastRealNuComplexZ(
+              nu, z, "besselk", true,
+              [doScale](keel::f64 n, keel::c64 zv) { return stem::specfun::besselk_c64(n, zv, doScale); },
+              mr)
+        : detail::msBroadcastBinary(
+              nu, z, "besselk", "nu", "Z",
+              [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::besselk(n, xv, doScale); },
+              mr);
 }
 
-void bessely(const Value &nu, const Value &z, const Value &scale,
-             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+Value bessely(const Value &nu, const Value &z, const Value &scale, keel::Allocator *mr)
 {
     const bool doScale = detail::msParseScaleFlag(scale, 3, "bessely");
-    Value w = detail::msBroadcastBinary(
-        nu, z, "bessely", "nu", "Z",
-        [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::bessely(n, xv, doScale); },
-        mr);
-    detail::msEmitWithIerr(keel::move(w), outs, mr);
+    return (z.isComplex() || detail::msHasNegativeReal(z))
+        ? detail::msBroadcastRealNuComplexZ(
+              nu, z, "bessely", true,
+              [doScale](keel::f64 n, keel::c64 zv) { return stem::specfun::bessely_c64(n, zv, doScale); },
+              mr)
+        : detail::msBroadcastBinary(
+              nu, z, "bessely", "nu", "Z",
+              [doScale](keel::f64 n, keel::f64 xv) { return stem::specfun::bessely(n, xv, doScale); },
+              mr);
 }
 
 Value beta(const Value &z, const Value &w, keel::Allocator *mr)
 {
+    detail::msRequireNonNegative(z, "beta", "Z", 1);
+    detail::msRequireNonNegative(w, "beta", "W", 2);
     return detail::msBroadcastBinary(
         z, w, "beta", "Z", "W",
         [](keel::f64 zz, keel::f64 ww) { return stem::specfun::beta(zz, ww); },
@@ -109,6 +120,8 @@ Value beta(const Value &z, const Value &w, keel::Allocator *mr)
 
 Value betaln(const Value &z, const Value &w, keel::Allocator *mr)
 {
+    detail::msRequireNonNegative(z, "betaln", "Z", 1);
+    detail::msRequireNonNegative(w, "betaln", "W", 2);
     return detail::msBroadcastBinary(
         z, w, "betaln", "Z", "W",
         [](keel::f64 zz, keel::f64 ww) { return stem::specfun::betaln(zz, ww); },
@@ -117,6 +130,9 @@ Value betaln(const Value &z, const Value &w, keel::Allocator *mr)
 
 Value betainc(const Value &x, const Value &z, const Value &w, const Value &tail, keel::Allocator *mr)
 {
+    detail::msRequireUnitInterval(x, "betainc", "X", 1);
+    detail::msRequireNonNegative(z, "betainc", "Z", 2);
+    detail::msRequireNonNegative(w, "betainc", "W", 3);
     const keel::usize tailIdx = detail::msParseTail(tail, 4, "betainc", false);
     if (tailIdx == 1u) {
         return detail::msBroadcastTernary(
@@ -132,6 +148,9 @@ Value betainc(const Value &x, const Value &z, const Value &w, const Value &tail,
 
 Value betaincinv(const Value &y, const Value &z, const Value &w, const Value &tail, keel::Allocator *mr)
 {
+    detail::msRequireUnitInterval(y, "betaincinv", "Y", 1);
+    detail::msRequireNonNegative(z, "betaincinv", "Z", 2);
+    detail::msRequireNonNegative(w, "betaincinv", "W", 3);
     const keel::usize tailIdx = detail::msParseTail(tail, 4, "betaincinv", false);
     if (tailIdx == 1u) {
         return detail::msBroadcastTernary(
@@ -148,6 +167,7 @@ Value betaincinv(const Value &y, const Value &z, const Value &w, const Value &ta
 void ellipj(const Value &u, const Value &m, const Value &tol,
             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    detail::msRequireUnitInterval(m, "ellipj", "M", 2);
     const keel::f64 tolVal = detail::msParseTol(tol, 3, "ellipj");
     if (outs.empty()) return;
     outs[0] = detail::msBroadcastBinary(
@@ -170,6 +190,7 @@ void ellipj(const Value &u, const Value &m, const Value &tol,
 
 void ellipke(const Value &m, const Value &tol, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
+    detail::msRequireUnitInterval(m, "ellipke", "M", 1);
     const keel::f64 tolVal = detail::msParseTol(tol, 2, "ellipke");
     if (outs.empty()) return;
     outs[0] = detail::msMapRealUnary(
@@ -226,7 +247,7 @@ Value erfcinv(const Value &x, keel::Allocator *mr)
 
 Value expint(const Value &x, keel::Allocator *mr)
 {
-    return detail::msMapRealUnary(x, "expint", [](keel::f64 v) { return stem::specfun::expint(v); }, mr);
+    return detail::msEvalExpint(x, mr);
 }
 
 Value gamma(const Value &x, keel::Allocator *mr)
@@ -241,6 +262,7 @@ Value gamma(const Value &x, keel::Allocator *mr)
 
 Value gammaln(const Value &x, keel::Allocator *mr)
 {
+    detail::msRequireNonNegative(x, "gammaln", "X", 1);
     return detail::msDispatchSimdUnary(
         x, "gammaln",
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { stem::specfun::gammaln(in, out, n); },
@@ -251,6 +273,8 @@ Value gammaln(const Value &x, keel::Allocator *mr)
 
 Value gammainc(const Value &x, const Value &a, const Value &tail, keel::Allocator *mr)
 {
+    detail::msRequireNonNegative(x, "gammainc", "X", 1);
+    detail::msRequireNonNegative(a, "gammainc", "A", 2);
     const keel::usize tailIdx = detail::msParseTail(tail, 3, "gammainc", true);
     if (tailIdx == 1u) {
         return detail::msBroadcastBinary(
@@ -274,6 +298,8 @@ Value gammainc(const Value &x, const Value &a, const Value &tail, keel::Allocato
 
 Value gammaincinv(const Value &y, const Value &a, const Value &tail, keel::Allocator *mr)
 {
+    detail::msRequireUnitInterval(y, "gammaincinv", "Y", 1);
+    detail::msRequireNonNegative(a, "gammaincinv", "A", 2);
     const keel::usize tailIdx = detail::msParseTail(tail, 3, "gammaincinv", false);
     if (tailIdx == 1u) {
         return detail::msBroadcastBinary(
@@ -302,12 +328,13 @@ Value legendre(const Value &n, const Value &x, const Value &normalize, keel::All
 Value psi(const Value &kOrX, const Value &x, keel::Allocator *mr)
 {
     if (x.isUnset()) {
+        detail::msRequireNonNegative(kOrX, "psi", "X", 1);
         return detail::msMapRealUnary(kOrX, "psi", [](keel::f64 v) { return stem::specfun::psi(v); }, mr);
     }
     const keel::f64 kv = argcheck::expectedReal(kOrX, 1, "k", "psi");
     const keel::i32 k = argcheck::expectedInteger(kv, 1, "k", "psi");
     argcheck::expectedNonNegative(kv, 1, "k", "psi");
-    detail::msValidateReal(x, "psi", "X", 2);
+    detail::msRequireNonNegative(x, "psi", "X", 2);
     return numkit::mapUnaryDouble(
         x, [k](keel::f64 v) { return stem::specfun::psi(k, v); }, mr, true);
 }

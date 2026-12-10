@@ -201,6 +201,7 @@ endif()
 add_library(numkit_math STATIC
     src/poly.cpp
     src/interp.cpp
+    src/interp_grid.cpp
     src/interp_extra.cpp
     src/quad.cpp
     src/geom.cpp

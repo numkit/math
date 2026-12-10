@@ -252,113 +252,63 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
     }
 }
 
-inline void mg_checkBoolScalar(const Value &v, keel::i32 argNum, keel::StringRef argName,
-                               keel::StringRef fn)
+inline Value mq_evalIntegral3VariableBounds(FnHandle fn, keel::f64 a, keel::f64 b,
+                                            const Value &cArg, const Value &dArg,
+                                            const Value &eArg, const Value &fArg,
+                                            keel::f64 absTol, keel::f64 relTol,
+                                            PluginContext *ctx, keel::Allocator *mr)
 {
-    if (v.isLogical()) {
-        if (!v.isScalar()) {
-            throw Error(keel::format("{}: input {} ({}) must be a logical or 0/1 scalar", fn, argNum, argName),
-                        0, 0, fn, "", keel::format("numkit:{}:{}NotScalar", fn, argName));
-        }
-        return;
-    }
-    argcheck::expectedFlag01(argcheck::expectedReal(v, argNum, argName, fn), argNum, argName, fn);
-}
+    const bool cIsFn = cArg.isFuncHandle();
+    const bool dIsFn = dArg.isFuncHandle();
+    const bool eIsFn = eArg.isFuncHandle();
+    const bool fIsFn = fArg.isFuncHandle();
+    const keel::f64 cScalar = cIsFn ? 0.0 : mq_finiteRealScalar(cArg, 4, "c", "integral3", "badBounds");
+    const keel::f64 dScalar = dIsFn ? 0.0 : mq_finiteRealScalar(dArg, 5, "d", "integral3", "badBounds");
+    const keel::f64 eScalar = eIsFn ? 0.0 : mq_finiteRealScalar(eArg, 6, "e", "integral3", "badBounds");
+    const keel::f64 fScalar = fIsFn ? 0.0 : mq_finiteRealScalar(fArg, 7, "f", "integral3", "badBounds");
+    if (a == b) return Value::scalar(0.0, mr);
 
-inline Value mg_iota1Based(keel::usize n, keel::Allocator *mr)
-{
-    Value out = Value::matrixUninit(n, 1u, ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
-    for (keel::usize i = 0u; i < n; ++i) dst[i] = keel::as<keel::f64>(i + 1u);
+    const MqPluginFnBridge cBridge{ctx, &cArg};
+    const MqPluginFnBridge dBridge{ctx, &dArg};
+    const MqPluginFnBridge eBridge{ctx, &eArg};
+    const MqPluginFnBridge fBridge{ctx, &fArg};
+    const keel::f64 spanX = keel::max(1.0, keel::abs(b - a));
+    const keel::f64 midAbs = (absTol > 0.0) ? keel::max(1e-14, (0.25 * absTol) / spanX) : 0.0;
+    const keel::f64 midRel = (relTol > 0.0) ? (0.25 * relTol) : 0.0;
+    bool sawComplex = false;
+
+    auto outerFn = [&](keel::f64 xv) -> keel::c64 {
+        bool dummy = false;
+        Value xVal = Value::scalar(xv, mr);
+        const keel::ArrayRef<Value> xArr(&xVal, 1u);
+        const keel::f64 yLo = cIsFn ? mq_evalArgsScalar(cBridge, xArr, dummy, mr).real() : cScalar;
+        const keel::f64 yHi = dIsFn ? mq_evalArgsScalar(dBridge, xArr, dummy, mr).real() : dScalar;
+        if (!keel::is_finite(yLo) || !keel::is_finite(yHi)) return keel::c64(keel::kNaN, keel::kNaN);
+        if (yLo == yHi) return keel::c64(0.0, 0.0);
+        const keel::f64 spanY = keel::max(1.0, keel::abs(yHi - yLo));
+        const keel::f64 innerAbs = (midAbs > 0.0) ? keel::max(1e-15, (0.25 * midAbs) / spanY) : 0.0;
+        const keel::f64 innerRel = (midRel > 0.0) ? (0.25 * midRel) : 0.0;
+        auto midFn = [&](keel::f64 yv) -> keel::c64 {
+            Value xy[2] = {Value::scalar(xv, mr), Value::scalar(yv, mr)};
+            const keel::ArrayRef<Value> xyArr(xy, 2u);
+            const keel::f64 zLo = eIsFn ? mq_evalArgsScalar(eBridge, xyArr, dummy, mr).real() : eScalar;
+            const keel::f64 zHi = fIsFn ? mq_evalArgsScalar(fBridge, xyArr, dummy, mr).real() : fScalar;
+            if (!keel::is_finite(zLo) || !keel::is_finite(zHi)) return keel::c64(keel::kNaN, keel::kNaN);
+            if (zLo == zHi) return keel::c64(0.0, 0.0);
+            auto innerFn = [&](keel::f64 zv) -> keel::c64 {
+                Value xyz[3] = {Value::scalar(xv, mr), Value::scalar(yv, mr), Value::scalar(zv, mr)};
+                return mq_evalArgsScalar(fn, keel::ArrayRef<Value>(xyz, 3u), sawComplex, mr);
+            };
+            const auto ir = stem::quad::integral_err_c64(innerFn, zLo, zHi, innerAbs, innerRel, 16);
+            return ir.is_ok() ? ir->value : keel::c64(keel::kNaN, keel::kNaN);
+        };
+        const auto mres = stem::quad::integral_err_c64(midFn, yLo, yHi, midAbs, midRel, 16);
+        return mres.is_ok() ? mres->value : keel::c64(keel::kNaN, keel::kNaN);
+    };
+    const auto res = stem::quad::integral_err_c64(outerFn, a, b, absTol, relTol, 18);
+    Value out;
+    mq_emitQuadResult(res, sawComplex, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
-}
-
-inline void mg_extractXY(const Value &x, const Value &y, keel::StringRef fn, bool allowSingleMat,
-                         keel::ArenaTemp &scratch, keel::ArrayRef<keel::f64> &xv,
-                         keel::ArrayRef<keel::f64> &yv, keel::usize &nPts)
-{
-    if (allowSingleMat && y.isUnset()) {
-        argcheck::requireNumericOrLogical(x, fn, "P", 1, argcheck::Attr::Real | argcheck::Attr::Matrix2D);
-        if (x.dims().cols() != 2u) {
-            throw Error(keel::format("{}: single matrix input must have 2 columns", fn),
-                        0, 0, fn, "", keel::format("numkit:{}:invalidPoints", fn));
-        }
-        nPts = x.dims().rows();
-        const auto all = x.viewDouble(scratch);
-        xv = all.slice(0u, nPts);
-        yv = all.slice(nPts, nPts);
-        return;
-    }
-    argcheck::requireNumericOrLogical(x, fn, "x", 1, argcheck::Attr::Real);
-    argcheck::requireNumericOrLogical(y, fn, "y", 2, argcheck::Attr::Real);
-    nPts = x.numel();
-    if (y.numel() != nPts) {
-        throw Error(keel::format("{}: x and y must have the same numel", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:shape", fn));
-    }
-    xv = x.viewDouble(scratch);
-    yv = y.viewDouble(scratch);
-}
-
-inline void mg_resolveBoundaryArgs(const Value &x, const Value &y, const Value &shrinkVal,
-                                   keel::ArenaTemp &scratch, keel::ArrayRef<keel::f64> &xv,
-                                   keel::ArrayRef<keel::f64> &yv, keel::usize &nPts,
-                                   keel::f64 &shrink)
-{
-    shrink = 0.5;
-    if (x.dims().cols() == 2u && x.dims().rows() > 1u && (y.isUnset() || y.isScalar()) &&
-        shrinkVal.isUnset()) {
-        mg_extractXY(x, Value(), "boundary", true, scratch, xv, yv, nPts);
-        if (!y.isUnset()) {
-            shrink = argcheck::expectedReal(y, 2, "s", "boundary");
-            argcheck::expectedBetween(shrink, 0.0, 1.0, 2, "s", "boundary");
-        }
-        return;
-    }
-    if (y.isUnset()) {
-        throw Error("boundary: not enough input arguments", 0, 0, "boundary", "", "numkit:boundary:nargin");
-    }
-    mg_extractXY(x, y, "boundary", false, scratch, xv, yv, nPts);
-    if (!shrinkVal.isUnset()) {
-        shrink = argcheck::expectedReal(shrinkVal, 3, "s", "boundary");
-        argcheck::expectedBetween(shrink, 0.0, 1.0, 3, "s", "boundary");
-    }
-}
-
-inline void mg_resolveDsearchnArgs(const Value &p, const Value &a1, const Value &a2,
-                                   const Value &a3, const Value *&pqVal, const Value *&tVal,
-                                   bool &hasOutVal, keel::f64 &outVal)
-{
-    argcheck::requireNumericOrLogical(p, "dsearchn", "P", 1, argcheck::Attr::Real | argcheck::Attr::Matrix2D);
-    argcheck::requireNumericOrLogical(a1, "dsearchn", "a1", 2, argcheck::Attr::Real | argcheck::Attr::Matrix2D);
-    pqVal = &a1;
-    tVal = nullptr;
-    hasOutVal = false;
-    outVal = 0.0;
-    if (a2.isUnset()) {
-        if (a1.dims().cols() != p.dims().cols()) {
-            throw Error("dsearchn: PQ must match P columns", 0, 0, "dsearchn", "", "numkit:dsearchn:dimMismatch");
-        }
-        return;
-    }
-    if (a1.dims().cols() != p.dims().cols()) {
-        argcheck::requireNumericOrLogical(a2, "dsearchn", "PQ", 3, argcheck::Attr::Real | argcheck::Attr::Matrix2D);
-        tVal = &a1;
-        pqVal = &a2;
-        if (!a3.isUnset()) {
-            hasOutVal = true;
-            outVal = argcheck::expectedReal(a3, 4, "outval", "dsearchn");
-        }
-    } else {
-        if (!a3.isUnset()) {
-            throw Error("dsearchn: too many input arguments", 0, 0, "dsearchn", "", "numkit:dsearchn:maxnargin");
-        }
-        hasOutVal = true;
-        outVal = argcheck::expectedReal(a2, 3, "outval", "dsearchn");
-    }
-    if (pqVal->dims().cols() != p.dims().cols()) {
-        throw Error("dsearchn: PQ must match P columns", 0, 0, "dsearchn", "", "numkit:dsearchn:dimMismatch");
-    }
 }
 
 } // namespace numkit::math::detail

@@ -27,6 +27,50 @@ inline void msValidateReal(const Value &v, keel::StringRef fn, keel::StringRef a
     argcheck::require(v, fn, argName, argNum, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
 }
 
+inline void msValidateNumericAllowComplex(const Value &v, keel::StringRef fn, keel::StringRef argName, keel::i32 argNum)
+{
+    argcheck::require(v, fn, argName, argNum, argcheck::kNumericLogicalChar, argcheck::Attr::None);
+}
+
+inline void msRequireNonNegative(const Value &v, keel::StringRef fn, keel::StringRef argName, keel::i32 argNum)
+{
+    msValidateReal(v, fn, argName, argNum);
+    if (v.isEmpty()) return;
+    keel::ArenaTemp scratch = keel::get_scratch();
+    const auto dv = v.viewDouble(scratch);
+    for (keel::usize i = 0u; i < dv.size(); ++i) {
+        if (dv[i] < 0.0) {
+            throw Error(keel::format("{}: input {} ({}) must contain non-negative values.", fn, argNum, argName),
+                        0, 0, fn, "", keel::format("numkit:{}:domain", fn));
+        }
+    }
+}
+
+inline void msRequireUnitInterval(const Value &v, keel::StringRef fn, keel::StringRef argName, keel::i32 argNum)
+{
+    msValidateReal(v, fn, argName, argNum);
+    if (v.isEmpty()) return;
+    keel::ArenaTemp scratch = keel::get_scratch();
+    const auto dv = v.viewDouble(scratch);
+    for (keel::usize i = 0u; i < dv.size(); ++i) {
+        if (dv[i] < 0.0 || dv[i] > 1.0) {
+            throw Error(keel::format("{}: input {} ({}) must contain values in [0, 1].", fn, argNum, argName),
+                        0, 0, fn, "", keel::format("numkit:{}:domain", fn));
+        }
+    }
+}
+
+inline bool msHasNegativeReal(const Value &v)
+{
+    if (v.isEmpty() || v.isComplex()) return false;
+    keel::ArenaTemp scratch = keel::get_scratch();
+    const auto dv = v.viewDouble(scratch);
+    for (keel::usize i = 0u; i < dv.size(); ++i) {
+        if (dv[i] < 0.0) return true;
+    }
+    return false;
+}
+
 inline bool msParseScaleFlag(const Value &scale, keel::i32 argNum, keel::StringRef fn)
 {
     if (scale.isUnset()) return false;
@@ -49,35 +93,6 @@ inline keel::f64 msParseTol(const Value &tol, keel::i32 argNum, keel::StringRef 
     const keel::f64 t = argcheck::expectedReal(tol, argNum, "tol", fn);
     argcheck::expectedPositive(t, argNum, "tol", fn);
     return t;
-}
-
-inline keel::f64 msIerrF64(keel::f64 v) noexcept { return keel::is_nan(v) ? 5.0 : (keel::is_inf(v) ? 2.0 : 0.0); }
-inline keel::f64 msIerrC64(keel::c64 v) noexcept { return (keel::is_nan(v.real()) || keel::is_nan(v.imag())) ? 5.0 : ((keel::is_inf(v.real()) || keel::is_inf(v.imag())) ? 2.0 : 0.0); }
-
-inline Value msComputeIerr(const Value &w, keel::Allocator *mr)
-{
-    const keel::usize n = w.numel();
-    if (n == 0u) return Value::forDims(w.dims(), ValueType::DOUBLE, mr);
-    if (w.isScalar()) return Value::scalar(w.isComplex() ? msIerrC64(w.toComplexScalar()) : msIerrF64(w.toScalar()), mr);
-    Value out = Value::forDimsUninit(w.dims(), ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
-    if (w.isComplex()) {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto wv = w.viewComplex(scratch);
-        for (keel::usize i = 0u; i < n; ++i) dst[i] = msIerrC64(wv[i]);
-    } else {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto wv = w.viewDouble(scratch);
-        for (keel::usize i = 0u; i < n; ++i) dst[i] = msIerrF64(wv[i]);
-    }
-    return out;
-}
-
-inline void msEmitWithIerr(Value &&w, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    if (outs.empty()) return;
-    outs[0] = keel::move(w);
-    if (outs.size() >= 2u) outs[1] = msComputeIerr(outs[0], mr);
 }
 
 template <typename F32Fn, typename F64Fn, typename ScalarFn>
@@ -161,6 +176,58 @@ inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef f
     }
 }
 
+template <typename BinC64Fn>
+inline Value msBroadcastRealNuComplexZ(const Value &nu, const Value &z, keel::StringRef fnName,
+                                       bool allowRealDemotion, BinC64Fn fn, keel::Allocator *mr)
+{
+    msValidateReal(nu, fnName, "nu", 1);
+    msValidateNumericAllowComplex(z, fnName, "Z", 2);
+    const bool wantSingle = (nu.type() == ValueType::SINGLE || nu.type() == ValueType::COMPLEX_SINGLE ||
+                             z.type() == ValueType::SINGLE || z.type() == ValueType::COMPLEX_SINGLE);
+    Dims outD;
+    msBroadcastShape(nu.dims(), z.dims(), outD, fnName);
+    if (outD.numel() == 0u) {
+        return Value::forDims(outD, wantSingle ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX, mr);
+    }
+    if (outD.numel() == 1u) {
+        Value out = Value::complexScalar(fn(nu.toScalar(), z.toComplexScalar()), mr);
+        out = numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return (allowRealDemotion && !z.isComplex()) ? numkit::narrowComplexIfReal(out, mr) : out;
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto nuv = nu.viewDouble(scratch);
+    const auto zv = z.viewComplex(scratch);
+    Value out = Value::forDimsUninit(outD, ValueType::COMPLEX, mr);
+    numkit::runValueBroadcast(nuv.data(), nu.dims(), zv.data(), z.dims(), out.complexDataMut(), outD, fn);
+    out = numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return (allowRealDemotion && !z.isComplex()) ? numkit::narrowComplexIfReal(out, mr) : out;
+}
+
+inline Value msEvalExpint(const Value &x, keel::Allocator *mr)
+{
+    msValidateNumericAllowComplex(x, "expint", "X", 1);
+    const bool wantSingle = (x.type() == ValueType::SINGLE || x.type() == ValueType::COMPLEX_SINGLE);
+    if (x.isEmpty()) {
+        const ValueType vt = x.isComplex()
+            ? (wantSingle ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX)
+            : (wantSingle ? ValueType::SINGLE : ValueType::DOUBLE);
+        return Value::forDims(x.dims(), vt, mr);
+    }
+    if (!x.isComplex() && !msHasNegativeReal(x)) {
+        return numkit::mapUnaryDouble(x, [](keel::f64 v) { return stem::specfun::expint(v); }, mr, true);
+    }
+    if (x.isScalar()) {
+        Value out = Value::complexScalar(stem::specfun::expint_c64(x.toComplexScalar()), mr);
+        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto zv = x.viewComplex(scratch);
+    Value out = Value::forDimsUninit(x.dims(), ValueType::COMPLEX, mr);
+    keel::c64 *dst = out.complexDataMut();
+    for (keel::usize i = 0u; i < zv.size(); ++i) dst[i] = stem::specfun::expint_c64(zv[i]);
+    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+}
+
 template <typename TernFn>
 inline Value msBroadcastTernary(const Value &a, const Value &b, const Value &c, keel::StringRef fnName,
                                 keel::StringRef nameA, keel::StringRef nameB, keel::StringRef nameC,
@@ -225,10 +292,28 @@ inline Value msEvalCosint(const Value &x, keel::Allocator *mr)
 
 inline Value msEvalAiry(const Value &z, keel::i32 k, bool scale, keel::Allocator *mr)
 {
-    msValidateReal(z, "airy", "Z", 1);
+    msValidateNumericAllowComplex(z, "airy", "Z", 1);
     const auto ak = keel::from_underlying<stem::specfun::AiryKind>(keel::as<keel::u8>(k));
-    const bool wantSingle = (z.type() == ValueType::SINGLE);
-    if (z.isEmpty()) return Value::forDims(z.dims(), wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
+    const bool wantSingle = (z.type() == ValueType::SINGLE || z.type() == ValueType::COMPLEX_SINGLE);
+    if (z.isEmpty()) {
+        const ValueType vt = z.isComplex()
+            ? (wantSingle ? ValueType::COMPLEX_SINGLE : ValueType::COMPLEX)
+            : (wantSingle ? ValueType::SINGLE : ValueType::DOUBLE);
+        return Value::forDims(z.dims(), vt, mr);
+    }
+    if (z.isComplex()) {
+        if (z.isScalar()) {
+            return numkit::narrowDoubleToSingleIf(
+                Value::complexScalar(stem::specfun::airy_c64(z.toComplexScalar(), ak, scale), mr),
+                wantSingle, mr);
+        }
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const auto zv = z.viewComplex(scratch);
+        Value out = Value::forDimsUninit(z.dims(), ValueType::COMPLEX, mr);
+        keel::c64 *dst = out.complexDataMut();
+        for (keel::usize i = 0u; i < zv.size(); ++i) dst[i] = stem::specfun::airy_c64(zv[i], ak, scale);
+        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    }
     bool needCx = false;
     if (scale && (k == 0 || k == 1)) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -265,101 +350,6 @@ inline Value msEvalLegendre(keel::i32 n, const Value &x, stem::specfun::Legendre
         }
     }
     return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
-}
-
-inline ValueType msPickIntMathType(const Value &a, const Value &b, keel::StringRef fn)
-{
-    msValidateReal(a, fn, "A", 1);
-    msValidateReal(b, fn, "B", 2);
-    const ValueType t0 = a.type(), t1 = b.type();
-    const bool int0 = isIntegerType(t0), int1 = isIntegerType(t1);
-    if (!int0 && !int1) return ValueType::DOUBLE;
-    if (int0 && int1) {
-        if (t0 != t1) throw Error(keel::format("{}: integer inputs must have the same class.", fn), 0, 0, fn, "", keel::format("numkit:{}:mixedInt", fn));
-        return t0;
-    }
-    if (int0 && (t1 != ValueType::DOUBLE || !b.isScalar()))
-        throw Error(keel::format("{}: integer array may only combine with a scalar double.", fn), 0, 0, fn, "", keel::format("numkit:{}:badMix", fn));
-    if (int1 && (t0 != ValueType::DOUBLE || !a.isScalar()))
-        throw Error(keel::format("{}: integer array may only combine with a scalar double.", fn), 0, 0, fn, "", keel::format("numkit:{}:badMix", fn));
-    return int0 ? t0 : t1;
-}
-
-template <typename T>
-inline T msScalarToInt(const Value &v, keel::StringRef fn)
-{
-    const keel::f64 d = v.toScalar();
-    if (!keel::is_finite(d) || d != keel::floor(d))
-        throw Error(keel::format("{}: inputs must be real integers.", fn), 0, 0, fn, "", keel::format("numkit:{}:notInteger", fn));
-    if (d <= keel::as<keel::f64>(keel::Limits<T>::kMin)) return keel::Limits<T>::kMin;
-    if (d >= keel::as<keel::f64>(keel::Limits<T>::kMax)) return keel::Limits<T>::kMax;
-    return keel::as<T>(d);
-}
-
-template <typename Fn>
-inline auto msDispatchIntType(ValueType vt, Fn &&fn)
-{
-    switch (vt) {
-    case ValueType::INT8: return fn(keel::i8{});   case ValueType::INT16: return fn(keel::i16{});
-    case ValueType::INT32: return fn(keel::i32{}); case ValueType::INT64: return fn(keel::i64{});
-    case ValueType::UINT8: return fn(keel::u8{});  case ValueType::UINT16: return fn(keel::u16{});
-    case ValueType::UINT32: return fn(keel::u32{}); case ValueType::UINT64: return fn(keel::u64{});
-    default: throw Error("internal: expected integer ValueType");
-    }
-}
-
-template <typename T>
-struct MsIntPairSetup {
-    T aScalar{}, bScalar{};
-    const T *pa = nullptr, *pb = nullptr;
-    keel::usize daBuf[Dims::kMaxRank]{}, dbBuf[Dims::kMaxRank]{}, doBuf[Dims::kMaxRank]{};
-    keel::usize nda = 0u, ndb = 0u, ndo = 0u;
-    void init(const Value &a, const Value &b, ValueType rt, const Dims &outD, keel::StringRef fn, keel::ArenaTemp &scratch) {
-        auto fill = [](const Dims &d, keel::usize (&buf)[Dims::kMaxRank], keel::usize &nd) {
-            nd = keel::as<keel::usize>(d.ndim());
-            for (keel::usize i = 0u; i < nd; ++i) buf[i] = d.dim(keel::as<keel::i32>(i));
-        };
-        fill(a.dims(), daBuf, nda); fill(b.dims(), dbBuf, ndb); fill(outD, doBuf, ndo);
-        if constexpr (keel::IsSame<T, keel::f64>) {
-            pa = a.viewDouble(scratch).data(); pb = b.viewDouble(scratch).data();
-        } else {
-            pa = (a.type() == rt) ? a.data<T>() : (aScalar = msScalarToInt<T>(a, fn), &aScalar);
-            pb = (b.type() == rt) ? b.data<T>() : (bScalar = msScalarToInt<T>(b, fn), &bScalar);
-        }
-    }
-};
-
-template <typename T>
-inline Value msRunIntGcdOrLcm(const Value &a, const Value &b, ValueType rt, const Dims &outD,
-                              bool isLcm, keel::StringRef fn, keel::Allocator *mr)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    MsIntPairSetup<T> s;
-    s.init(a, b, rt, outD, fn, scratch);
-    Value out = Value::forDimsUninit(outD, rt, mr);
-    const keel::Error err = isLcm
-        ? stem::specfun::lcm_broadcast<T>(s.pa, {s.daBuf, s.nda}, s.pb, {s.dbBuf, s.ndb}, out.dataMut<T>(), {s.doBuf, s.ndo})
-        : stem::specfun::gcd_broadcast<T>(s.pa, {s.daBuf, s.nda}, s.pb, {s.dbBuf, s.ndb}, out.dataMut<T>(), {s.doBuf, s.ndo});
-    if (!err.is_ok()) throw Error(keel::format("{}: inputs must be real integers.", fn), 0, 0, fn, "", keel::format("numkit:{}:notInteger", fn));
-    return out;
-}
-
-template <typename T>
-inline void msRunExtGcd(const Value &a, const Value &b, ValueType rt, const Dims &outD,
-                        keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    MsIntPairSetup<T> s;
-    s.init(a, b, rt, outD, "gcd", scratch);
-    const bool wantV = outs.size() >= 3u;
-    Value gOut = Value::forDimsUninit(outD, rt, mr), uOut = Value::forDimsUninit(outD, rt, mr);
-    Value vOut = wantV ? Value::forDimsUninit(outD, rt, mr) : Value();
-    if (!stem::specfun::ext_gcd_broadcast<T>(s.pa, {s.daBuf, s.nda}, s.pb, {s.dbBuf, s.ndb},
-            gOut.dataMut<T>(), uOut.dataMut<T>(), wantV ? vOut.dataMut<T>() : nullptr, {s.doBuf, s.ndo}).is_ok()) {
-        throw Error("gcd: inputs must be real integers.", 0, 0, "gcd", "", "numkit:gcd:notInteger");
-    }
-    outs[0] = keel::move(gOut); outs[1] = keel::move(uOut);
-    if (wantV) outs[2] = keel::move(vOut);
 }
 
 } // namespace numkit::math::detail

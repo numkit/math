@@ -4,6 +4,7 @@
 // allunique, numunique, ismembertol, uniquetol.
 
 #include "math_data_internal.hpp"
+#include "sets_internal.hpp"
 #include <numkit/math.hpp>
 
 #include <keel/arena.h>
@@ -145,7 +146,9 @@ void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> o
     if (a.isComplex() || b.isComplex()) {
         const auto av = a.viewComplex(scratch), bv = b.viewComplex(scratch);
         const auto out = stem::stats::set_op_c64(av, bv, op, stable, scratch.allocator());
-        Value res = Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
+        Value res = out.empty()
+            ? detail::mdEmptyBinarySetVec(aIn, bIn, op, asCol, ValueType::DOUBLE, mr)
+            : Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
         outs[0] = detail::mdNarrowSetOp(keel::move(res), outType, mr);
         if (outs.size() >= 2u) {
             const auto idx = stem::stats::set_op_indices_c64(op, av, bv, out.as_ref(), outs.size() >= 3u, scratch.allocator());
@@ -157,27 +160,15 @@ void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> o
 
     const auto av = a.viewDouble(scratch), bv = b.viewDouble(scratch);
     const auto out = stem::stats::set_op_f64(av, bv, op, stable, scratch.allocator());
-    Value res = out.empty() ? Value::matrix(0u, 0u, ValueType::DOUBLE, mr)
-                            : Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
+    Value res = out.empty()
+        ? detail::mdEmptyBinarySetVec(aIn, bIn, op, asCol, ValueType::DOUBLE, mr)
+        : Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
     if (outs.size() >= 2u) {
         const auto idx = stem::stats::set_op_indices_f64(op, av, bv, out.as_ref(), outs.size() >= 3u, scratch.allocator());
         outs[1] = Value::fromCol(idx.ia_1based.as_ref(), mr);
         if (outs.size() >= 3u && op != stem::stats::BinarySetOp::Diff) outs[2] = Value::fromCol(idx.ib_1based.as_ref(), mr);
     }
     outs[0] = numkit::narrowDoubleToType(keel::move(res), outType, mr);
-}
-
-keel::f64 parseTolArg(keel::ArrayRef<Value> opts, const char *fn, keel::i32 argPos)
-{
-    if (opts.empty()) return 1e-6;
-    if (opts.size() > 1u)
-        argcheck::checkNargin(argPos - 1 + keel::as<keel::i32>(opts.size()), 1u, keel::as<keel::usize>(argPos), fn);
-    if (opts[0].isEmpty()) return 1e-6;
-    const keel::f64 tol = argcheck::expectedReal(opts[0], argPos, "tol", fn);
-    argcheck::expectedNonNegative(tol, argPos, "tol", fn);
-    if (!keel::is_finite(tol))
-        throw Error(keel::format("{}: tol must be finite", fn), 0, 0, fn, "", keel::format("numkit:{}:tolNotFinite", fn));
-    return tol;
 }
 
 } // namespace
@@ -374,18 +365,51 @@ void ismembertol(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> opts,
     if (outs.empty()) return;
     argcheck::requireNumericOrLogical(aIn, "ismembertol", "A", 1, argcheck::Attr::Real);
     argcheck::requireNumericOrLogical(bIn, "ismembertol", "B", 2, argcheck::Attr::Real);
-    const keel::f64 tol = parseTolArg(opts, "ismembertol", 3);
-    const keel::usize na = aIn.numel();
-    Value tf = Value::like(aIn, ValueType::LOGICAL, mr);
-    Value loc = (outs.size() >= 2u) ? Value::like(aIn, ValueType::DOUBLE, mr) : Value();
-    keel::MutArrayRef<keel::f64> loRef = (outs.size() >= 2u && na > 0u) ? keel::MutArrayRef<keel::f64>(loc.doubleDataMut(), na) : keel::MutArrayRef<keel::f64>{};
-    if (na > 0u) {
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        stem::stats::ismembertol_f64(aIn.viewDouble(scratch), bIn.viewDouble(scratch), tol,
-                                     keel::MutArrayRef<keel::u8>(tf.logicalDataMut(), na), loRef);
+    const keel::f64 defaultTol =
+        (aIn.type() == ValueType::SINGLE && bIn.type() == ValueType::SINGLE) ? 1e-3 : 1e-6;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::f64> dsBuf(scratch.allocator());
+    keel::f64 tol = defaultTol;
+    stem::stats::TolSetOptions tolOpts;
+    detail::mdParseTolSetOpts(opts, "ismembertol", 3, defaultTol, aIn.dims().cols(), !aIn.isEmpty(), dsBuf, tol, tolOpts);
+
+    if (tolOpts.by_rows) {
+        if (aIn.dims().ndim() > 2 || bIn.dims().ndim() > 2)
+            throw Error("ismembertol: 'ByRows' inputs must be 2-D matrices", 0, 0, "ismembertol", "", "numkit:ismembertol:rowsND");
+        if (!aIn.isEmpty() && !bIn.isEmpty() && aIn.dims().cols() != bIn.dims().cols())
+            throw Error("ismembertol: 'ByRows' inputs must have the same number of columns", 0, 0, "ismembertol", "", "numkit:ismembertol:rowsCols");
     }
+
+    const Dims outD = tolOpts.by_rows ? Dims(aIn.dims().rows(), 1u) : aIn.dims();
+    if (outD.numel() == 0u) {
+        outs[0] = Value::forDims(outD, ValueType::LOGICAL, mr);
+        if (outs.size() >= 2u) {
+            outs[1] = tolOpts.output_all_indices
+                ? detail::mdBuildTolAllIndicesCell(outD, {}, {}, mr)
+                : Value::forDims(outD, ValueType::DOUBLE, mr);
+        }
+        return;
+    }
+
+    const Value a = numkit::widenToFloat64(aIn, mr);
+    const Value b = numkit::widenToFloat64(bIn, mr);
+    const auto res = stem::stats::ismembertol_opts_f64(
+        a.viewDouble(scratch), aIn.dims().rows(), aIn.dims().cols(),
+        b.viewDouble(scratch), bIn.dims().rows(), bIn.dims().cols(),
+        tol, tolOpts, outs.size() >= 2u, scratch.allocator());
+
+    Value tf = Value::forDimsUninit(outD, ValueType::LOGICAL, mr);
+    keel::copy_n(res.tf.data(), res.tf.size(), tf.logicalDataMut());
     outs[0] = keel::move(tf);
-    if (outs.size() >= 2u) outs[1] = keel::move(loc);
+    if (outs.size() >= 2u) {
+        if (tolOpts.output_all_indices) {
+            outs[1] = detail::mdBuildTolAllIndicesCell(outD, res.all_offsets.as_ref(), res.all_indices_1based.as_ref(), mr);
+        } else {
+            Value loc = Value::forDimsUninit(outD, ValueType::DOUBLE, mr);
+            keel::copy_n(res.loc_1based.data(), res.loc_1based.size(), loc.doubleDataMut());
+            outs[1] = keel::move(loc);
+        }
+    }
 }
 
 Value ismembertol(const Value &a, const Value &b, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -395,25 +419,45 @@ void uniquetol(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
 {
     if (outs.empty()) return;
     argcheck::requireNumericOrLogical(xIn, "uniquetol", "A", 1, argcheck::Attr::Real);
-    const keel::f64 tol = parseTolArg(opts, "uniquetol", 2);
-    const bool asCol = !detail::mdIsRowVec(xIn);
+    const keel::f64 defaultTol = (xIn.type() == ValueType::SINGLE) ? 1e-3 : 1e-6;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::Array<keel::f64> dsBuf(scratch.allocator());
+    keel::f64 tol = defaultTol;
+    stem::stats::TolSetOptions tolOpts;
+    detail::mdParseTolSetOpts(opts, "uniquetol", 2, defaultTol, xIn.dims().cols(), !xIn.isEmpty(), dsBuf, tol, tolOpts);
+
+    if (tolOpts.by_rows && xIn.dims().ndim() > 2)
+        throw Error("uniquetol: 'ByRows' input must be a 2-D matrix", 0, 0, "uniquetol", "", "numkit:uniquetol:rowsND");
+
     const ValueType origType = xIn.type();
-    if (xIn.numel() == 0u) {
-        outs[0] = detail::mdEmptySetVec(xIn, origType, mr);
-        if (outs.size() >= 2u) outs[1] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+    const bool asCol = !detail::mdIsRowVec(xIn);
+    if ((tolOpts.by_rows ? xIn.dims().rows() : xIn.numel()) == 0u) {
+        outs[0] = tolOpts.by_rows
+            ? numkit::narrowDoubleToType(Value::matrix(0u, xIn.dims().cols(), ValueType::DOUBLE, mr), origType, mr)
+            : detail::mdEmptySetVec(xIn, origType, mr);
+        if (outs.size() >= 2u) {
+            outs[1] = tolOpts.output_all_indices
+                ? Value::cell(0u, 1u, mr)
+                : Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+        }
         if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         return;
     }
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = xIn.viewDouble(scratch);
-    if (outs.size() == 1u) {
-        const auto out = stem::stats::uniquetol_f64(xv, tol, scratch.allocator());
-        outs[0] = numkit::narrowDoubleToType(Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr), origType, mr);
-        return;
+
+    const Value x = numkit::widenToFloat64(xIn, mr);
+    const auto res = stem::stats::uniquetol_opts_f64(
+        x.viewDouble(scratch), xIn.dims().rows(), xIn.dims().cols(),
+        tol, tolOpts, outs.size() >= 2u, outs.size() >= 3u, scratch.allocator());
+
+    Value valOut = tolOpts.by_rows
+        ? detail::mdPackRowsMatrix(res.values.as_ref(), res.out_count, res.cols, mr)
+        : Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr);
+    outs[0] = numkit::narrowDoubleToType(keel::move(valOut), origType, mr);
+    if (outs.size() >= 2u) {
+        outs[1] = tolOpts.output_all_indices
+            ? detail::mdBuildTolAllIndicesCell(Dims(res.out_count, 1u), res.all_offsets.as_ref(), res.all_ia_1based.as_ref(), mr)
+            : Value::fromCol(res.ia_1based.as_ref(), mr);
     }
-    const auto res = stem::stats::uniquetol_indexed_f64(xv, tol, scratch.allocator());
-    outs[0] = numkit::narrowDoubleToType(Value::fromRow(res.values.as_ref(), mr).orientVector(asCol, mr), origType, mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromCol(res.ia_1based.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = Value::fromCol(res.ic_1based.as_ref(), mr);
 }
 

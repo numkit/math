@@ -119,6 +119,11 @@ inline Value dispatchRealOnlyUnary(const Value &x, Value *hint,
                                    F32BatchFn f32Fn, F64BatchFn f64Fn,
                                    ScalarF64Fn s64Fn, keel::Allocator *mr)
 {
+    if (isIntegerType(x.type()) ||
+        (x.type() != ValueType::DOUBLE && x.type() != ValueType::SINGLE &&
+         x.type() != ValueType::LOGICAL && x.type() != ValueType::CHAR && !x.isComplex())) {
+        throw Error("Elementary math function is not defined for integer or non-numeric inputs.");
+    }
     if (x.type() == ValueType::SINGLE) {
         Value r = allocOrSteal(x, ValueType::SINGLE, hint, mr);
         if (r.numel() > 0u)
@@ -215,6 +220,11 @@ inline Value dispatchTryDomainUnary(const Value &x, Value *hint,
 {
     if (x.isComplex())
         return dispatchComplexScalarLoop(x, hint, cxScalarFn, mr);
+    if (isIntegerType(x.type()) ||
+        (x.type() != ValueType::DOUBLE && x.type() != ValueType::SINGLE &&
+         x.type() != ValueType::LOGICAL && x.type() != ValueType::CHAR)) {
+        throw Error("Elementary math function is not defined for integer or non-numeric inputs.");
+    }
 
     if (x.type() == ValueType::SINGLE) {
         if (x.numel() == 0u)

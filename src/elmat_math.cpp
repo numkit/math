@@ -120,6 +120,14 @@ Value repelem(const Value &x, const Value &rCounts, const Value &cCounts, keel::
 
 Value circshiftND(const Value &x, keel::ArrayRef<keel::i64> shifts, keel::Allocator *mr)
 {
+    if (x.isSparse()) {
+        if (shifts.size() > 2u && !keel::all_of(shifts.slice(2u), [](keel::i64 s) { return s == 0; }))
+            throw Error("circshift: N-D shift not supported for sparse",
+                        0, 0, "circshift", "", "numkit:circshift:sparseND");
+        const keel::i64 s0 = shifts.empty() ? 0 : shifts[0];
+        const keel::i64 s1 = shifts.size() >= 2u ? shifts[1] : 0;
+        return sparseCircshift(x, s0, s1, mr);
+    }
     const ValueType t = x.type();
     if (t == ValueType::STRUCT || t == ValueType::FUNC_HANDLE || t == ValueType::STRING) {
         throw Error(keel::format("circshift: does not support type '{}'", mtypeName(t)),
@@ -162,6 +170,8 @@ Value circshiftND(const Value &x, keel::ArrayRef<keel::i64> shifts, keel::Alloca
 
 Value circshift(const Value &x, keel::i64 kRow, keel::i64 kCol, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return sparseCircshift(x, kRow, kCol, mr);
     const auto &dd = x.dims();
     if (x.type() != ValueType::DOUBLE) {
         if (x.isScalar() || x.numel() == 0u) return x;
@@ -195,6 +205,12 @@ Value circshift(const Value &x, keel::i64 kRow, keel::i64 kCol, keel::Allocator 
 Value circshift(const Value &x, keel::i64 k, keel::Allocator *mr)
 {
     const auto &dd = x.dims();
+    if (x.isSparse()) {
+        if (x.numel() == 0u) return x;
+        const keel::i64 sr = (dd.rows() > 1u || dd.cols() <= 1u) ? k : 0;
+        const keel::i64 sc = (dd.rows() <= 1u && dd.cols() > 1u) ? k : 0;
+        return sparseCircshift(x, sr, sc, mr);
+    }
     if (x.type() != ValueType::DOUBLE) {
         if (x.isScalar() || x.numel() == 0u) return x;
         keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -243,6 +259,10 @@ Value circshift(const Value &x, const Value &k, const Value &dim, keel::Allocato
         }
         return numkit::narrowComplex(circshift(x, kk, mr), mr);
     }
+    if (!dim.isUnset() && !dim.isEmpty()) {
+        throw Error("circshift: shift must be a scalar when dimension is specified",
+                    0, 0, "circshift", "", "numkit:circshift:vecWithDim");
+    }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> kv = k.viewDouble(scratch);
@@ -284,6 +304,11 @@ Value spones(const Value &x, keel::Allocator *mr)
     return numkit::sparseOnesPattern(x, mr);
 }
 
+Value spconvert(const Value &d, keel::Allocator *mr)
+{
+    return numkit::sparseConvertFromDense(d, mr);
+}
+
 Value spalloc(keel::usize m, keel::usize n, keel::usize nzmax, keel::Allocator *mr)
 {
     return numkit::sparseAlloc(m, n, nzmax, mr);
@@ -291,9 +316,15 @@ Value spalloc(keel::usize m, keel::usize n, keel::usize nzmax, keel::Allocator *
 
 Value spalloc(const Value &m, const Value &n, const Value &nzmax, keel::Allocator *mr)
 {
-    return numkit::sparseAlloc(argcheck::arrayDim(m, "spalloc"),
-                               argcheck::arrayDim(n, "spalloc"),
-                               argcheck::arrayDim(nzmax, "spalloc"), mr);
+    auto checkNonnegInt = [](const Value &v, keel::i32 pos, const char *name) -> keel::usize {
+        const keel::i64 iv = argcheck::expectedInteger(
+            argcheck::expectedReal(v, pos, name, "spalloc"), pos, name, "spalloc");
+        argcheck::expectedNonNegative(keel::as<keel::f64>(iv), pos, name, "spalloc");
+        return keel::as<keel::usize>(iv);
+    };
+    return numkit::sparseAlloc(checkNonnegInt(m, 1, "m"),
+                               checkNonnegInt(n, 2, "n"),
+                               checkNonnegInt(nzmax, 3, "nzmax"), mr);
 }
 
 Value nzmax(const Value &x, keel::Allocator *mr)

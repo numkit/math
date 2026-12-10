@@ -10,6 +10,8 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/argcheck.hpp>
+#include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
@@ -40,7 +42,8 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
         } else {
             outs[0] = createLike(x, ValueType::DOUBLE, mr);
         }
-        outs[1] = createLike(x, ValueType::DOUBLE, mr);
+        outs[1] = createLike(x, (x.type() == ValueType::SINGLE || x.type() == ValueType::COMPLEX_SINGLE)
+                                   ? ValueType::SINGLE : ValueType::DOUBLE, mr);
         return;
     }
 
@@ -49,7 +52,7 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
         keel::vmath::frexp_c32(x.complexSingleData(), f.complexSingleDataMut(), e.doubleDataMut(), n);
         outs[0] = elfun_detail::finishComplexResult(keel::move(f), mr);
-        outs[1] = keel::move(e);
+        outs[1] = numkit::narrowDoubleToSingle(e, mr);
         return;
     }
     if (x.type() == ValueType::COMPLEX) {
@@ -75,7 +78,7 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
         keel::vmath::frexp_f32(x.singleData(), f.singleDataMut(), e.doubleDataMut(), n);
         outs[0] = keel::move(f);
-        outs[1] = keel::move(e);
+        outs[1] = numkit::narrowDoubleToSingle(e, mr);
         return;
     }
 
@@ -134,15 +137,20 @@ Value pow2(const Value &f, const Value &e, keel::Allocator *mr)
 
 Value nthroot(const Value &x, const Value &n, keel::Allocator *mr)
 {
-    return elementwiseDouble(x, n, [](keel::f64 xv, keel::f64 nv) {
+    argcheck::require(x, "nthroot", "X", 1, argcheck::kRealFloat | argcheck::ClsLog | argcheck::ClsChr, argcheck::Attr::Real);
+    argcheck::require(n, "nthroot", "N", 2, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+    const bool outSingle = (x.type() == ValueType::SINGLE || n.type() == ValueType::SINGLE);
+    Value res = elementwiseDouble(x, n, [](keel::f64 xv, keel::f64 nv) {
+        if (xv < 0.0) {
+            if (!keel::is_finite(nv) || nv == 0.0 || keel::floor(nv) != nv || keel::fmod(keel::abs(nv), 2.0) == 0.0)
+                throw Error("nthroot: if X is negative, N must be an odd integer.",
+                            0, 0, "nthroot", "", "numkit:nthroot:NegXNotOddInt");
+            return -keel::pow(-xv, 1.0 / nv);
+        }
         if (nv == 0.0) return keel::kNaN;
-        if (xv >= 0.0) return keel::pow(xv, 1.0 / nv);
-        const keel::f64 rounded = keel::round(nv);
-        if (rounded != nv) return keel::kNaN;
-        const keel::i64 ni = keel::as<keel::i64>(rounded);
-        if (ni % 2 == 0) return keel::kNaN;
-        return -keel::pow(-xv, 1.0 / nv);
+        return keel::pow(xv, 1.0 / nv);
     }, mr);
+    return outSingle ? numkit::narrowDoubleToSingle(res, mr) : res;
 }
 
 Value pow(const Value &x, const Value &y, keel::Allocator *mr)

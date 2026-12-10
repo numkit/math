@@ -1,4 +1,7 @@
+#include <keel/algo.h>
 #include <numkit/math.hpp>
+#include <numkit/value/coercions.hpp>
+#include "geom_internal.hpp"
 #include "math_quad_geom_internal.hpp"
 
 namespace numkit::math {
@@ -89,6 +92,10 @@ void convhull(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         throw Error("convhull: failed to compute convex hull",
                     0, 0, "convhull", "", "numkit:convhull:failed");
     }
+    if (detail::mg_isCollinear2D(xv, yv, hullRes->indices.as_ref(), hullRes->area)) {
+        throw Error("convhull: points are collinear or fewer than 3 distinct non-collinear points",
+                    0, 0, "convhull", "", "numkit:convhull:collinear");
+    }
     if (outs.size() >= 1u) {
         outs[0] = Value::fromIndices0Based(hullRes->indices.as_ref(), false, mr);
     }
@@ -142,15 +149,37 @@ Value polyarea(const Value &x, const Value &y, const Value &dim, keel::Allocator
     return out;
 }
 
-void boundary(const Value &x, const Value &y, const Value &shrink,
+void boundary(const Value &x, const Value &y, const Value &shrink, const Value &s4,
               keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::ArrayRef<keel::f64> xv{};
     keel::ArrayRef<keel::f64> yv{};
+    keel::ArrayRef<keel::f64> zv{};
     keel::usize nPts = 0u;
     keel::f64 shrinkVal = 0.5;
-    detail::mg_resolveBoundaryArgs(x, y, shrink, scratch, xv, yv, nPts, shrinkVal);
+    bool is3D = false;
+    detail::mg_resolveBoundaryArgs(x, y, shrink, s4, scratch, xv, yv, zv, nPts, shrinkVal, is3D);
+
+    if (is3D) {
+        auto res3 = stem::geom::boundary_3d_with_volume(xv, yv, zv, shrinkVal, scratch.allocator());
+        if (!res3.is_ok()) {
+            throw Error("boundary: failed to compute 3-D boundary",
+                        0, 0, "boundary", "", "numkit:boundary:failed");
+        }
+        if (outs.size() >= 1u) {
+            const keel::usize nf = res3->facets.size();
+            Value fOut = Value::matrix(nf, 3u, ValueType::DOUBLE, mr);
+            if (nf > 0u) {
+                (void)stem::geom::triangles_to_1based(res3->facets.as_ref(), fOut.mutMatRef<keel::f64>());
+            }
+            outs[0] = keel::move(fOut);
+        }
+        if (outs.size() >= 2u) {
+            outs[1] = Value::scalar(res3->volume, mr);
+        }
+        return;
+    }
 
     auto res = stem::geom::boundary_with_area(xv, yv, shrinkVal, scratch.allocator());
     if (!res.is_ok()) {
@@ -165,20 +194,34 @@ void boundary(const Value &x, const Value &y, const Value &shrink,
     }
 }
 
-Value boundary(const Value &x, const Value &y, const Value &shrink, keel::Allocator *mr)
+Value boundary(const Value &x, const Value &y, const Value &shrink, const Value &s4, keel::Allocator *mr)
 {
     Value out;
-    boundary(x, y, shrink, keel::MutArrayRef<Value>(&out, 1u), mr);
+    boundary(x, y, shrink, s4, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
 }
 
-Value delaunay(const Value &x, const Value &y, keel::Allocator *mr)
+Value delaunay(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::ArrayRef<keel::f64> xv{};
     keel::ArrayRef<keel::f64> yv{};
+    keel::ArrayRef<keel::f64> zv{};
     keel::usize nPts = 0u;
-    detail::mg_extractXY(x, y, "delaunay", true, scratch, xv, yv, nPts);
+    bool is3D = false;
+    detail::mg_extractDelaunayPoints(x, y, z, scratch, xv, yv, zv, nPts, is3D);
+
+    if (is3D) {
+        if (nPts < 4u) return Value::matrix(0u, 4u, ValueType::DOUBLE, mr);
+        auto tetsRes = stem::geom::delaunay_3d(xv, yv, zv, scratch.allocator());
+        if (!tetsRes.is_ok() || tetsRes->empty()) {
+            return Value::matrix(0u, 4u, ValueType::DOUBLE, mr);
+        }
+        const keel::usize m = tetsRes->size();
+        Value out = Value::matrixUninit(m, 4u, ValueType::DOUBLE, mr);
+        (void)stem::geom::tetrahedra_to_1based(tetsRes->as_ref(), out.mutMatRef<keel::f64>());
+        return out;
+    }
 
     if (nPts < 3u) return Value::matrix(0u, 3u, ValueType::DOUBLE, mr);
 
@@ -190,6 +233,30 @@ Value delaunay(const Value &x, const Value &y, keel::Allocator *mr)
     Value out = Value::matrixUninit(m, 3u, ValueType::DOUBLE, mr);
     (void)stem::geom::triangles_to_1based(trisRes->as_ref(), out.mutMatRef<keel::f64>());
     return out;
+}
+
+Value rectint(const Value &a, const Value &b, keel::Allocator *mr)
+{
+    argcheck::requireNumericOrLogical(a, "rectint", "A", 1, argcheck::Attr::Real | argcheck::Attr::Matrix2D);
+    argcheck::requireNumericOrLogical(b, "rectint", "B", 2, argcheck::Attr::Real | argcheck::Attr::Matrix2D);
+    if (a.dims().cols() != 4u || b.dims().cols() != 4u) {
+        throw Error("rectint: inputs must be M-by-4 and N-by-4 matrices",
+                    0, 0, "rectint", "", "numkit:rectint:invalidSize");
+    }
+    const keel::usize m = a.dims().rows();
+    const keel::usize n = b.dims().rows();
+    const bool wantSingle = (a.type() == ValueType::SINGLE || b.type() == ValueType::SINGLE);
+    Value out = Value::matrix(m, n, ValueType::DOUBLE, mr);
+    if (m > 0u && n > 0u) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const keel::Error err = stem::geom::rectint(
+            a.viewMatDouble(scratch), b.viewMatDouble(scratch), out.mutMatRef<keel::f64>());
+        if (!err.is_ok()) {
+            throw Error("rectint: invalid rectangle dimensions",
+                        0, 0, "rectint", "", "numkit:rectint:invalidSize");
+        }
+    }
+    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 void dsearchn(const Value &p, const Value &a1, const Value &a2, const Value &a3,
@@ -265,6 +332,11 @@ void matchpairs(const Value &cost, const Value &costUnmatched, const Value &mode
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
+    const auto costFlat = cost.viewDouble(scratch);
+    if (keel::any_of(costFlat, [](keel::f64 v) { return keel::is_nan(v); })) {
+        throw Error("matchpairs: cost matrix cannot contain NaN",
+                    0, 0, "matchpairs", "", "numkit:matchpairs:nanCost");
+    }
     auto mpRes = stem::geom::matchpairs(cost.viewMatDouble(scratch), cU, maximize, scratch.allocator());
     if (!mpRes.is_ok()) {
         throw Error("matchpairs: invalid cost matrix",
@@ -273,6 +345,10 @@ void matchpairs(const Value &cost, const Value &costUnmatched, const Value &mode
 
     if (outs.size() >= 1u) {
         const keel::usize nm = mpRes->matches.size();
+        keel::sort(mpRes->matches,
+                   [](const stem::geom::PairIndex &a, const stem::geom::PairIndex &b) {
+                       return (a.col != b.col) ? (a.col < b.col) : (a.row < b.row);
+                   });
         Value mOut = Value::matrixUninit(nm, 2u, ValueType::DOUBLE, mr);
         if (nm > 0u) {
             (void)stem::geom::pairs_to_1based(mpRes->matches.as_ref(), mOut.mutMatRef<keel::f64>());

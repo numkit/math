@@ -346,12 +346,42 @@ void polydiv(const Value &b, const Value &a, keel::MutArrayRef<Value> outs, keel
     }
 }
 
-void residue(const Value &b, const Value &a, const Value &tol, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+void residue(const Value &bOrR, const Value &aOrP, const Value &kOpt, const Value &tolOpt,
+             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)tol;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> bv = detail::mp_readRealPoly(b, "residue", "b", 1, scratch);
-    const keel::ArrayRef<keel::f64> av = detail::mp_readRealPoly(a, "residue", "a", 2, scratch);
+    if (!kOpt.isUnset()) {
+        if (outs.size() > 2u) {
+            throw Error("residue: too many output arguments for inverse residue",
+                        0, 0, "residue", "", "numkit:residue:tooManyOutputs");
+        }
+        const keel::ArrayRef<keel::c64> rv = detail::mp_readVecComplex(bOrR, "residue", "r", 1, scratch);
+        const keel::ArrayRef<keel::c64> pv = detail::mp_readVecComplex(aOrP, "residue", "p", 2, scratch);
+        const keel::ArrayRef<keel::c64> kv = detail::mp_readVecComplex(kOpt, "residue", "k", 3, scratch);
+        keel::f64 tolVal = 0.0;
+        if (!tolOpt.isUnset()) {
+            tolVal = argcheck::expectedReal(tolOpt, 4, "tol", "residue");
+            argcheck::expectedNonNegative(tolVal, 4, "tol", "residue");
+        }
+        auto res = stem::poly::inv_residue(rv, pv, kv, scratch.allocator(), tolVal);
+        if (!res.is_ok()) {
+            throw Error("residue: invalid inputs for inverse partial fraction expansion",
+                        0, 0, "residue", "", "numkit:residue:badInput");
+        }
+        const bool inputsCx = bOrR.isComplex() || aOrP.isComplex() || kOpt.isComplex();
+        const keel::f64 imagTol = inputsCx ? 1e-14 : 1e-10;
+        if (!outs.empty()) {
+            const bool bCx = stem::poly::has_significant_imag(res->b.as_ref(), imagTol);
+            outs[0] = detail::mp_makeComplexOrRealRow(res->b.as_ref(), bCx, mr);
+        }
+        if (outs.size() > 1u) {
+            const bool aCx = stem::poly::has_significant_imag(res->a.as_ref(), imagTol);
+            outs[1] = detail::mp_makeComplexOrRealRow(res->a.as_ref(), aCx, mr);
+        }
+        return;
+    }
+    const keel::ArrayRef<keel::f64> bv = detail::mp_readRealPoly(bOrR, "residue", "b", 1, scratch);
+    const keel::ArrayRef<keel::f64> av = detail::mp_readRealPoly(aOrP, "residue", "a", 2, scratch);
 
     auto res = stem::poly::residue(bv, av, scratch.allocator());
     if (!res.is_ok()) {
@@ -368,12 +398,36 @@ void residue(const Value &b, const Value &a, const Value &tol, keel::MutArrayRef
     if (outs.size() > 2u) outs[2] = detail::mp_packDirectTerm(res->k.as_ref(), mr);
 }
 
-void residuez(const Value &b, const Value &a, const Value &tol, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+void residuez(const Value &bOrR, const Value &aOrP, const Value &kOpt, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    (void)tol;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> bv = detail::mp_readRealPoly(b, "residuez", "b", 1, scratch);
-    const keel::ArrayRef<keel::f64> av = detail::mp_readRealPoly(a, "residuez", "a", 2, scratch);
+    if (!kOpt.isUnset()) {
+        if (outs.size() > 2u) {
+            throw Error("residuez: too many output arguments for inverse residuez",
+                        0, 0, "residuez", "", "numkit:residuez:tooManyOutputs");
+        }
+        const keel::ArrayRef<keel::c64> rv = detail::mp_readVecComplex(bOrR, "residuez", "r", 1, scratch);
+        const keel::ArrayRef<keel::c64> pv = detail::mp_readVecComplex(aOrP, "residuez", "p", 2, scratch);
+        const keel::ArrayRef<keel::c64> kv = detail::mp_readVecComplex(kOpt, "residuez", "k", 3, scratch);
+        auto res = stem::poly::inv_residuez(rv, pv, kv, scratch.allocator());
+        if (!res.is_ok()) {
+            throw Error("residuez: invalid inputs for inverse z-domain partial fraction expansion",
+                        0, 0, "residuez", "", "numkit:residuez:badInput");
+        }
+        const bool inputsCx = bOrR.isComplex() || aOrP.isComplex() || kOpt.isComplex();
+        const keel::f64 imagTol = inputsCx ? 1e-14 : 1e-10;
+        if (!outs.empty()) {
+            const bool bCx = stem::poly::has_significant_imag(res->b.as_ref(), imagTol);
+            outs[0] = detail::mp_makeComplexOrRealRow(res->b.as_ref(), bCx, mr);
+        }
+        if (outs.size() > 1u) {
+            const bool aCx = stem::poly::has_significant_imag(res->a.as_ref(), imagTol);
+            outs[1] = detail::mp_makeComplexOrRealRow(res->a.as_ref(), aCx, mr);
+        }
+        return;
+    }
+    const keel::ArrayRef<keel::f64> bv = detail::mp_readRealPoly(bOrR, "residuez", "b", 1, scratch);
+    const keel::ArrayRef<keel::f64> av = detail::mp_readRealPoly(aOrP, "residuez", "a", 2, scratch);
 
     auto res = stem::poly::residuez(bv, av, scratch.allocator());
     if (!res.is_ok()) {
@@ -429,7 +483,7 @@ void zp2tf(const Value &z, const Value &p, const Value &k, keel::MutArrayRef<Val
 void padecoef(const Value &T, const Value &N, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     const keel::f64 tv = argcheck::expectedReal(T, 1, "T", "padecoef");
-    const keel::i32 order = keel::as<keel::i32>(argcheck::roundLength(N, 2, "N", "padecoef"));
+    const keel::i32 order = N.isUnset() ? 1 : keel::as<keel::i32>(argcheck::roundLength(N, 2, "N", "padecoef"));
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto res = stem::poly::pade_delay(tv, order, scratch.allocator());

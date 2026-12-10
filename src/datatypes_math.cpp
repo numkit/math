@@ -67,16 +67,22 @@ Value isequaln(keel::ArrayRef<Value> args, keel::Allocator *mr) { return numkit:
 Value eps(keel::Allocator *mr) { return numkit::eps(mr); }
 Value eps(keel::StringRef className, keel::Allocator *mr) { return numkit::eps(className, mr); }
 Value eps(const Value &x, keel::Allocator *mr) { return numkit::eps(x, mr); }
+Value eps(const Value &x, const Value &proto, keel::Allocator *mr) { return numkit::eps(x, proto, mr); }
 Value realmin(keel::StringRef className, keel::Allocator *mr) { return numkit::realmin(className, mr); }
 Value realmin(const Value &t, keel::Allocator *mr) { return numkit::realmin(t, mr); }
+Value realmin(const Value &t, const Value &proto, keel::Allocator *mr) { return numkit::realmin(t, proto, mr); }
 Value realmax(keel::StringRef className, keel::Allocator *mr) { return numkit::realmax(className, mr); }
 Value realmax(const Value &t, keel::Allocator *mr) { return numkit::realmax(t, mr); }
+Value realmax(const Value &t, const Value &proto, keel::Allocator *mr) { return numkit::realmax(t, proto, mr); }
 Value intmin(keel::StringRef className, keel::Allocator *mr) { return numkit::intmin(className, mr); }
 Value intmin(const Value &t, keel::Allocator *mr) { return numkit::intmin(t, mr); }
+Value intmin(const Value &t, const Value &proto, keel::Allocator *mr) { return numkit::intmin(t, proto, mr); }
 Value intmax(keel::StringRef className, keel::Allocator *mr) { return numkit::intmax(className, mr); }
 Value intmax(const Value &t, keel::Allocator *mr) { return numkit::intmax(t, mr); }
+Value intmax(const Value &t, const Value &proto, keel::Allocator *mr) { return numkit::intmax(t, proto, mr); }
 Value flintmax(keel::StringRef className, keel::Allocator *mr) { return numkit::flintmax(className, mr); }
 Value flintmax(const Value &t, keel::Allocator *mr) { return numkit::flintmax(t, mr); }
+Value flintmax(const Value &t, const Value &proto, keel::Allocator *mr) { return numkit::flintmax(t, proto, mr); }
 
 Value isfield(const Value &s, keel::StringRef field, keel::Allocator *mr) { return numkit::isfield(s, field, mr); }
 Value isfield(const Value &s, const Value &field, keel::Allocator *mr) { return numkit::isfield(s, field, mr); }

@@ -159,6 +159,21 @@ inline keel::c64 atanhRealToComplex(keel::f64 v) noexcept
     return keel::c64(keel::atanh(1.0 / v), v > 0.0 ? keel::kHalfPi : -keel::kHalfPi);
 }
 
+inline keel::c64 atanComplex(const keel::c64 &z) noexcept
+{
+    if (z.real() == 0.0 && keel::abs(z.imag()) > 1.0)
+        return keel::c64(z.imag() > 0.0 ? -keel::kHalfPi : keel::kHalfPi,
+                         keel::atanh(1.0 / z.imag()));
+    return keel::atan(z);
+}
+
+inline keel::c64 atanhComplex(const keel::c64 &z) noexcept
+{
+    if (z.imag() == 0.0 && keel::abs(z.real()) > 1.0)
+        return atanhRealToComplex(z.real());
+    return keel::atanh(z);
+}
+
 inline keel::c64 acoshRealToComplex(keel::f64 v) noexcept
 {
     if (keel::is_nan(v)) return keel::c64(v, 0.0);
