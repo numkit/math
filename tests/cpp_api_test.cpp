@@ -119,13 +119,18 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
 {
     MockMathContext ctx;
     math::install(ctx);
-    EXPECT_EQ(ctx.funcs.size(), 340u);
+    EXPECT_EQ(ctx.funcs.size(), 345u);
     EXPECT_EQ(ctx.binOps.size(), 14u);
     EXPECT_EQ(ctx.unOps.size(), 5u);
     EXPECT_EQ(ctx.mSources.size(), 2u);
     EXPECT_EQ(ctx.classSources.size(), 2u);
     EXPECT_NE(ctx.findClass("RandStream"), nullptr);
 
+    EXPECT_NE(ctx.findFn("speye"), nullptr);
+    EXPECT_NE(ctx.findFn("spones"), nullptr);
+    EXPECT_NE(ctx.findFn("spalloc"), nullptr);
+    EXPECT_NE(ctx.findFn("nzmax"), nullptr);
+    EXPECT_NE(ctx.findFn("spfun"), nullptr);
     EXPECT_NE(ctx.findFn("roots"), nullptr);
     EXPECT_NE(ctx.findFn("interp1"), nullptr);
     EXPECT_NE(ctx.findFn("__gk15_nodes"), nullptr);

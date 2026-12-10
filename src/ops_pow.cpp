@@ -12,6 +12,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/broadcast.hpp>
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
@@ -213,16 +214,11 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
     }
     {
         auto r = dispatchIntegerBinaryOp(a, b, [](auto x, auto y) -> decltype(x) {
-            keel::f64 res = keel::pow(keel::as<keel::f64>(x), keel::as<keel::f64>(y));
-            if constexpr (keel::IsIntegral<decltype(x)>) {
-                res = keel::round(res);
-                if (res > keel::as<keel::f64>(keel::Limits<decltype(x)>::kMax))
-                    return keel::Limits<decltype(x)>::kMax;
-                if (res < keel::as<keel::f64>(keel::Limits<decltype(x)>::kMin))
-                    return keel::Limits<decltype(x)>::kMin;
-                return keel::as<decltype(x)>(res);
+            using T = decltype(x);
+            if constexpr (keel::IsIntegral<T>) {
+                return satIntPow(x, y);
             } else {
-                return keel::as<decltype(x)>(res);
+                return keel::as<T>(keel::pow(keel::as<keel::f64>(x), keel::as<keel::f64>(y)));
             }
         }, p);
         if (!r.isUnset()) return r;
@@ -233,6 +229,11 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
 
 Value power(const Value &a, const Value &b, keel::Allocator *mr)
 {
+    if (a.isSparse() || b.isSparse()) {
+        Value r = numkit::sparseBinary(a, b, numkit::SparseBinaryOp::POWER, mr);
+        if (!r.isUnset()) return r;
+        return elementPower(a.isSparse() ? a.toFull(mr) : a, b.isSparse() ? b.toFull(mr) : b, mr);
+    }
     return elementPower(a, b, mr);
 }
 

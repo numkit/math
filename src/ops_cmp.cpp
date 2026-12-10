@@ -12,6 +12,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/broadcast.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/shape_ops.hpp>
@@ -188,25 +189,45 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
         return compareImpl(c, aa, bb, mr);
     }
     if (a.isString() || b.isString()) {
-        auto toStr = [mr](const Value &v) -> keel::String {
-            if (v.isText())
-                return v.toString(mr);
+        auto toStrVal = [mr](const Value &v) -> Value {
+            if (v.isString()) return v;
+            if (v.isChar()) return Value::stringScalar(v.asStringRef(), mr);
             throw Error("Comparison between string and non-string is not supported",
                         0, 0, "compare", "", "numkit:compare:stringType");
         };
-        keel::String sa = toStr(a), sb = toStr(b);
-        const keel::usize minLen = keel::min(sa.size(), sb.size());
-        keel::i32 cmpRes = (minLen > 0u) ? keel::mem_cmp(sa.data(), sb.data(), minLen) : 0;
-        if (cmpRes == 0)
-            cmpRes = (sa.size() < sb.size()) ? -1 : (sa.size() > sb.size() ? 1 : 0);
-        switch (c) {
-        case CmpKind::Eq: return Value::logicalScalar(cmpRes == 0, mr);
-        case CmpKind::Ne: return Value::logicalScalar(cmpRes != 0, mr);
-        case CmpKind::Lt: return Value::logicalScalar(cmpRes <  0, mr);
-        case CmpKind::Gt: return Value::logicalScalar(cmpRes >  0, mr);
-        case CmpKind::LE: return Value::logicalScalar(cmpRes <= 0, mr);
-        case CmpKind::GE: return Value::logicalScalar(cmpRes >= 0, mr);
-        }
+        const Value sa = toStrVal(a), sb = toStrVal(b);
+        auto cmpPair = [c](const Value &va, keel::usize ia, const Value &vb, keel::usize ib) -> bool {
+            if (va.stringIsMissing(ia) || vb.stringIsMissing(ib))
+                return c == CmpKind::Ne;
+            const keel::StringRef xa = va.stringElemRef(ia);
+            const keel::StringRef xb = vb.stringElemRef(ib);
+            const keel::usize minLen = keel::min(xa.size(), xb.size());
+            keel::i32 cmpRes = (minLen > 0u) ? keel::mem_cmp(xa.data(), xb.data(), minLen) : 0;
+            if (cmpRes == 0)
+                cmpRes = (xa.size() < xb.size()) ? -1 : (xa.size() > xb.size() ? 1 : 0);
+            switch (c) {
+            case CmpKind::Eq: return cmpRes == 0;
+            case CmpKind::Ne: return cmpRes != 0;
+            case CmpKind::Lt: return cmpRes <  0;
+            case CmpKind::Gt: return cmpRes >  0;
+            case CmpKind::LE: return cmpRes <= 0;
+            case CmpKind::GE: return cmpRes >= 0;
+            }
+            return false;
+        };
+        Dims outD;
+        validateBroadcastDimsOrThrow(sa, sb, outD, "compareImpl");
+        const keel::usize total = outD.numel();
+        if (total == 0u)
+            return createForDims(outD, ValueType::LOGICAL, mr);
+        if (sa.isScalar() && sb.isScalar())
+            return Value::logicalScalar(cmpPair(sa, 0u, sb, 0u), mr);
+        Value out = createForDimsUninit(outD, ValueType::LOGICAL, mr);
+        keel::u8 *dst = out.logicalDataMut();
+        forEachBroadcastND(sa.dims(), sb.dims(), outD, [&](keel::usize outIdx, keel::usize ia, keel::usize ib) {
+            dst[outIdx] = cmpPair(sa, ia, sb, ib) ? 1u : 0u;
+        });
+        return out;
     }
 
     if (a.isComplex() || b.isComplex()) {
@@ -310,11 +331,11 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
 
 } // namespace
 
-Value eq(const Value &a, const Value &b, keel::Allocator *mr) { return compareImpl(CmpKind::Eq, a, b, mr); }
-Value ne(const Value &a, const Value &b, keel::Allocator *mr) { return compareImpl(CmpKind::Ne, a, b, mr); }
-Value lt(const Value &a, const Value &b, keel::Allocator *mr) { return compareImpl(CmpKind::Lt, a, b, mr); }
-Value gt(const Value &a, const Value &b, keel::Allocator *mr) { return compareImpl(CmpKind::Gt, a, b, mr); }
-Value le(const Value &a, const Value &b, keel::Allocator *mr) { return compareImpl(CmpKind::LE, a, b, mr); }
-Value ge(const Value &a, const Value &b, keel::Allocator *mr) { return compareImpl(CmpKind::GE, a, b, mr); }
+Value eq(const Value &a, const Value &b, keel::Allocator *mr) { if (a.isSparse() || b.isSparse()) return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::EQ, mr); return compareImpl(CmpKind::Eq, a, b, mr); }
+Value ne(const Value &a, const Value &b, keel::Allocator *mr) { if (a.isSparse() || b.isSparse()) return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::NE, mr); return compareImpl(CmpKind::Ne, a, b, mr); }
+Value lt(const Value &a, const Value &b, keel::Allocator *mr) { if (a.isSparse() || b.isSparse()) return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::LT, mr); return compareImpl(CmpKind::Lt, a, b, mr); }
+Value gt(const Value &a, const Value &b, keel::Allocator *mr) { if (a.isSparse() || b.isSparse()) return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::GT, mr); return compareImpl(CmpKind::Gt, a, b, mr); }
+Value le(const Value &a, const Value &b, keel::Allocator *mr) { if (a.isSparse() || b.isSparse()) return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::LE, mr); return compareImpl(CmpKind::LE, a, b, mr); }
+Value ge(const Value &a, const Value &b, keel::Allocator *mr) { if (a.isSparse() || b.isSparse()) return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::GE, mr); return compareImpl(CmpKind::GE, a, b, mr); }
 
 } // namespace numkit::math

@@ -14,6 +14,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
@@ -29,6 +30,8 @@ namespace numkit::math {
 
 Value real(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::REAL, mr);
     if (!x.isComplex())
         return x;
     if (x.type() == ValueType::COMPLEX_SINGLE) {
@@ -49,6 +52,8 @@ Value real(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value imag(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::IMAG, mr);
     if (!x.isComplex()) {
         if (x.type() == ValueType::SINGLE)
             return createLike(x, ValueType::SINGLE, mr);
@@ -74,6 +79,8 @@ Value imag(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value conj(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::CONJ, mr);
     if (!x.isComplex())
         return x;
     return elfun_detail::dispatchComplexBatch(
@@ -265,7 +272,7 @@ Value cplxpair(const Value &x, const Value &tol, const Value &dim, keel::Allocat
 
 Value isreal(const Value &x, keel::Allocator *mr)
 {
-    return Value::scalar(!x.isComplex() ? 1.0 : 0.0, mr);
+    return Value::logicalScalar(!x.isComplex(), mr);
 }
 
 Value unwrap(const Value &p, keel::f64 tol, keel::i32 /*dim*/, keel::Allocator *mr)

@@ -4382,6 +4382,36 @@ template <keel::usize N> requires (N >= 1u && N <= 2u)
 /// @param opts  Optional options struct.
 /// @param mr    Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value ichol(const Value &A, const Value &opts = Value(), keel::Allocator *mr = nullptr);
+/// @brief Identity sparse matrix (`speye(n)` or `speye(m, n)`).
+/// @param args  Size scalar `n`, `[m, n]` vector, or `{m, n}`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value speye(keel::ArrayRef<Value> args, keel::Allocator *mr = nullptr);
+/// @brief Replace nonzero sparse entries with ones (`spones(S)`).
+/// @param x   Input sparse or dense matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value spones(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Allocate space for sparse matrix (`spalloc(m, n, nzmax)`).
+/// @param m      Row count.
+/// @param n      Column count.
+/// @param nzmax  Reserved nonzero capacity.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value spalloc(keel::usize m, keel::usize n, keel::usize nzmax, keel::Allocator *mr = nullptr);
+/// @overload
+/// @param m      Row count Value.
+/// @param n      Column count Value.
+/// @param nzmax  Reserved nonzero capacity Value.
+/// @param mr     Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value spalloc(const Value &m, const Value &n, const Value &nzmax, keel::Allocator *mr = nullptr);
+/// @brief Allocated storage capacity for sparse nonzeros (`nzmax(S)`).
+/// @param x   Input sparse or dense matrix.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value nzmax(const Value &x, keel::Allocator *mr = nullptr);
+/// @brief Apply function to nonzero elements of sparse matrix (`spfun(fun, S)`).
+/// @param fn   Function handle or name.
+/// @param S    Input matrix.
+/// @param ctx  Plugin execution context for function-handle callbacks.
+/// @param mr   Memory resource for output allocation (`nullptr` for process default).
+[[nodiscard]] NUMKIT_MATH_API Value spfun(const Value &fn, const Value &S, PluginContext *ctx = nullptr, keel::Allocator *mr = nullptr);
 /// @brief Extract or create sparse band diagonals (`spdiags(b, ...)`).
 /// @param b     Matrix argument (input matrix `A` or diagonal columns `B`).
 /// @param opts  Optional diagonal indices `d` and size/target matrix arguments.

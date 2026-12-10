@@ -5,6 +5,7 @@
 
 #include "math_data_internal.hpp"
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 
 #include <keel/arena.h>
 #include <keel/array.h>
@@ -477,17 +478,25 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
             throw Error("accumarray: fillval must be a scalar", 0, 0, "accumarray", "", "numkit:accumarray:fillType");
         fillVal = opts[2].toScalar();
     }
-    if (opts.size() >= 4u && !opts[3].isEmpty()) {
-        if (argcheck::expectedReal(opts[3], 6, "issparse", "accumarray") != 0.0)
-            throw Error("accumarray: sparse output (issparse=1) is not supported",
-                        0, 0, "accumarray", "", "numkit:accumarray:sparse");
-    }
+    bool wantSparse = false;
+    if (opts.size() >= 4u && !opts[3].isEmpty())
+        wantSparse = (argcheck::expectedReal(opts[3], 6, "issparse", "accumarray") != 0.0);
 
     const keel::MatRef<keel::f64> subsRef(keel::ArrayRef<keel::f64>(subs.doubleData(), n * d), n, d);
     keel::Array<keel::usize> shape(sa);
     const auto sErr = stem::stats::accum_resolve_shape(subsRef, userShape.as_ref(), shape);
     if (sErr != stem::stats::AccumError::Ok) detail::mdThrowAccumErr(sErr);
     if (shape.size() < d) shape.resize(d, 1u);
+
+    if (wantSparse) {
+        if (shape.size() > 2u)
+            throw Error("accumarray: sparse output must be 2-D", 0, 0, "accumarray", "", "numkit:accumarray:sparse");
+        const keel::usize sr = shape[0], sc = shape.size() >= 2u ? shape[1] : 1u;
+        if (!customFn && (op == stem::stats::AccumOp::Sum || op == stem::stats::AccumOp::Mean) && fillVal == 0.0) {
+            Value spOut = numkit::sparseAccumarray(subs, valsIn, sr, sc, fillVal, op == stem::stats::AccumOp::Mean, mr);
+            if (!spOut.isUnset()) return spOut;
+        }
+    }
 
     if (customFn) {
         const Value valsD = numkit::toDoubleArray(valsIn, mr);

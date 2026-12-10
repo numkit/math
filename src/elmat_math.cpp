@@ -5,9 +5,11 @@
 #include <keel/array.h>
 #include <keel/linalg/tensor_manip.h>
 
+#include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/tensor_ops.hpp>
 
 namespace numkit::math {
@@ -258,6 +260,58 @@ Value circshift(const Value &x, const Value &k, const Value &dim, keel::Allocato
 Value sparse(keel::ArrayRef<Value> args, keel::Allocator *mr) { return numkit::sparse(args, mr); }
 Value full(const Value &x, keel::Allocator *mr) { return numkit::full(x, mr); }
 Value ichol(const Value &A, const Value &opts, keel::Allocator *mr) { return numkit::ichol(A, opts, mr); }
+
+Value speye(keel::ArrayRef<Value> args, keel::Allocator *mr)
+{
+    argcheck::checkNargin(args.size(), 1u, 2u, "speye");
+    keel::usize m = 0u, n = 0u;
+    if (args.size() == 1u) {
+        if (args[0].numel() == 2u) {
+            m = argcheck::arrayDim(args[0].elemAt(0u, mr), "speye");
+            n = argcheck::arrayDim(args[0].elemAt(1u, mr), "speye");
+        } else {
+            m = n = argcheck::arrayDim(args[0], "speye");
+        }
+    } else {
+        m = argcheck::arrayDim(args[0], "speye");
+        n = argcheck::arrayDim(args[1], "speye");
+    }
+    return numkit::sparseEye(m, n, mr);
+}
+
+Value spones(const Value &x, keel::Allocator *mr)
+{
+    return numkit::sparseOnesPattern(x, mr);
+}
+
+Value spalloc(keel::usize m, keel::usize n, keel::usize nzmax, keel::Allocator *mr)
+{
+    return numkit::sparseAlloc(m, n, nzmax, mr);
+}
+
+Value spalloc(const Value &m, const Value &n, const Value &nzmax, keel::Allocator *mr)
+{
+    return numkit::sparseAlloc(argcheck::arrayDim(m, "spalloc"),
+                               argcheck::arrayDim(n, "spalloc"),
+                               argcheck::arrayDim(nzmax, "spalloc"), mr);
+}
+
+Value nzmax(const Value &x, keel::Allocator *mr)
+{
+    const keel::usize cap = x.isSparse() ? x.sparseNzmax() : keel::max<keel::usize>(x.numel(), 1u);
+    return Value::scalar(keel::as<keel::f64>(cap), mr);
+}
+
+Value spfun(const Value &fn, const Value &S, PluginContext *pctx, keel::Allocator *mr)
+{
+    PluginContext::requireContext(pctx, "spfun", mr);
+    Value sp = S.isSparse() ? S : numkit::sparseBuildFromArgs(&S, 1u, mr);
+    Value nz = numkit::sparseNonzeros(sp, mr);
+    if (nz.numel() == 0u)
+        return sp;
+    Value fv = pctx->callFunctionHandle(fn, keel::ArrayRef<Value>(&nz, 1u));
+    return numkit::sparseFromPatternAndValues(sp, fv, mr);
+}
 
 void spdiags(const Value &b, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {

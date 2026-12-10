@@ -48,7 +48,7 @@ template <bool IsAny>
 Value logicalReduceImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     if (x.isEmpty())
-        return Value::logicalScalar(IsAny ? false : true, mr);
+        return emptyReductionResult(x, dim, ValueType::LOGICAL, IsAny ? 0.0 : 1.0, mr);
     if (x.isScalar()) {
         const bool nz = x.isComplex()
             ? (x.toComplex().real() != 0.0 || x.toComplex().imag() != 0.0)

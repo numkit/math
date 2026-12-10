@@ -10,6 +10,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/reductions.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
@@ -65,7 +66,9 @@ Value reduceBasic(const Value &x, Op op, keel::f64 init, keel::Allocator *mr, bo
 
 Value tryFastSumMeanAlongDimND(const Value &x, keel::i32 d, bool isMean, keel::Allocator *mr)
 {
-    if (x.isEmpty() || x.isScalar() || x.dims().isVector())
+    if (x.isEmpty())
+        return emptyReductionResult(x, 0, ValueType::DOUBLE, 1.0, mr);
+    if (x.isScalar() || x.dims().isVector())
         return Value();
     const keel::i32 nd = x.dims().ndim();
     if (d < 1 || d > nd)
@@ -95,10 +98,12 @@ Value tryFastSumMeanAlongDimND(const Value &x, keel::i32 d, bool isMean, keel::A
 
 Value sum(const Value &x, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseSum(x, 0, mr);
     if (x.isComplex())
         return sum(x, keel::ArrayRef<Value>{}, mr);
     if (x.isEmpty())
-        return reduceBasic(x, [](keel::f64 a, keel::f64 b) noexcept { return a + b; }, 0.0, mr);
+        return emptyReductionResult(x, 0, ValueType::DOUBLE, 0.0, mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (x.type() == ValueType::DOUBLE && x.numel() >= 64u)
             return Value::scalar(keel::vmath::sum_f64_parallel(x.doubleData(), x.numel(), reduce_detail::reductionWorkers()), mr);
@@ -112,6 +117,10 @@ Value sum(const Value &x, keel::Allocator *mr)
 Value sum(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     if (dim <= 0) return sum(x, mr);
+    if (x.isSparse())
+        return numkit::sparseSum(x, dim, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(x, dim, ValueType::DOUBLE, 0.0, mr);
     if (x.isComplex()) {
         const Value dArg = Value::scalar(keel::as<keel::f64>(dim), mr);
         return sum(x, keel::ArrayRef<Value>(&dArg, 1u), mr);
@@ -133,9 +142,13 @@ Value sum(const Value &x, keel::i32 dim, keel::Allocator *mr)
 
 Value prod(const Value &x, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseProd(x, 0, mr);
     if (x.isComplex())
         return prod(x, keel::ArrayRef<Value>{}, mr);
-    if (x.isEmpty() || x.isScalar() || x.dims().isVector())
+    if (x.isEmpty())
+        return emptyReductionResult(x, 0, ValueType::DOUBLE, 1.0, mr);
+    if (x.isScalar() || x.dims().isVector())
         return reduceBasic(x, [](keel::f64 a, keel::f64 b) noexcept { return a * b; }, 1.0, mr);
     return prod(x, firstNonSingletonDim(x), mr);
 }
@@ -143,6 +156,10 @@ Value prod(const Value &x, keel::Allocator *mr)
 Value prod(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     if (dim <= 0) return prod(x, mr);
+    if (x.isSparse())
+        return numkit::sparseProd(x, dim, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(x, dim, ValueType::DOUBLE, 1.0, mr);
     if (x.isComplex()) {
         const Value dArg = Value::scalar(keel::as<keel::f64>(dim), mr);
         return prod(x, keel::ArrayRef<Value>(&dArg, 1u), mr);
@@ -160,10 +177,12 @@ Value prod(const Value &x, keel::i32 dim, keel::Allocator *mr)
 
 Value mean(const Value &x, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseMean(x, 0, mr);
     if (x.isComplex())
         return mean(x, keel::ArrayRef<Value>{}, mr);
     if (x.isEmpty())
-        return reduceBasic(x, [](keel::f64 a, keel::f64 b) noexcept { return a + b; }, 0.0, mr, true);
+        return emptyReductionResult(x, 0, ValueType::DOUBLE, keel::kNaN, mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (x.type() == ValueType::DOUBLE && x.numel() >= 64u) {
             const keel::f64 s = keel::vmath::sum_f64_parallel(x.doubleData(), x.numel(), reduce_detail::reductionWorkers());
@@ -181,6 +200,10 @@ Value mean(const Value &x, keel::Allocator *mr)
 Value mean(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     if (dim <= 0) return mean(x, mr);
+    if (x.isSparse())
+        return numkit::sparseMean(x, dim, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(x, dim, ValueType::DOUBLE, keel::kNaN, mr);
     if (x.isComplex()) {
         const Value dArg = Value::scalar(keel::as<keel::f64>(dim), mr);
         return mean(x, keel::ArrayRef<Value>(&dArg, 1u), mr);

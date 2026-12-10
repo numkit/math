@@ -13,6 +13,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/broadcast.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
@@ -125,18 +126,24 @@ Value logicalBinary(const char *opName, keel::vmath::LogicalBinOp vop, Op op,
 
 Value logical_and(const Value &a, const Value &b, keel::Allocator *mr)
 {
+    if (a.isSparse() || b.isSparse())
+        return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::AND, mr);
     return logicalBinary("&", keel::vmath::LogicalBinOp::And,
                          [](bool x, bool y) { return x && y; }, mr, a, b);
 }
 
 Value logical_or(const Value &a, const Value &b, keel::Allocator *mr)
 {
+    if (a.isSparse() || b.isSparse())
+        return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::OR, mr);
     return logicalBinary("|", keel::vmath::LogicalBinOp::Or,
                          [](bool x, bool y) { return x || y; }, mr, a, b);
 }
 
 Value logical_xor(const Value &a, const Value &b, keel::Allocator *mr)
 {
+    if (a.isSparse() || b.isSparse())
+        return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::XOR, mr);
     return logicalBinary("xor", keel::vmath::LogicalBinOp::Xor,
                          [](bool x, bool y) { return (x || y) && !(x && y); }, mr, a, b);
 }

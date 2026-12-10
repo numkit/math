@@ -23,6 +23,7 @@ using sys::entryNCtx;
 using sys::entryOpts;
 using sys::entryOptsRng;
 
+using IsSortedRowsOptsFn = Value (*)(const Value &, keel::ArrayRef<Value>, keel::Allocator *);
 constexpr keel::usize kMaxRank = keel::usize{Dims::kMaxRank};
 
 Value epsEntry(const Value &x, keel::Allocator *mr)
@@ -335,7 +336,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entry<"iscolumn",          &numkit::iscolumn>(),
     entry<"ismatrix",          &numkit::ismatrix>(),
     entryN<"issorted", 1u, 2u, &numkit::issorted>(),
-    entry<"issortedrows",      &numkit::issortedrows>(),
+    entryOpts<"issortedrows", 1u, static_cast<IsSortedRowsOptsFn>(&numkit::issortedrows)>(),
     entry<"isuniform",         &numkit::isuniform>(),
     entryN<"flintmax", 0u, 1u, &numkit::flintmax>(),
     entryN<"intmax",   0u, 1u, &numkit::intmax>(),
@@ -383,11 +384,17 @@ const BuiltinEntry kMathBuiltins[] = {
     entryOpts<"resize",  2u, &numkit::resize>(),
     entryN<"rot90",      1u, 2u, &numkit::rot90>(),
     entryMulti<"shiftdim", 1u, 2u, 2u, &numkit::shiftdim>(),
-    entryMulti<"size",   1u, 2u, kMaxRank, &numkit::size>(),
+    entryMultiOpts<"size", 1u, 1u, kMaxRank,
+        static_cast<void (*)(const Value &, keel::ArrayRef<Value>, keel::MutArrayRef<Value>, keel::Allocator *)>(&numkit::size)>(),
     entryMultiOpts<"sort", 1u, 2u, &numkit::sort>(),
     entryMultiOpts<"sortrows", 1u, 2u, &numkit::sortrows>(),
     entryOpts<"sparse",  1u, 0u, &numkit::sparse>(),
+    entryN<"spalloc",    3u, 3u, static_cast<Value (*)(const Value &, const Value &, const Value &, keel::Allocator *)>(&spalloc)>(),
     entryMultiOpts<"spdiags", 0u, 2u, &numkit::spdiags>(),
+    entryOpts<"speye",   1u, 0u, &speye>(),
+    entryNCtx<"spfun",   2u, 2u, &spfun>(),
+    entry<"spones",      &spones>(),
+    entry<"nzmax",       &nzmax>(),
     entryMulti<"sphere", 0u, 1u, 3u, &sphere>(),
     entry<"squeeze",     &numkit::squeeze>(),
     entryOpts<"sub2ind", 2u, 1u, &numkit::sub2ind>(),

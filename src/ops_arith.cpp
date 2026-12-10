@@ -11,8 +11,10 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/broadcast.hpp>
 #include <numkit/value/coercions.hpp>
+#include <numkit/value/datatypes.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
@@ -24,6 +26,40 @@ namespace {
 inline bool sameShapeDoubleFastPath(const Value &a, const Value &b)
 {
     return !a.isScalar() && !b.isScalar() && a.dims() == b.dims();
+}
+
+Value toPlusStringOperand(const Value &v, keel::Allocator *mr)
+{
+    if (v.isString()) return v;
+    if (v.isChar()) return Value::stringScalar(v.asStringRef(), mr);
+    if (v.isNumeric() || v.isLogical()) return numkit::toString(v, mr);
+    throw Error("Unsupported types for +", 0, 0, "plus", "", "numkit:plus:unsupportedTypes");
+}
+
+Value plusStrings(const Value &a, const Value &b, keel::Allocator *mr)
+{
+    const Value sa = toPlusStringOperand(a, mr);
+    const Value sb = toPlusStringOperand(b, mr);
+    Dims outD;
+    validateBroadcastDimsOrThrow(sa, sb, outD, "plus");
+    const keel::usize total = outD.numel();
+    if (total == 0u) return allocStringForDims(outD, mr);
+    if (sa.isScalar() && sb.isScalar()) {
+        if (sa.stringIsMissing(0u) || sb.stringIsMissing(0u))
+            return Value::stringMissing(mr);
+        return Value::stringScalar(
+            keel::format("{}{}", sa.stringElemRef(0u), sb.stringElemRef(0u)).as_ref(), mr);
+    }
+    Value out = allocStringForDims(outD, mr);
+    forEachBroadcastND(sa.dims(), sb.dims(), outD, [&](keel::usize outIdx, keel::usize ia, keel::usize ib) {
+        if (sa.stringIsMissing(ia) || sb.stringIsMissing(ib)) {
+            out.stringSetMissing(outIdx);
+        } else {
+            out.stringElemSet(outIdx,
+                keel::format("{}{}", sa.stringElemRef(ia), sb.stringElemRef(ib)).as_ref());
+        }
+    });
+    return out;
 }
 
 template <class ScalarOp>
@@ -212,6 +248,10 @@ Value binaryComplexFast(const Value &a, const Value &b, keel::vmath::BinaryOp op
 Value plus(const Value &a, const Value &b, keel::Allocator *mr)
 {
     keel::Allocator *p = mr;
+    if (a.isString() || b.isString())
+        return plusStrings(a, b, p);
+    if (a.isSparse() || b.isSparse())
+        return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::PLUS, p);
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
@@ -224,22 +264,6 @@ Value plus(const Value &a, const Value &b, keel::Allocator *mr)
         return binaryDoubleFast(a, b, keel::vmath::BinaryOp::Add,
                                 [](keel::f64 x, keel::f64 y) { return x + y; }, p);
     }
-    if (a.isChar() && b.isChar())
-        return Value::fromString(keel::format("{}{}", a.toString(), b.toString()), p);
-    if (a.isChar() && b.type() == ValueType::DOUBLE)
-        return elementwiseDouble(toDoubleArray(a, p), b, [](keel::f64 x, keel::f64 y) { return x + y; }, p);
-    if (a.type() == ValueType::DOUBLE && b.isChar())
-        return elementwiseDouble(a, toDoubleArray(b, p), [](keel::f64 x, keel::f64 y) { return x + y; }, p);
-    if (a.isString() && b.isString())
-        return Value::stringScalar(keel::format("{}{}", a.toString(), b.toString()), p);
-    if (a.isString() && b.isChar())
-        return Value::stringScalar(keel::format("{}{}", a.toString(), b.toString()), p);
-    if (a.isChar() && b.isString())
-        return Value::stringScalar(keel::format("{}{}", a.toString(), b.toString()), p);
-    if (a.isString() && b.isNumeric())
-        return Value::stringScalar(keel::format("{}{}", a.toString(), b.toScalar()), p);
-    if (a.isNumeric() && b.isString())
-        return Value::stringScalar(keel::format("{}{}", a.toScalar(), b.toString()), p);
     if (a.type() == ValueType::CHAR || b.type() == ValueType::CHAR)
         return plus(a.isChar() ? toDoubleArray(a, p) : a,
                     b.isChar() ? toDoubleArray(b, p) : b, p);
@@ -253,6 +277,8 @@ Value plus(const Value &a, const Value &b, keel::Allocator *mr)
 Value minus(const Value &a, const Value &b, keel::Allocator *mr)
 {
     keel::Allocator *p = mr;
+    if (a.isSparse() || b.isSparse())
+        return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::MINUS, p);
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
@@ -278,6 +304,8 @@ Value minus(const Value &a, const Value &b, keel::Allocator *mr)
 Value times(const Value &a, const Value &b, keel::Allocator *mr)
 {
     keel::Allocator *p = mr;
+    if (a.isSparse() || b.isSparse())
+        return numkit::sparseBinary(a, b, numkit::SparseBinaryOp::TIMES, p);
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
@@ -303,6 +331,11 @@ Value times(const Value &a, const Value &b, keel::Allocator *mr)
 Value rdivide(const Value &a, const Value &b, keel::Allocator *mr)
 {
     keel::Allocator *p = mr;
+    if (a.isSparse() || b.isSparse()) {
+        Value r = numkit::sparseBinary(a, b, numkit::SparseBinaryOp::RDIVIDE, p);
+        if (!r.isUnset()) return r;
+        return rdivide(a.isSparse() ? a.toFull(p) : a, b.isSparse() ? b.toFull(p) : b, p);
+    }
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)

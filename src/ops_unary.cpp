@@ -12,6 +12,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
@@ -25,6 +26,8 @@ namespace numkit::math {
 Value uminus(const Value &x, keel::Allocator *mr)
 {
     keel::Allocator *p = mr;
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::UMINUS, p);
     if (x.isEmpty()) {
         ValueType outType = (x.isChar() || x.isLogical()) ? ValueType::DOUBLE : x.type();
         return createLike(x, outType, p);
@@ -48,8 +51,10 @@ Value uminus(const Value &x, keel::Allocator *mr)
     throw Error("Unsupported unary -", 0, 0, "uminus", "", "numkit:uminus:unsupportedTypes");
 }
 
-Value uplus(const Value &x, keel::Allocator *)
+Value uplus(const Value &x, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::UPLUS, mr);
     return x;
 }
 
@@ -59,6 +64,8 @@ Value logical_not(const Value &x, keel::Allocator *mr)
         throw Error("NaN values cannot be converted to logicals.");
     };
     keel::Allocator *p = mr;
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::NOT, p);
     if (x.isLogical()) {
         if (x.isScalar())
             return Value::logicalScalar(!x.toBool(), p);
@@ -109,6 +116,8 @@ Value transposeNC(const Value &x, keel::Allocator *mr)
 
 Value ctranspose(const Value &x, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseTranspose(x, true, mr);
     Value r = numkit::transpose2D(x, "ctranspose", mr);
     if (r.type() == ValueType::COMPLEX && r.numel() > 0u) {
         if (r.isScalar())

@@ -120,10 +120,8 @@ template <typename T, typename Init, typename AccumOp, typename Finalize>
 Value reduceTypedAll(const Value &x, ValueType outType, keel::Allocator *mr,
                      Init init, AccumOp accumOp, Finalize finalize)
 {
-    if (x.isEmpty()) {
-        const T v = finalize(keel::as<keel::f64>(init), 0u);
-        return makeNativeScalar<T>(v, outType, mr);
-    }
+    if (x.isEmpty())
+        return emptyReductionResult(x, 0, outType, keel::as<keel::f64>(init), mr);
     if (x.isScalar() || x.dims().isVector()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
@@ -143,8 +141,8 @@ template <typename T, typename Init, typename AccumOp, typename Finalize>
 Value reduceTypedAlongDim(const Value &x, keel::i32 dim, ValueType outType, keel::Allocator *mr,
                           Init init, AccumOp accumOp, Finalize finalize)
 {
-    if (x.isEmpty() && x.dims().ndim() < 4)
-        return Value::matrix(0u, 0u, outType, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(x, dim, outType, keel::as<keel::f64>(init), mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (dim != firstNonSingletonDim(x)) {
             const keel::usize n = x.numel();
@@ -270,8 +268,8 @@ template <typename AccumOp, typename Finalize>
 Value reduceComplexAll(const Value &x, ValueType outType, keel::Allocator *mr,
                        keel::c64 init, AccumOp accumOp, Finalize finalize)
 {
-    if (x.isEmpty() && x.dims().ndim() < 4)
-        return Value::matrix(0u, 0u, outType, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(x, 0, outType, init.real(), mr);
     if (x.isScalar() || x.dims().isVector()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
@@ -294,8 +292,8 @@ template <typename AccumOp, typename Finalize>
 Value reduceComplexAlongDim(const Value &x, keel::i32 dim, ValueType outType, keel::Allocator *mr,
                             keel::c64 init, AccumOp accumOp, Finalize finalize)
 {
-    if (x.isEmpty() && x.dims().ndim() < 4)
-        return Value::matrix(0u, 0u, outType, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(x, dim, outType, init.real(), mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (dim != firstNonSingletonDim(x)) {
             const keel::usize n = x.numel();

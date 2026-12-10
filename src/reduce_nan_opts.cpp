@@ -15,6 +15,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/reductions.hpp>
@@ -101,8 +102,9 @@ void nanReduceAlongDim(const Value &x, keel::i32 redDim, T *dst)
 template <typename T, typename Op>
 Value nanReduceAll(const Value &x, ValueType outType, keel::Allocator *mr)
 {
-    if (x.isEmpty() && x.dims().ndim() < 4)
-        return Value::matrix(0u, 0u, outType, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(
+            x, 0, outType, keel::IsSame<Op, MeanOp> ? keel::kNaN : Op::init, mr);
     if (x.isScalar() || x.dims().isVector()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
@@ -122,8 +124,9 @@ Value nanReduceAll(const Value &x, ValueType outType, keel::Allocator *mr)
 template <typename T, typename Op>
 Value nanReduceAlongDimImpl(const Value &x, keel::i32 dim, ValueType outType, keel::Allocator *mr)
 {
-    if (x.isEmpty() && x.dims().ndim() < 4)
-        return Value::matrix(0u, 0u, outType, mr);
+    if (x.isEmpty())
+        return emptyReductionResult(
+            x, dim, outType, keel::IsSame<Op, MeanOp> ? keel::kNaN : Op::init, mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (dim != firstNonSingletonDim(x)) {
             const keel::usize n = x.numel();
@@ -354,18 +357,24 @@ Value dispatchReductionOpts(const Value &first, keel::ArrayRef<Value> opts, cons
 
 Value sum(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseSumOpts(x, opts.data(), opts.size(), mr);
     return dispatchReductionOpts<reduce_detail::SumOp>(x, opts, "sum", mr,
         [mr](const Value &v, keel::i32 dim) { return (dim > 0) ? sum(v, dim, mr) : sum(v, mr); });
 }
 
 Value prod(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseProdOpts(x, opts.data(), opts.size(), mr);
     return dispatchReductionOpts<reduce_detail::ProdOp>(x, opts, "prod", mr,
         [mr](const Value &v, keel::i32 dim) { return (dim > 0) ? prod(v, dim, mr) : prod(v, mr); });
 }
 
 Value mean(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseMeanOpts(x, opts.data(), opts.size(), mr);
     return dispatchReductionOpts<MeanOp>(x, opts, "mean", mr,
         [mr](const Value &v, keel::i32 dim) { return (dim > 0) ? mean(v, dim, mr) : mean(v, mr); });
 }

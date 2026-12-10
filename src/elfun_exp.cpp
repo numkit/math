@@ -9,6 +9,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
@@ -35,6 +36,8 @@ inline bool inGeMinusOneDomain(keel::f64 v) noexcept
 
 Value exp(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return exp(x.toFull(mr), hint, mr);
     return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::exp(in, out, n); },
@@ -59,6 +62,8 @@ Value expm1(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value log(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return log(x.toFull(mr), hint, mr);
     return elfun_detail::dispatchTryDomainSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log(in, out, n); },
@@ -87,6 +92,8 @@ Value log2(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value log10(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return log10(x.toFull(mr), hint, mr);
     return elfun_detail::dispatchTryDomainSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log10(in, out, n); },
@@ -115,6 +122,8 @@ Value log1p(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value sqrt(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::SQRT, mr);
     return elfun_detail::dispatchTryDomainSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_sqrt(in, out, n); },

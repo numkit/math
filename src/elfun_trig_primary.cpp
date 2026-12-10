@@ -9,6 +9,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/value.hpp>
 
 #include "elfun_branch_cuts.hpp"
@@ -32,6 +33,8 @@ inline bool inGeOneDomain(keel::f64 v) noexcept
 
 Value sin(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::SIN, mr);
     return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::sin(in, out, n); },
@@ -44,6 +47,8 @@ Value sin(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value cos(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return cos(x.toFull(mr), hint, mr);
     return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::cos(in, out, n); },
@@ -56,6 +61,8 @@ Value cos(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value tan(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::TAN, mr);
     return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::tan(in, out, n); },

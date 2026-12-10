@@ -12,6 +12,7 @@
 #include <keel/vmath.h>
 
 #include <numkit/math.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
@@ -59,6 +60,8 @@ Value roundLikeDispatchHint(const Value &x, Value *hint,
 
 Value abs(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::ABS, mr);
     if (isIntegerType(x.type()))
         return absIntegerSaturate(x, mr);
 
@@ -112,6 +115,8 @@ Value abs(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value floor(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::FLOOR, mr);
     return roundLikeDispatchHint(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::floor(in, out, n); },
@@ -122,6 +127,8 @@ Value floor(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value ceil(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::CEIL, mr);
     return roundLikeDispatchHint(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::ceil(in, out, n); },
@@ -132,6 +139,8 @@ Value ceil(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value round(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::ROUND, mr);
     return roundLikeDispatchHint(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::round(in, out, n); },
@@ -142,6 +151,8 @@ Value round(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value fix(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::FIX, mr);
     return roundLikeDispatchHint(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::trunc(in, out, n); },
@@ -179,6 +190,8 @@ Value round(const Value &x, const Value &n, const Value &type, keel::Allocator *
 
 Value sign(const Value &x, Value *hint, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return numkit::sparseUnary(x, numkit::SparseUnaryOp::SIGN, mr);
     auto signOp = [](keel::f64 v) {
         return keel::is_nan(v) ? v : (v > 0.0) ? 1.0 : (v < 0.0 ? -1.0 : 0.0);
     };
