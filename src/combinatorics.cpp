@@ -186,7 +186,7 @@ Value nchoosek(const Value &vOrN, const Value &k, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> idxBuf(R * ku, scratch.allocator());
     const keel::MutMatRef<keel::usize> idxMut(idxBuf.as_mut_ref(), R, ku);
-    (void)stem::specfun::nchoosek_index_table(n, ku, idxMut, scratch.allocator());
+    keel::discard(stem::specfun::nchoosek_index_table(n, ku, idxMut, scratch.allocator()));
     return detail::mcGatherTypedRows(
         vOrN, keel::MatRef<keel::usize>(idxBuf.as_ref(), R, ku), R, ku, mr);
 }
@@ -208,7 +208,7 @@ Value perms(const Value &v, keel::Allocator *mr)
     const keel::usize totalRows = keel::as<keel::usize>(stem::specfun::factorial_u64(n));
     keel::Array<keel::usize> idxBuf(totalRows * n, scratch.allocator());
     const keel::MutMatRef<keel::usize> idxMut(idxBuf.as_mut_ref(), totalRows, n);
-    (void)stem::specfun::perms_index_table(n, idxMut, scratch.allocator());
+    keel::discard(stem::specfun::perms_index_table(n, idxMut, scratch.allocator()));
     return detail::mcGatherTypedRows(
         v, keel::MatRef<keel::usize>(idxBuf.as_ref(), totalRows, n), totalRows, n, mr);
 }
@@ -242,13 +242,13 @@ Value colperm(const Value &s, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> order(cols, scratch.allocator());
     if (s.isComplex()) {
-        (void)stem::specfun::colperm_order(
+        keel::discard(stem::specfun::colperm_order(
             keel::MatRef<keel::c64>(s.viewComplex(scratch), rows, cols),
-            order.as_mut_ref(), scratch.allocator());
+            order.as_mut_ref(), scratch.allocator()));
     } else {
         const keel::ArrayRef<keel::f64> sv = s.viewDouble(scratch);
-        (void)stem::specfun::colperm_order(
-            keel::MatRef<keel::f64>(sv, rows, cols), order.as_mut_ref(), scratch.allocator());
+        keel::discard(stem::specfun::colperm_order(
+            keel::MatRef<keel::f64>(sv, rows, cols), order.as_mut_ref(), scratch.allocator()));
     }
     return Value::fromIndices0Based(order.as_ref(), true, mr);
 }
@@ -267,13 +267,13 @@ Value symrcm(const Value &s, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::usize> order(n, scratch.allocator());
     if (s.isComplex()) {
-        (void)stem::specfun::symrcm_order(
+        keel::discard(stem::specfun::symrcm_order(
             keel::MatRef<keel::c64>(s.viewComplex(scratch), n, n),
-            order.as_mut_ref(), scratch.allocator());
+            order.as_mut_ref(), scratch.allocator()));
     } else {
         const keel::ArrayRef<keel::f64> sd = s.viewDouble(scratch);
-        (void)stem::specfun::symrcm_order(
-            keel::MatRef<keel::f64>(sd, n, n), order.as_mut_ref(), scratch.allocator());
+        keel::discard(stem::specfun::symrcm_order(
+            keel::MatRef<keel::f64>(sd, n, n), order.as_mut_ref(), scratch.allocator()));
     }
     return Value::fromIndices0Based(order.as_ref(), true, mr);
 }

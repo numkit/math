@@ -39,7 +39,7 @@ inline keel::Array<keel::f64> mi_sliceGridAxis(const Value &g, keel::usize dimId
     if (g.numel() == targetLen) {
         keel::copy_n(dv.data(), targetLen, axis.data());
     } else if (stride * (targetLen - 1u) < dv.size()) {
-        (void)stem::interp::extract_strided_grid_axis(dv, stride, axis.as_mut_ref());
+        keel::discard(stem::interp::extract_strided_grid_axis(dv, stride, axis.as_mut_ref()));
     } else {
         keel::copy_n(dv.data(), keel::min(targetLen, dv.size()), axis.data());
     }
@@ -199,7 +199,7 @@ inline Value mi_giEval(const Value &self, keel::ArrayRef<Value> args, keel::Allo
             outShape[d] = qArgs[d].numel();
             axes[d] = qArgs[d].viewDouble(scratch);
         }
-        (void)stem::interp::expand_ndgrid_queries(axes.as_ref(), queryStorage, sa);
+        keel::discard(stem::interp::expand_ndgrid_queries(axes.as_ref(), queryStorage, sa));
         xqRefs.resize(nd);
         for (keel::usize d = 0u; d < nd; ++d) xqRefs[d] = queryStorage[d].as_ref();
     } else {

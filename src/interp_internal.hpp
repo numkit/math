@@ -193,7 +193,7 @@ inline void mp_interpnBuildGridsAndQueries(
                 gridRefs[d] = gdv;
             } else {
                 keel::Array<keel::f64> gdVec(sd, sa);
-                (void)stem::interp::extract_strided_grid_axis(gdv, vStrides[d], gdVec.as_mut_ref());
+                keel::discard(stem::interp::extract_strided_grid_axis(gdv, vStrides[d], gdVec.as_mut_ref()));
                 gridStorage.push_back(keel::move(gdVec));
                 gridRefs[d] = gridStorage.back().as_ref();
             }
@@ -250,8 +250,8 @@ inline void mi_expandMeshgrid3D(
 {
     const keel::usize total = yVec.size() * xVec.size() * zVec.size();
     keel::Array<keel::f64> xBuf(total, sa), yBuf(total, sa), zBuf(total, sa);
-    (void)stem::interp::expand_meshgrid_3d(
-        xVec, yVec, zVec, xBuf.as_mut_ref(), yBuf.as_mut_ref(), zBuf.as_mut_ref());
+    keel::discard(stem::interp::expand_meshgrid_3d(
+        xVec, yVec, zVec, xBuf.as_mut_ref(), yBuf.as_mut_ref(), zBuf.as_mut_ref()));
     queryStorage.reserve(queryStorage.size() + 3u);
     queryStorage.push_back(keel::move(xBuf));
     xqRef = queryStorage.back().as_ref();
@@ -276,9 +276,9 @@ inline void mi_buildRefinedAxes3D(
     stem::interp::fill_index_grid_1based(zGrid.as_mut_ref());
 
     keel::Array<keel::f64> xv(sa), yv(sa), zv(sa);
-    (void)stem::interp::build_refined_grid_1based(C, kRefine, xv, sa);
-    (void)stem::interp::build_refined_grid_1based(R, kRefine, yv, sa);
-    (void)stem::interp::build_refined_grid_1based(P, kRefine, zv, sa);
+    keel::discard(stem::interp::build_refined_grid_1based(C, kRefine, xv, sa));
+    keel::discard(stem::interp::build_refined_grid_1based(R, kRefine, yv, sa));
+    keel::discard(stem::interp::build_refined_grid_1based(P, kRefine, zv, sa));
     outDims = Dims(yv.size(), xv.size(), zv.size());
     mi_expandMeshgrid3D(xv.as_ref(), yv.as_ref(), zv.as_ref(), queryStorage, xqRef, yqRef, zqRef, sa);
 }

@@ -239,7 +239,7 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
         }
         if (a.type() == ValueType::DOUBLE && (a.isComplex() || !a.isScalar()))
             throw Error("Integers can only be combined with integers of the same class, or scalar double values.");
-        (void)target;
+        keel::unused(target);
     }
     {
         auto r = dispatchIntegerBinaryOp(a, b, [](auto x, auto y) -> decltype(x) {

@@ -116,7 +116,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
                         0, 0, "poly", "", "numkit:poly:notConverged");
         }
         Value out = Value::matrixUninit(1u, n + 1u, ValueType::DOUBLE, mr);
-        (void)stem::poly::from_roots_into(evals.as_ref(), {out.doubleDataMut(), n + 1u}, sa);
+        keel::discard(stem::poly::from_roots_into(evals.as_ref(), {out.doubleDataMut(), n + 1u}, sa));
         return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
@@ -130,7 +130,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
                     0, 0, "poly", "", "numkit:poly:notConverged");
     }
     Value out = Value::matrixUninit(1u, n + 1u, ValueType::COMPLEX, mr);
-    (void)stem::poly::from_roots_into(evals.as_ref(), {out.complexDataMut(), n + 1u});
+    keel::discard(stem::poly::from_roots_into(evals.as_ref(), {out.complexDataMut(), n + 1u}));
     return numkit::narrowComplexIfReal(numkit::narrowDoubleToSingleIf(out, wantSingle, mr), mr);
 }
 

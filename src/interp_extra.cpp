@@ -96,16 +96,16 @@ Value ppval(const Value &pp, const Value &xq, keel::Allocator *mr)
 
     if (dimVal > 1u) {
         Value out = Value::matrixUninit(dimVal, N, ValueType::DOUBLE, mr);
-        (void)stem::interp::ppval_nd(
+        keel::discard(stem::interp::ppval_nd(
             {bp.data(), L + 1u}, keel::MatRef<keel::f64>({cp.data(), cR * order}, cR, order),
-            dimVal, xqv, keel::MutMatRef<keel::f64>({out.doubleDataMut(), dimVal * N}, dimVal, N));
+            dimVal, xqv, keel::MutMatRef<keel::f64>({out.doubleDataMut(), dimVal * N}, dimVal, N)));
         return out;
     }
 
     Value out = createLike(xq, ValueType::DOUBLE, mr);
-    (void)stem::interp::ppval(
+    keel::discard(stem::interp::ppval(
         {bp.data(), L + 1u}, keel::MatRef<keel::f64>({cp.data(), cR * order}, cR, order),
-        xqv, {out.doubleDataMut(), N});
+        xqv, {out.doubleDataMut(), N}));
     return out;
 }
 
@@ -136,10 +136,10 @@ void griddata(const Value &x, const Value &y, const Value &v, const Value &xqIn,
         const keel::usize cols = xqv.size();
         xqExpanded = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
         yqExpanded = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
-        (void)stem::interp::meshgrid_expand_2d(
+        keel::discard(stem::interp::meshgrid_expand_2d(
             xqv, yqv,
             keel::MutMatRef<keel::f64>({xqExpanded.doubleDataMut(), rows * cols}, rows, cols),
-            keel::MutMatRef<keel::f64>({yqExpanded.doubleDataMut(), rows * cols}, rows, cols));
+            keel::MutMatRef<keel::f64>({yqExpanded.doubleDataMut(), rows * cols}, rows, cols)));
     }
 
     const Value &xq = xqExpanded.isUnset() ? xqIn : xqExpanded;
@@ -151,10 +151,10 @@ void griddata(const Value &x, const Value &y, const Value &v, const Value &xqIn,
 
     const keel::usize nq = xq.numel();
     Value vq = Value::matrix(xq.dims().rows(), xq.dims().cols(), ValueType::DOUBLE, mr);
-    (void)stem::geom::griddata(
+    keel::discard(stem::geom::griddata(
         x.viewDouble(scratch), y.viewDouble(scratch), v.viewDouble(scratch),
         xq.viewDouble(scratch), yq.viewDouble(scratch), method,
-        keel::MutArrayRef<keel::f64>(vq.doubleDataMut(), nq), scratch.allocator());
+        keel::MutArrayRef<keel::f64>(vq.doubleDataMut(), nq), scratch.allocator()));
 
     if (outs.size() >= 3u) {
         outs[0] = xq;
@@ -168,7 +168,7 @@ void griddata(const Value &x, const Value &y, const Value &v, const Value &xqIn,
 Value griddatan(const Value &X, const Value &v, const Value &xi, const Value &methodArg,
                 const Value &options, keel::Allocator *mr)
 {
-    (void)options;
+    keel::unused(options);
     const keel::usize m = X.dims().rows();
     const keel::usize n = X.dims().cols();
     if (v.numel() != m) {
@@ -191,9 +191,9 @@ Value griddatan(const Value &X, const Value &v, const Value &xi, const Value &me
 
     if (method == "nearest") {
         if (k == 0u) return out;
-        (void)stem::geom::griddatan_nearest(
+        keel::discard(stem::geom::griddatan_nearest(
             X.viewMatDouble(scratch), v.viewDouble(scratch), xi.viewMatDouble(scratch),
-            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k));
+            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k)));
         return out;
     }
 
@@ -203,14 +203,14 @@ Value griddatan(const Value &X, const Value &v, const Value &xi, const Value &me
             const auto xd = X.viewDouble(scratch);
             const auto vd = v.viewDouble(scratch);
             const auto xid = xi.viewDouble(scratch);
-            (void)stem::geom::griddata(
+            keel::discard(stem::geom::griddata(
                 keel::ArrayRef<keel::f64>(xd.data(), m),
                 keel::ArrayRef<keel::f64>(xd.data() + m, m),
                 vd,
                 keel::ArrayRef<keel::f64>(xid.data(), k),
                 keel::ArrayRef<keel::f64>(xid.data() + k, k),
                 stem::geom::ScatteredMethod::Linear,
-                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k), scratch.allocator());
+                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k), scratch.allocator()));
             return out;
         }
         const keel::Error err = stem::geom::griddatan_linear(

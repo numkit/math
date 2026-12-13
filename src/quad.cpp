@@ -25,15 +25,15 @@ Value evalTrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::A
     const keel::ArrayRef<keel::f64> xRef = x.isUnset() ? keel::ArrayRef<keel::f64>{} : x.viewDouble(scratch);
     if (y.isComplex()) {
         Value out = Value::forDimsUninit(outDims, ValueType::COMPLEX, mr);
-        (void)stem::quad::trapz_along_axis(
+        keel::discard(stem::quad::trapz_along_axis(
             y.viewComplex(scratch), xRef, inner, axisLen, outer,
-            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()));
+            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel())));
         return out;
     }
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
-    (void)stem::quad::trapz_along_axis(
+    keel::discard(stem::quad::trapz_along_axis(
         y.viewDouble(scratch), xRef, inner, axisLen, outer,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()));
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
     return out;
 }
 
@@ -61,15 +61,15 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
     }
     if (y.isComplex()) {
         Value out = Value::forDimsUninit(d, ValueType::COMPLEX, mr);
-        (void)stem::quad::cumtrapz_along_axis(
+        keel::discard(stem::quad::cumtrapz_along_axis(
             y.viewComplex(scratch), xVecRef, xFullRef, inner, axisLen, outer,
-            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()));
+            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel())));
         return out;
     }
     Value out = Value::forDimsUninit(d, ValueType::DOUBLE, mr);
-    (void)stem::quad::cumtrapz_along_axis(
+    keel::discard(stem::quad::cumtrapz_along_axis(
         y.viewDouble(scratch), xVecRef, xFullRef, inner, axisLen, outer,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()));
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
     return out;
 }
 
@@ -216,9 +216,9 @@ Value evalGradAxis2D(const Value &fs, const Value *hVal, keel::i32 argNum, keel:
             throw Error("gradient: spacing vector length must match axis length",
                         0, 0, "gradient", "", "numkit:gradient:lengthMismatch");
         }
-        (void)stem::quad::gradient_along_axis_coords(
+        keel::discard(stem::quad::gradient_along_axis_coords(
             {fs.doubleData(), n}, hVal->viewDouble(scratch), inner, axisLen, outer,
-            {out.doubleDataMut(), n});
+            {out.doubleDataMut(), n}));
         return out;
     }
     const keel::f64 h = hVal ? argcheck::expectedReal(*hVal, argNum, "h", "gradient") : 1.0;
@@ -226,8 +226,8 @@ Value evalGradAxis2D(const Value &fs, const Value *hVal, keel::i32 argNum, keel:
         throw Error("gradient: spacing arguments must be positive",
                     0, 0, "gradient", "", "numkit:gradient:badSpacing");
     }
-    (void)stem::quad::gradient_along_axis(
-        {fs.doubleData(), n}, inner, axisLen, outer, h, {out.doubleDataMut(), n});
+    keel::discard(stem::quad::gradient_along_axis(
+        {fs.doubleData(), n}, inner, axisLen, outer, h, {out.doubleDataMut(), n}));
     return out;
 }
 
@@ -497,13 +497,13 @@ Value del2(const Value &u, const Value &hx, const Value &hy, keel::Allocator *mr
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto uv = u.viewDouble(scratch);
     if (d.isVector() || u.isScalar()) {
-        (void)stem::quad::del2_1d_scaled(uv, hxv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), total));
+        keel::discard(stem::quad::del2_1d_scaled(uv, hxv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), total)));
         return out;
     }
-    (void)stem::quad::del2_2d(
+    keel::discard(stem::quad::del2_2d(
         keel::MatRef<keel::f64>(uv, d.rows(), d.cols()), hxv, hyv,
         keel::MutMatRef<keel::f64>({out.doubleDataMut(), total}, d.rows(), d.cols()),
-        scratch.allocator());
+        scratch.allocator()));
     return out;
 }
 

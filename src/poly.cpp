@@ -149,9 +149,9 @@ void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
         }
         const keel::ArrayRef<keel::f64> md = mu.viewDouble(scratch);
         xUsed = createLikeUninit(x, ValueType::DOUBLE, mr);
-        (void)stem::poly::polyval_center(
+        keel::discard(stem::poly::polyval_center(
             x.viewDouble(scratch), md[0], md[1],
-            keel::MutArrayRef<keel::f64>(xUsed.doubleDataMut(), xUsed.numel()));
+            keel::MutArrayRef<keel::f64>(xUsed.doubleDataMut(), xUsed.numel())));
     }
 
     Value yOut;
@@ -159,14 +159,14 @@ void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
         yOut = createLikeUninit(xUsed, ValueType::COMPLEX, mr);
         const keel::ArrayRef<keel::c64> pv = p.viewComplex(scratch);
         const keel::ArrayRef<keel::c64> xv = xUsed.viewComplex(scratch);
-        (void)stem::poly::polyval_batch(
-            pv, xv, keel::MutArrayRef<keel::c64>(yOut.complexDataMut(), yOut.numel()));
+        keel::discard(stem::poly::polyval_batch(
+            pv, xv, keel::MutArrayRef<keel::c64>(yOut.complexDataMut(), yOut.numel())));
     } else {
         yOut = createLikeUninit(xUsed, ValueType::DOUBLE, mr);
         const keel::ArrayRef<keel::f64> pv = p.viewDouble(scratch);
         const keel::ArrayRef<keel::f64> xv = xUsed.viewDouble(scratch);
-        (void)stem::poly::polyval_batch(
-            pv, xv, keel::MutArrayRef<keel::f64>(yOut.doubleDataMut(), yOut.numel()));
+        keel::discard(stem::poly::polyval_batch(
+            pv, xv, keel::MutArrayRef<keel::f64>(yOut.doubleDataMut(), yOut.numel())));
     }
 
     if (!outs.empty()) outs[0] = keel::move(yOut);
@@ -189,9 +189,9 @@ void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
     Value delta = createLikeUninit(xUsed, ValueType::DOUBLE, mr);
     const keel::ArrayRef<keel::f64> rRef = Rm.viewDouble(scratch);
     const keel::ArrayRef<keel::f64> xRef = xUsed.viewDouble(scratch);
-    (void)stem::poly::polyval_delta(
+    keel::discard(stem::poly::polyval_delta(
         xRef, keel::MatRef<keel::f64>(rRef, np, np), df, normr,
-        keel::MutArrayRef<keel::f64>(delta.doubleDataMut(), xUsed.numel()), sa);
+        keel::MutArrayRef<keel::f64>(delta.doubleDataMut(), xUsed.numel()), sa));
     outs[1] = keel::move(delta);
 }
 

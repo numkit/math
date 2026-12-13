@@ -236,17 +236,17 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
                 throw Error("gradient: spacing vector length must match axis length",
                             0, 0, "gradient", "", "numkit:gradient:lengthMismatch");
             }
-            (void)stem::quad::gradient_along_axis_coords(
+            keel::discard(stem::quad::gradient_along_axis_coords(
                 {fs.doubleData(), total}, sp->viewDouble(scratch), inner, axisLen, outer,
-                {out.doubleDataMut(), total});
+                {out.doubleDataMut(), total}));
         } else {
             const keel::f64 h = sp ? argcheck::expectedReal(*sp, keel::as<keel::i32>(o + 2u), "h", "gradient") : 1.0;
             if (!(h > 0.0) || !keel::is_finite(h)) {
                 throw Error("gradient: spacing arguments must be positive",
                             0, 0, "gradient", "", "numkit:gradient:badSpacing");
             }
-            (void)stem::quad::gradient_along_axis(
-                {fs.doubleData(), total}, inner, axisLen, outer, h, {out.doubleDataMut(), total});
+            keel::discard(stem::quad::gradient_along_axis(
+                {fs.doubleData(), total}, inner, axisLen, outer, h, {out.doubleDataMut(), total}));
         }
         outs[o] = keel::move(out);
     }

@@ -82,9 +82,9 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
         const keel::ArrayRef<keel::f64> yqRef = getQueryRef(Yq, yqFill);
         Value out = Value::matrix(shapeRef.dims().rows(), shapeRef.dims().cols(), ValueType::DOUBLE, mr);
         const keel::MutArrayRef<keel::f64> outRef(out.doubleDataMut(), nq);
-        (void)stem::interp::interp2_pointwise(
+        keel::discard(stem::interp::interp2_pointwise(
             keel::MatRef<keel::f64>(Vv, R, C), xGrid, yGrid,
-            xqRef, yqRef, m, outRef, scratch.allocator());
+            xqRef, yqRef, m, outRef, scratch.allocator()));
         if (hasExtrapVal) {
             detail::mi_applyInterp2Extrap(xGrid, yGrid, xqRef, yqRef, false, extrapVal, outRef);
         }
@@ -102,10 +102,10 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
         const keel::ArrayRef<keel::f64> yqRef = Yq.viewDouble(scratch);
         Value out = Value::matrix(ny, nx, ValueType::DOUBLE, mr);
         const keel::MutArrayRef<keel::f64> outRef(out.doubleDataMut(), nx * ny);
-        (void)stem::interp::interp2_grid(
+        keel::discard(stem::interp::interp2_grid(
             keel::MatRef<keel::f64>(Vv, R, C), xGrid, yGrid,
             xqRef, yqRef, m, keel::MutMatRef<keel::f64>(outRef, ny, nx),
-            scratch.allocator());
+            scratch.allocator()));
         if (hasExtrapVal) {
             detail::mi_applyInterp2Extrap(xGrid, yGrid, xqRef, yqRef, true, extrapVal, outRef);
         }

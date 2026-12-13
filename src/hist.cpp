@@ -150,9 +150,9 @@ Value histcounts(const Value &x, const Value &edges, HistNorm norm, keel::Alloca
     const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
     const keel::usize nBins = ev.size() - 1u;
     Value counts = Value::matrixUninit(1u, nBins, ValueType::DOUBLE, mr);
-    (void)stem::stats::histcounts_1d(
+    keel::discard(stem::stats::histcounts_1d(
         xv, ev, toStemNorm(norm),
-        keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), {});
+        keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), {}));
     return counts;
 }
 
@@ -224,9 +224,9 @@ void histcounts(const Value &x, keel::ArrayRef<Value> opts,
         binOut = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
         if (!x.isEmpty()) binRef = keel::MutArrayRef<keel::f64>(binOut.doubleDataMut(), x.numel());
     }
-    (void)stem::stats::histcounts_1d(
+    keel::discard(stem::stats::histcounts_1d(
         xv, ev, toStemNorm(norm),
-        keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), binRef);
+        keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), binRef));
 
     outs[0] = keel::move(counts);
     if (outs.size() >= 2u) outs[1] = Value::fromRow(ev, mr);
@@ -313,7 +313,7 @@ void histcounts2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     const auto yv = y.viewDouble(scratch);
     keel::Array<keel::f64> autoX(sa), autoY(sa);
     if (!haveXEdges || !haveYEdges) {
-        (void)stem::stats::histcounts2_auto_edges(xv, yv, spec, autoX, autoY, sa);
+        keel::discard(stem::stats::histcounts2_auto_edges(xv, yv, spec, autoX, autoY, sa));
     }
     const keel::ArrayRef<keel::f64> xe = haveXEdges ? validateEdges(xEdgesVal, scratch, "histcounts2") : autoX.as_ref();
     const keel::ArrayRef<keel::f64> ye = haveYEdges ? validateEdges(yEdgesVal, scratch, "histcounts2") : autoY.as_ref();
@@ -330,10 +330,10 @@ void histcounts2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         byVal = y.isEmpty() ? Value::like(y, ValueType::DOUBLE, mr) : Value::likeUninit(y, ValueType::DOUBLE, mr);
         if (!y.isEmpty()) byRef = keel::MutArrayRef<keel::f64>(byVal.doubleDataMut(), y.numel());
     }
-    (void)stem::stats::histcounts2_2d(
+    keel::discard(stem::stats::histcounts2_2d(
         xv, yv, xe, ye, toStemNorm(norm),
         keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nx * ny), nx, ny),
-        bxRef, byRef);
+        bxRef, byRef));
 
     outs[0] = keel::move(counts);
     if (outs.size() >= 2u) outs[1] = Value::fromRow(xe, mr);
@@ -375,9 +375,9 @@ void histc(const Value &x, const Value &edges, const Value &dimVal,
     }
     if (!x.isEmpty()) {
         const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-        (void)stem::stats::histc_strided(
+        keel::discard(stem::stats::histc_strided(
             xv, ev, outer, dimLen, inner,
-            keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), counts.numel()), binRef);
+            keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), counts.numel()), binRef));
     }
     outs[0] = keel::move(counts);
     if (outs.size() >= 2u) outs[1] = keel::move(binOut);
@@ -420,15 +420,15 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
     Value bins = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
     if (!x.isEmpty()) {
         keel::MutArrayRef<keel::f64> bRef(bins.doubleDataMut(), x.numel());
-        (void)stem::stats::discretize_1d_ex(xv, ev, incRight, bRef);
+        keel::discard(stem::stats::discretize_1d_ex(xv, ev, incRight, bRef));
         if (valsArg) {
             argcheck::requireNumericOrLogical(*valsArg, "discretize", "values", 3, argcheck::Attr::Real);
             if (valsArg->numel() != nBins)
                 throw Error("discretize: values length must match number of bins",
                             0, 0, "discretize", "", "numkit:discretize:badValues");
-            (void)stem::stats::discretize_values_f64(
+            keel::discard(stem::stats::discretize_values_f64(
                 keel::ArrayRef<keel::f64>(bins.doubleData(), bins.numel()),
-                valsArg->viewDouble(scratch), bRef);
+                valsArg->viewDouble(scratch), bRef));
         }
     }
     outs[0] = keel::move(bins);

@@ -42,10 +42,10 @@ void inpolygon(const Value &xq, const Value &yq, const Value &xv, const Value &y
         keel::MutByteRef onRef = wantOn
             ? keel::MutByteRef(onVal.logicalDataMut(), nQ)
             : keel::MutByteRef{};
-        (void)stem::geom::inpolygon(
+        keel::discard(stem::geom::inpolygon(
             xqAdj.viewDouble(scratch), yqAdj.viewDouble(scratch),
             xv.viewDouble(scratch), yv.viewDouble(scratch),
-            keel::MutByteRef(inVal.logicalDataMut(), nQ), onRef);
+            keel::MutByteRef(inVal.logicalDataMut(), nQ), onRef));
     }
 
     if (outs.size() >= 1u) outs[0] = keel::move(inVal);
@@ -143,9 +143,9 @@ Value polyarea(const Value &x, const Value &y, const Value &dim, keel::Allocator
     if (x.isEmpty()) return Value::forDims(outDims, ValueType::DOUBLE, mr);
 
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
-    (void)stem::geom::polyarea_along_axis(
+    keel::discard(stem::geom::polyarea_along_axis(
         x.viewDouble(scratch), y.viewDouble(scratch), inner, axisLen, outer,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()));
+        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
     return out;
 }
 
@@ -171,7 +171,7 @@ void boundary(const Value &x, const Value &y, const Value &shrink, const Value &
             const keel::usize nf = res3->facets.size();
             Value fOut = Value::matrix(nf, 3u, ValueType::DOUBLE, mr);
             if (nf > 0u) {
-                (void)stem::geom::triangles_to_1based(res3->facets.as_ref(), fOut.mutMatRef<keel::f64>());
+                keel::discard(stem::geom::triangles_to_1based(res3->facets.as_ref(), fOut.mutMatRef<keel::f64>()));
             }
             outs[0] = keel::move(fOut);
         }
@@ -219,7 +219,7 @@ Value delaunay(const Value &x, const Value &y, const Value &z, keel::Allocator *
         }
         const keel::usize m = tetsRes->size();
         Value out = Value::matrixUninit(m, 4u, ValueType::DOUBLE, mr);
-        (void)stem::geom::tetrahedra_to_1based(tetsRes->as_ref(), out.mutMatRef<keel::f64>());
+        keel::discard(stem::geom::tetrahedra_to_1based(tetsRes->as_ref(), out.mutMatRef<keel::f64>()));
         return out;
     }
 
@@ -231,7 +231,7 @@ Value delaunay(const Value &x, const Value &y, const Value &z, keel::Allocator *
     }
     const keel::usize m = trisRes->size();
     Value out = Value::matrixUninit(m, 3u, ValueType::DOUBLE, mr);
-    (void)stem::geom::triangles_to_1based(trisRes->as_ref(), out.mutMatRef<keel::f64>());
+    keel::discard(stem::geom::triangles_to_1based(trisRes->as_ref(), out.mutMatRef<keel::f64>()));
     return out;
 }
 
@@ -351,7 +351,7 @@ void matchpairs(const Value &cost, const Value &costUnmatched, const Value &mode
                    });
         Value mOut = Value::matrixUninit(nm, 2u, ValueType::DOUBLE, mr);
         if (nm > 0u) {
-            (void)stem::geom::pairs_to_1based(mpRes->matches.as_ref(), mOut.mutMatRef<keel::f64>());
+            keel::discard(stem::geom::pairs_to_1based(mpRes->matches.as_ref(), mOut.mutMatRef<keel::f64>()));
         }
         outs[0] = keel::move(mOut);
     }
@@ -393,8 +393,8 @@ void assignmentoptimal(const Value &distMatrix, keel::MutArrayRef<Value> outs, k
 
     if (outs.size() >= 1u) {
         Value aOut = Value::matrixUninit(nRows, 1u, ValueType::DOUBLE, mr);
-        (void)stem::geom::assignment_to_1based(
-            res->row_to_col.as_ref(), keel::MutArrayRef<keel::f64>(aOut.doubleDataMut(), nRows));
+        keel::discard(stem::geom::assignment_to_1based(
+            res->row_to_col.as_ref(), keel::MutArrayRef<keel::f64>(aOut.doubleDataMut(), nRows)));
         outs[0] = keel::move(aOut);
     }
     if (outs.size() >= 2u) {

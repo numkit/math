@@ -273,11 +273,11 @@ void grouptransform(const Value &a, const Value &g, const Value &method,
         const auto op = parseTransformMethod(method.asStringRef());
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         Value bOut = Value::matrixUninit(nRows, nCols, ValueType::DOUBLE, mr);
-        (void)stem::stats::grouptransform_f64(
+        keel::discard(stem::stats::grouptransform_f64(
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols),
             g.viewDouble(scratch), op,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), nRows * nCols), nRows, nCols),
-            scratch.allocator());
+            scratch.allocator()));
         outs[0] = keel::move(bOut);
     }
 

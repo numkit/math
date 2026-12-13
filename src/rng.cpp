@@ -99,8 +99,8 @@ Value randperm(RngContext &rng, keel::usize n, keel::usize k, keel::Allocator *m
     auto r = Value::matrixUninit(1u, k, ValueType::DOUBLE, mr);
     if (k == 0u) return r;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    (void)keel::random::randperm_k_1based(
-        rng.session(), n, k, keel::MutArrayRef<keel::f64>(r.doubleDataMut(), k), scratch.allocator());
+    keel::discard(keel::random::randperm_k_1based(
+        rng.session(), n, k, keel::MutArrayRef<keel::f64>(r.doubleDataMut(), k), scratch.allocator()));
     return r;
 }
 
