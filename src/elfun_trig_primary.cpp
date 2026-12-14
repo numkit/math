@@ -242,24 +242,48 @@ Value tand(const Value &x, Value *hint, keel::Allocator *mr)
 
 Value asind(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalSimdCxUnary(
+    return elfun_detail::dispatchTryDomainSimdCxUnary(
         x, hint,
-        [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::asind(in, out, n); },
-        [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::asind(in, out, n); },
+        [](const keel::f32 *in, keel::f32 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f32>(in, n), [](keel::f32 v) { return !(v < -1.0f || v > 1.0f); }))
+                return false;
+            keel::vmath::asind(in, out, n);
+            return true;
+        },
+        [](const keel::f64 *in, keel::f64 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f64>(in, n), [](keel::f64 v) { return !(v < -1.0 || v > 1.0); }))
+                return false;
+            keel::vmath::asind(in, out, n);
+            return true;
+        },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::asind(in, out, n); },
+        [](keel::f64 v) noexcept { return !(v < -1.0 || v > 1.0); },
         [](keel::f64 v) { return keel::asind(v); },
+        [](keel::f64 v) { const auto z = keel::asin_real_to_complex(v); return keel::c64(keel::rad_to_deg(z.real()), keel::rad_to_deg(z.imag())); },
         [](const keel::c64 &c) { return keel::asind(c); },
         mr);
 }
 
 Value acosd(const Value &x, Value *hint, keel::Allocator *mr)
 {
-    return elfun_detail::dispatchTotalSimdCxUnary(
+    return elfun_detail::dispatchTryDomainSimdCxUnary(
         x, hint,
-        [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::acosd(in, out, n); },
-        [](const keel::f64 *in, keel::f64 *out, keel::usize n) { keel::vmath::acosd(in, out, n); },
+        [](const keel::f32 *in, keel::f32 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f32>(in, n), [](keel::f32 v) { return !(v < -1.0f || v > 1.0f); }))
+                return false;
+            keel::vmath::acosd(in, out, n);
+            return true;
+        },
+        [](const keel::f64 *in, keel::f64 *out, keel::usize n) {
+            if (!keel::all_of(keel::ArrayRef<keel::f64>(in, n), [](keel::f64 v) { return !(v < -1.0 || v > 1.0); }))
+                return false;
+            keel::vmath::acosd(in, out, n);
+            return true;
+        },
         [](const auto *in, auto *out, keel::usize n) { keel::vmath::acosd(in, out, n); },
+        [](keel::f64 v) noexcept { return !(v < -1.0 || v > 1.0); },
         [](keel::f64 v) { return keel::acosd(v); },
+        [](keel::f64 v) { const auto z = keel::acos_real_to_complex(v); return keel::c64(keel::rad_to_deg(z.real()), keel::rad_to_deg(z.imag())); },
         [](const keel::c64 &c) { return keel::acosd(c); },
         mr);
 }

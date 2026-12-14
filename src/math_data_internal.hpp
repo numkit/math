@@ -234,9 +234,22 @@ inline void mdSplitapplyRun(const Value &fun, keel::ArrayRef<Value> args,
     PluginContext::requireFuncHandle(fun, ctx, "splitapply", mr);
     if (args.size() < 2u) argcheck::checkNargin(1u + args.size(), 3u, "splitapply");
     const Value &gVal = args[args.size() - 1u];
+    argcheck::require(gVal, "splitapply", "G", keel::as<keel::i32>(args.size()),
+                      argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+    if (!gVal.isEmpty() && !gVal.isScalar() && !gVal.dims().isVector())
+        throw Error("splitapply: G must be a vector of positive integers",
+                    0, 0, "splitapply", "", "numkit:splitapply:badGroup");
     const keel::usize nIn = args.size() - 1u, n = gVal.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
+    const keel::ArrayRef<keel::f64> gView = gVal.viewDouble(scratch);
+    for (keel::usize i = 0u; i < gView.size(); ++i) {
+        const keel::f64 gd = gView[i];
+        if (keel::is_nan(gd)) continue;
+        if (!keel::is_finite(gd) || gd < 1.0 || gd != keel::floor(gd))
+            throw Error("splitapply: G must contain positive integers",
+                        0, 0, "splitapply", "", "numkit:splitapply:badGroup");
+    }
     keel::Array<keel::MatRef<keel::f64>> matRefs(sa);
     matRefs.reserve(nIn);
     for (keel::usize k = 0u; k < nIn; ++k) {
@@ -248,7 +261,7 @@ inline void mdSplitapplyRun(const Value &fun, keel::ArrayRef<Value> args,
         matRefs.push_back(keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(xk.viewDouble(scratch).data(), kr * kc), kr, kc));
     }
 
-    const auto sp = stem::stats::splitapply_buckets_f64(gVal.viewDouble(scratch), sa);
+    const auto sp = stem::stats::splitapply_buckets_f64(gView, sa);
     const keel::usize nOut = keel::max<keel::usize>(outs.size(), 1u), nGroups = sp.buckets.size();
     keel::Array<Value> packedOuts(nOut, mr);
     for (keel::usize o = 0u; o < nOut; ++o) packedOuts[o] = Value::matrixUninit(nGroups, 1u, ValueType::DOUBLE, mr);
@@ -369,5 +382,8 @@ inline void mdGroupsummaryHandleRun(const Value &a, const Value &g, const Value 
         outs[2] = keel::move(bc);
     }
 }
+
+keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &scratch, const char *fn);
+keel::f64 mdValidatePositiveIntCount(const Value &v, keel::i32 argPos, const char *fn, const char *tag);
 
 } // namespace numkit::math::detail

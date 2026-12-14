@@ -13,6 +13,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/reductions.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/vecdim.hpp>
@@ -47,13 +48,21 @@ void runLogicalBno(const Value &x, keel::usize B, keel::usize sliceLen, keel::us
 template <bool IsAny>
 Value logicalReduceImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
+    if (x.isSparse())
+        return sparseAnyAll(x, dim, IsAny, mr);
     if (x.isEmpty())
         return emptyReductionResult(x, dim, ValueType::LOGICAL, IsAny ? 0.0 : 1.0, mr);
     if (x.isScalar()) {
-        const bool nz = x.isComplex()
-            ? (x.toComplex().real() != 0.0 || x.toComplex().imag() != 0.0)
-            : (x.toScalar() != 0.0);
-        return Value::logicalScalar(nz, mr);
+        if (x.isComplex()) {
+            const keel::c64 c = x.toComplex();
+            if (keel::is_nan(c.real()) || keel::is_nan(c.imag()))
+                return Value::logicalScalar(!IsAny, mr);
+            return Value::logicalScalar(c.real() != 0.0 || c.imag() != 0.0, mr);
+        }
+        const keel::f64 v = x.toScalar();
+        if (keel::is_nan(v))
+            return Value::logicalScalar(!IsAny, mr);
+        return Value::logicalScalar(v != 0.0, mr);
     }
     if (x.dims().isVector()) {
         keel::u8 res = 0u;
@@ -110,6 +119,8 @@ Value logicalReduceOpts(const Value &x, keel::ArrayRef<Value> opts,
         if (opt0.isText()) {
             const keel::StringRef opt = opt0.asStringRef();
             if (opt.equals_ignore_ascii_case("all")) {
+                if (x.isSparse())
+                    return sparseAnyAll(x, -1, IsAny, mr);
                 if (x.numel() == 0u)
                     return Value::logicalScalar(EmptyAllResult, mr);
                 return applyAllAxes(x, 1, x.dims().ndim(), runDim);

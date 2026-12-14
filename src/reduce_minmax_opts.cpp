@@ -21,6 +21,7 @@
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/reductions.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
@@ -85,6 +86,11 @@ Value tryFastBinaryDoubleMinMax(const Value &a, const Value &b, bool isMax, keel
     return Value();
 }
 
+inline bool isScalarTextOpt(const Value &v) noexcept
+{
+    return v.isText() && (!v.isString() || v.isScalar());
+}
+
 inline keel::String lowercaseCharArg(const Value &v)
 {
     keel::String s = v.toString();
@@ -92,21 +98,55 @@ inline keel::String lowercaseCharArg(const Value &v)
     return s;
 }
 
-keel::usize stripTrailingStep(keel::ArrayRef<Value> opts, keel::usize n, bool &omitNan, bool &linear)
+inline keel::vmath::MinMaxCompareMode parseMinMaxCmpVal(const Value &v, const char *fn)
 {
-    if (n < 1u || opts[n - 1u].type() != ValueType::CHAR) return n;
+    if (!isScalarTextOpt(v))
+        throw Error(keel::format("{}: ComparisonMethod must be 'auto', 'real', or 'abs'", fn),
+                    0, 0, fn, "", keel::format_small<96>("numkit:{}:badCmpMethod", fn));
+    const keel::String s = lowercaseCharArg(v);
+    if (s == "auto") return keel::vmath::MinMaxCompareMode::Auto;
+    if (s == "real") return keel::vmath::MinMaxCompareMode::Real;
+    if (s == "abs")  return keel::vmath::MinMaxCompareMode::Abs;
+    throw Error(keel::format("{}: ComparisonMethod must be 'auto', 'real', or 'abs'", fn),
+                0, 0, fn, "", keel::format_small<96>("numkit:{}:badCmpMethod", fn));
+}
+
+keel::usize stripTrailingStep(keel::ArrayRef<Value> opts, keel::usize n, bool &omitNan, bool &linear,
+                              keel::vmath::MinMaxCompareMode &cmpMode, const char *fn)
+{
+    if (n >= 2u && isScalarTextOpt(opts[n - 2u]) &&
+        lowercaseCharArg(opts[n - 2u]) == "comparisonmethod") {
+        cmpMode = parseMinMaxCmpVal(opts[n - 1u], fn);
+        return stripTrailingStep(opts, n - 2u, omitNan, linear, cmpMode, fn);
+    }
+    if (n < 1u || !isScalarTextOpt(opts[n - 1u])) return n;
     const keel::String s = lowercaseCharArg(opts[n - 1u]);
-    if (s == "omitnan")    { omitNan = true;  return stripTrailingStep(opts, n - 1u, omitNan, linear); }
-    if (s == "includenan") { omitNan = false; return stripTrailingStep(opts, n - 1u, omitNan, linear); }
-    if (s == "linear")     { linear = true;   return stripTrailingStep(opts, n - 1u, omitNan, linear); }
+    if (s == "omitnan" || s == "omitmissing") {
+        omitNan = true;
+        return stripTrailingStep(opts, n - 1u, omitNan, linear, cmpMode, fn);
+    }
+    if (s == "includenan" || s == "includemissing") {
+        omitNan = false;
+        return stripTrailingStep(opts, n - 1u, omitNan, linear, cmpMode, fn);
+    }
+    if (s == "linear") {
+        linear = true;
+        return stripTrailingStep(opts, n - 1u, omitNan, linear, cmpMode, fn);
+    }
+    if (s == "comparisonmethod") {
+        throw Error(keel::format("{}: missing value for 'ComparisonMethod'", fn),
+                    0, 0, fn, "", keel::format_small<96>("numkit:{}:unmatchedPVPair", fn));
+    }
     return n;
 }
 
-keel::usize stripTrailingMaxMinFlags(keel::ArrayRef<Value> opts, bool &omitNan, bool &linear)
+keel::usize stripTrailingMaxMinFlags(keel::ArrayRef<Value> opts, bool &omitNan, bool &linear,
+                                     keel::vmath::MinMaxCompareMode &cmpMode, const char *fn)
 {
     omitNan = true;
     linear = false;
-    return stripTrailingStep(opts, opts.size(), omitNan, linear);
+    cmpMode = keel::vmath::MinMaxCompareMode::Auto;
+    return stripTrailingStep(opts, opts.size(), omitNan, linear, cmpMode, fn);
 }
 
 void buildAxisStridesStep(keel::i32 d, keel::i32 nd, keel::usize stride, const Dims &aDims,
@@ -204,14 +244,24 @@ void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
                          keel::MutArrayRef<Value> outs, const char *fn,
                          keel::Allocator *mr)
 {
-    if (opts.size() > 4u)
-        argcheck::checkNargin(1u + opts.size(), 1u, 5u, fn);
+    if (opts.size() > 6u)
+        argcheck::checkNargin(1u + opts.size(), 1u, 7u, fn);
 
     bool omitNan = false, linear = false;
-    const keel::usize n = stripTrailingMaxMinFlags(opts, omitNan, linear);
+    keel::vmath::MinMaxCompareMode cmpMode = keel::vmath::MinMaxCompareMode::Auto;
+    const keel::usize n = stripTrailingMaxMinFlags(opts, omitNan, linear, cmpMode, fn);
 
     const Value a0 = first.isChar() ? toDoubleArray(first, mr) : first;
     if (n >= 1u && !opts[0].isEmpty()) {
+        if (n > 1u)
+            throw Error(keel::format("{}: too many input arguments for binary comparison", fn),
+                        0, 0, fn, "", keel::format_small<96>("numkit:{}:binWithDim", fn));
+        if (outs.size() > 1u)
+            throw Error(keel::format("{}: two-input syntax only supports a single output", fn),
+                        0, 0, fn, "", keel::format_small<96>("numkit:{}:tooManyOutputs", fn));
+        if (linear)
+            throw Error(keel::format("{}: 'linear' is not supported for two-input comparison", fn),
+                        0, 0, fn, "", keel::format_small<96>("numkit:{}:badLinear", fn));
         const Value a1 = opts[0].isChar() ? toDoubleArray(opts[0], mr) : opts[0];
         if (!outs.empty()) {
             if constexpr (IsMax)
@@ -224,15 +274,23 @@ void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
 
     auto runUnary = [&](const Value &in, keel::i32 d) -> keel::Tuple<Value, Value> {
         if constexpr (IsMax)
-            return omitNan ? detail::maxOmitNan(in, d, mr) : max(in, d, mr);
+            return detail::maxWithOpts(in, d, omitNan, cmpMode, mr);
         else
-            return omitNan ? detail::minOmitNan(in, d, mr) : min(in, d, mr);
+            return detail::minWithOpts(in, d, omitNan, cmpMode, mr);
     };
 
     const bool hasAll = keel::any_of(opts.slice(0u, n), [](const Value &o) {
-        return o.type() == ValueType::CHAR && lowercaseCharArg(o) == "all";
+        return isScalarTextOpt(o) && lowercaseCharArg(o) == "all";
     });
     if (hasAll) {
+        if (a0.isSparse()) {
+            Value spOut[2];
+            sparseMinMax(a0, -1, IsMax, omitNan, keel::as<keel::u8>(cmpMode),
+                         keel::MutArrayRef<Value>(spOut, outs.size() > 1u ? 2u : 1u), mr);
+            if (!outs.empty()) outs[0] = keel::move(spOut[0]);
+            if (outs.size() > 1u) outs[1] = keel::move(spOut[1]);
+            return;
+        }
         Value flat = a0.reshapeDims(Dims(a0.numel(), 1u), mr);
         auto [v, ix] = runUnary(flat, 0);
         if (!outs.empty()) outs[0] = keel::move(v);
@@ -243,6 +301,9 @@ void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
     keel::i32 dim = 0;
     keel::SmallArray<keel::i32, 8> vecdimSet;
     if (n >= 2u && !opts[1].isEmpty()) {
+        if (opts[1].isText())
+            throw Error(keel::format("{}: unknown flag '{}'", fn, lowercaseCharArg(opts[1])),
+                        0, 0, fn, "", keel::format_small<96>("numkit:{}:badFlag", fn));
         if (opts[1].numel() > 1u) vecdimSet = vecdim::parseDimSet(opts[1], fn);
         else dim = argcheck::dimArg(opts[1], fn);
     }

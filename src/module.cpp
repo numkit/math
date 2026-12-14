@@ -3,10 +3,12 @@
 #include "math_elfun_internal.hpp"
 #include "math_internal.hpp"
 
+#include <keel/algo.h>
 #include <numkit/math.hpp>
 #include <numkit/sys/bind.hpp>
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/datatypes.hpp>
+#include <numkit/value/dims_args.hpp>
 #include <numkit/value/tensor_ops.hpp>
 
 namespace numkit::math {
@@ -23,6 +25,7 @@ using sys::entryNCtx;
 using sys::entryOpts;
 using sys::entryOptsRng;
 
+using IsSortedOptsFn = Value (*)(const Value &, keel::ArrayRef<Value>, keel::Allocator *);
 using IsSortedRowsOptsFn = Value (*)(const Value &, keel::ArrayRef<Value>, keel::Allocator *);
 using LimitLikeFn = Value (*)(const Value &, const Value &, keel::Allocator *);
 constexpr keel::usize kMaxRank = keel::usize{Dims::kMaxRank};
@@ -297,8 +300,8 @@ const BuiltinEntry kMathBuiltins[] = {
     entryOpts<"all",         1u, &all>(),
     entryOpts<"cumsum",      1u, &cumsum>(),
     entryOpts<"cumprod",     1u, &cumprod>(),
-    entryMultiOpts<"cummax", 1u, 1u, 2u, &cummax>(),
-    entryMultiOpts<"cummin", 1u, 1u, 2u, &cummin>(),
+    entryMultiOpts<"cummax", 1u, 1u, 1u, &cummax>(),
+    entryMultiOpts<"cummin", 1u, 1u, 1u, &cummin>(),
     entryOpts<"diff",        1u, &diff>(),
     entry<"full",            &numkit::full>(),
 
@@ -341,9 +344,9 @@ const BuiltinEntry kMathBuiltins[] = {
     entry<"isrow",             &numkit::isrow>(),
     entry<"iscolumn",          &numkit::iscolumn>(),
     entry<"ismatrix",          &numkit::ismatrix>(),
-    entryN<"issorted", 1u, 2u, &numkit::issorted>(),
+    entryOpts<"issorted", 1u, static_cast<IsSortedOptsFn>(&numkit::issorted)>(),
     entryOpts<"issortedrows", 1u, static_cast<IsSortedRowsOptsFn>(&numkit::issortedrows)>(),
-    entry<"isuniform",         &numkit::isuniform>(),
+    entryMulti<"isuniform", 1u, 1u, 2u, static_cast<void (*)(const Value &, keel::MutArrayRef<Value>, keel::Allocator *)>(&numkit::isuniform)>(),
     entryN<"flintmax", 0u, 2u, static_cast<LimitLikeFn>(&numkit::flintmax)>(),
     entryN<"intmax",   0u, 2u, static_cast<LimitLikeFn>(&numkit::intmax)>(),
     entryN<"intmin",   0u, 2u, static_cast<LimitLikeFn>(&numkit::intmin)>(),
@@ -374,6 +377,7 @@ const BuiltinEntry kMathBuiltins[] = {
     entryN<"ipermute",   2u, 2u, &numkit::ipermute>(),
     entry<"length",      &numkit::length>(),
     entryMulti<"meshgrid", 1u, 3u, 3u, &meshgrid>(),
+    entryOpts<"missing", 0u, &numkit::nanArray>(),
     entryOpts<"nan",     0u, &numkit::nanArray>(),
     entryOpts<"NaN",     0u, &numkit::nanArray>(),
     entryMultiOpts<"ndgrid", 1u, kMaxRank, &ndgrid>(),
@@ -418,11 +422,48 @@ const BuiltinEntry kMathBuiltins[] = {
     entryN<"eps",        0u, 2u, &epsEntry>(),
 };
 
+template <ValueType T>
+Value emptyOfType(keel::ArrayRef<Value> args, keel::Allocator *mr)
+{
+    return makeEmptyOfType(T, args, mr);
+}
+
+void registerEmptyNamespaces(PluginContext &ctx)
+{
+    static constexpr ValueType kTypes[] = {
+        ValueType::DOUBLE, ValueType::SINGLE, ValueType::INT8, ValueType::UINT8,
+        ValueType::INT16,  ValueType::UINT16, ValueType::INT32, ValueType::UINT32,
+        ValueType::INT64,  ValueType::UINT64, ValueType::LOGICAL, ValueType::CELL,
+    };
+    static constexpr BuiltinEntry kDoubleEmpty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::DOUBLE>>() };
+    static constexpr BuiltinEntry kSingleEmpty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::SINGLE>>() };
+    static constexpr BuiltinEntry kInt8Empty[]    = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::INT8>>() };
+    static constexpr BuiltinEntry kUint8Empty[]   = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::UINT8>>() };
+    static constexpr BuiltinEntry kInt16Empty[]   = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::INT16>>() };
+    static constexpr BuiltinEntry kUint16Empty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::UINT16>>() };
+    static constexpr BuiltinEntry kInt32Empty[]   = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::INT32>>() };
+    static constexpr BuiltinEntry kUint32Empty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::UINT32>>() };
+    static constexpr BuiltinEntry kInt64Empty[]   = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::INT64>>() };
+    static constexpr BuiltinEntry kUint64Empty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::UINT64>>() };
+    static constexpr BuiltinEntry kLogicalEmpty[] = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::LOGICAL>>() };
+    static constexpr BuiltinEntry kCellEmpty[]    = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::CELL>>() };
+    struct EmptyNsReg { const char *ns; keel::ArrayRef<BuiltinEntry> entries; };
+    const EmptyNsReg kRegs[] = {
+        {"double", kDoubleEmpty},   {"single", kSingleEmpty}, {"int8", kInt8Empty},
+        {"uint8", kUint8Empty},     {"int16", kInt16Empty},   {"uint16", kUint16Empty},
+        {"int32", kInt32Empty},     {"uint32", kUint32Empty}, {"int64", kInt64Empty},
+        {"uint64", kUint64Empty},   {"logical", kLogicalEmpty},{"cell", kCellEmpty},
+    };
+    keel::for_each(keel::ArrayRef<const EmptyNsReg>(kRegs, sizeof(kRegs) / sizeof(kRegs[0])),
+                   [&](const EmptyNsReg &r) { ctx.registerFunctions(r.ns, r.entries); });
+}
+
 } // namespace
 
 void install(PluginContext &ctx)
 {
     ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kMathBuiltins));
+    registerEmptyNamespaces(ctx);
     detail::registerMathHelpers(ctx);
     detail::registerMathHelpAndLoops(ctx);
     detail::registerRandStreamClass(ctx);

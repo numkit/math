@@ -73,8 +73,35 @@ Value cumComplexAlongDim(const Value &x, keel::i32 d, keel::vmath::CumScanOp op,
 Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op,
                       bool omitNan, const char *fn, keel::Allocator *mr)
 {
+    if (xin.type() == ValueType::SINGLE) {
+        if (xin.isEmpty())
+            return allocSameShapeUninit(xin, ValueType::SINGLE, mr, fn);
+        if (xin.isScalar()) {
+            auto r = Value::matrixUninit(xin.dims().rows(), xin.dims().cols(), ValueType::SINGLE, mr);
+            r.singleDataMut()[0] = xin.singleData()[0];
+            return r;
+        }
+        if (xin.dims().isVector()) {
+            auto r = Value::matrixUninit(xin.dims().rows(), xin.dims().cols(), ValueType::SINGLE, mr);
+            keel::vmath::cumscan_bno_f32(op, xin.singleData(), 1u, xin.numel(), 1u, false, omitNan,
+                                         r.singleDataMut());
+            return r;
+        }
+        const keel::i32 d = resolveDim(xin, dim, fn);
+        const keel::i32 nd = xin.dims().ndim();
+        if (nd > Dims::kMaxRank)
+            throw Error(keel::format("{}: rank exceeds 32", fn),
+                        0, 0, fn, "", keel::format("numkit:{}:tooManyDims", fn));
+        if (d > nd) return xin;
+        Value r = allocSameShapeUninit(xin, ValueType::SINGLE, mr, fn);
+        const auto ext = bnoExtentForDim(xin.dims(), d);
+        keel::vmath::cumscan_bno_f32(op, xin.singleData(), ext.B, ext.N, ext.O, false, omitNan,
+                                     r.singleDataMut());
+        return r;
+    }
+
     if (xin.isEmpty())
-        return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
+        return allocSameShapeUninit(xin, ValueType::DOUBLE, mr, fn);
     const Value x = toDoubleArray(xin, mr);
     if (x.isScalar()) {
         auto r = Value::matrixUninit(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);

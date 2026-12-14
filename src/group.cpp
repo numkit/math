@@ -62,10 +62,42 @@ void validateGroupDataAndKey(const Value &a, const Value &g, const char *fn)
 {
     argcheck::require(a, fn, "A", 1, argcheck::kNumericLogicalChar,
                       argcheck::Attr::Real | argcheck::Attr::Matrix2D);
-    argcheck::require(g, fn, "G", 2, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+    if (g.type() != ValueType::STRING && g.type() != ValueType::CELL)
+        argcheck::require(g, fn, "G", 2, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
     if (g.numel() != a.dims().rows())
         throw Error(keel::format("{}: groupvars must have length size(A, 1)", fn),
                     0, 0, fn, "", keel::format("numkit:{}:shape", fn));
+}
+
+struct EncodedGroupKey {
+    Value gNum;
+    bool isText = false;
+    ValueType textType = ValueType::DOUBLE;
+    keel::Array<keel::String> uniqText;
+
+    explicit EncodedGroupKey(keel::Allocator *alloc) : uniqText(alloc) {}
+};
+
+EncodedGroupKey encodeGroupKey(const Value &g, const char *fn, keel::Allocator *sa)
+{
+    EncodedGroupKey key(sa);
+    if (g.type() == ValueType::STRING || g.type() == ValueType::CELL) {
+        key.isText = true;
+        key.textType = g.type();
+        keel::Array<keel::String> elems(sa);
+        detail::mdExtractTextElements(g, fn, elems, sa);
+        keel::Array<keel::usize> codes(sa);
+        stem::stats::group_assign_str(elems.as_ref(), codes, key.uniqText, sa);
+        key.gNum = Value::matrixUninit(g.numel(), 1u, ValueType::DOUBLE, sa);
+        if (!codes.empty()) {
+            keel::transform(codes.as_ref(), [](keel::usize code) noexcept {
+                return (code == 0u) ? keel::kNaN : keel::as<keel::f64>(code);
+            }, keel::MutArrayRef<keel::f64>(key.gNum.doubleDataMut(), codes.size()));
+        }
+        return key;
+    }
+    key.gNum = g;
+    return key;
 }
 
 } // namespace
@@ -79,6 +111,13 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
+
+    auto requireVecGroup = [](const Value &v, keel::i32 argIdx) {
+        if (!v.isEmpty() && !v.isScalar() && !v.dims().isVector())
+            throw Error(keel::format("findgroups: grouping variable {} must be a vector", argIdx),
+                        0, 0, "findgroups", "", "numkit:findgroups:notVector");
+    };
+    requireVecGroup(g, 1);
 
     if (opts.empty()) {
         if (g.type() == ValueType::STRING || g.type() == ValueType::CELL) {
@@ -117,18 +156,37 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
     // Multiple grouping variables: combine rows into unique tuples via unique_rows_f64
     const keel::usize nCols = 1u + opts.size();
     const keel::usize nRows = g.numel();
-    argcheck::require(g, "findgroups", "A1", 1, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
     keel::Array<keel::f64> mat(nRows * nCols, sa);
-    if (nRows > 0u) g.copyAsDouble(mat.data());
-    keel::usize colIdx = 1u;
-    keel::for_each(opts, [&](const Value &ak) {
-        argcheck::require(ak, "findgroups", "Ak", keel::as<keel::i32>(colIdx + 1u),
-                          argcheck::kNumericLogicalChar, argcheck::Attr::Real);
-        if (ak.numel() != nRows)
+    keel::Array<ValueType> colTypes(nCols, ValueType::DOUBLE, sa);
+    keel::Array<keel::Array<keel::String>> textUniqs(nCols, sa);
+
+    auto encodeCol = [&](const Value &colVal, keel::usize colIdx) {
+        requireVecGroup(colVal, keel::as<keel::i32>(colIdx + 1u));
+        if (colVal.numel() != nRows)
             throw Error("findgroups: all grouping variables must have the same number of elements",
                         0, 0, "findgroups", "", "numkit:findgroups:shape");
-        if (nRows > 0u) ak.copyAsDouble(mat.data() + colIdx * nRows);
-        ++colIdx;
+        if (colVal.type() == ValueType::STRING || colVal.type() == ValueType::CELL) {
+            colTypes[colIdx] = colVal.type();
+            keel::Array<keel::String> elems(sa);
+            detail::mdExtractTextElements(colVal, "findgroups", elems, sa);
+            keel::Array<keel::usize> codes(sa);
+            textUniqs[colIdx] = keel::Array<keel::String>(sa);
+            stem::stats::group_assign_str(elems.as_ref(), codes, textUniqs[colIdx], sa);
+            keel::transform(codes.as_ref(), [](keel::usize code) noexcept {
+                return (code == 0u) ? keel::kNaN : keel::as<keel::f64>(code);
+            }, keel::MutArrayRef<keel::f64>(mat.data() + colIdx * nRows, nRows));
+            return;
+        }
+        argcheck::require(colVal, "findgroups", colIdx == 0u ? "A1" : "Ak",
+                          keel::as<keel::i32>(colIdx + 1u), argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+        if (nRows > 0u) colVal.copyAsDouble(mat.data() + colIdx * nRows);
+    };
+
+    encodeCol(g, 0u);
+    keel::Array<keel::usize> extraCols(opts.size(), sa);
+    keel::iota(extraCols.begin(), extraCols.end(), keel::usize{1u});
+    keel::for_each(extraCols.as_ref(), [&](keel::usize colIdx) {
+        encodeCol(opts[colIdx - 1u], colIdx);
     });
 
     keel::Array<keel::usize> groups(sa);
@@ -143,13 +201,27 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
         }, keel::MutArrayRef<keel::f64>(gOut.doubleDataMut(), groups.size()));
     }
     outs[0] = keel::move(gOut);
-    keel::Array<keel::usize> outSlots(outs.size() > 1u ? (outs.size() - 1u) : 0u, sa);
-    keel::iota(outSlots.as_mut_ref(), keel::usize{0u});
-    keel::for_each(outSlots, [&](keel::usize k) {
-        Value col = Value::matrixUninit(nUnique, 1u, ValueType::DOUBLE, mr);
-        if (nUnique > 0u)
-            keel::copy_n(uniqColmajor.data() + k * nUnique, nUnique, col.doubleDataMut());
-        outs[k + 1u] = keel::move(col);
+    const keel::usize maxOutCols = keel::min(nCols, outs.size() > 1u ? (outs.size() - 1u) : 0u);
+    keel::Array<keel::usize> outColIds(maxOutCols, sa);
+    keel::iota(outColIds.begin(), outColIds.end(), keel::usize{0u});
+    keel::Array<keel::usize> uniqIds(nUnique, sa);
+    keel::iota(uniqIds.begin(), uniqIds.end(), keel::usize{0u});
+    keel::for_each(outColIds.as_ref(), [&](keel::usize k) {
+        if (colTypes[k] == ValueType::STRING || colTypes[k] == ValueType::CELL) {
+            keel::Array<keel::String> vals(nUnique, sa);
+            keel::for_each(uniqIds.as_ref(), [&](keel::usize u) {
+                const keel::usize code1 = keel::as<keel::usize>(uniqColmajor[k * nUnique + u]);
+                vals[u] = (code1 >= 1u && code1 <= textUniqs[k].size())
+                    ? keel::String::from(textUniqs[k][code1 - 1u].as_ref(), sa)
+                    : keel::String(sa);
+            });
+            outs[k + 1u] = detail::mdPackTextArray(vals.as_ref(), colTypes[k], false, false, mr);
+        } else {
+            Value col = Value::matrixUninit(nUnique, 1u, ValueType::DOUBLE, mr);
+            if (nUnique > 0u)
+                keel::copy_n(uniqColmajor.data() + k * nUnique, nUnique, col.doubleDataMut());
+            outs[k + 1u] = keel::move(col);
+        }
     });
 }
 
@@ -179,11 +251,42 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
                  keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (outs.empty()) return;
-    if (!opts.empty())
-        argcheck::checkNargin(1u + opts.size(), 1u, 1u, "groupcounts");
+    bool includeEmpty = false;
+    if (!opts.empty()) {
+        argcheck::ArgParser(opts, "groupcounts", 2u)
+            .parse(argcheck::optBool(includeEmpty, "IncludeEmptyGroups"));
+    }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
+
+    if (g.type() == ValueType::LOGICAL && includeEmpty
+        && (g.dims().isVector() || g.isScalar() || g.isEmpty())) {
+        const keel::usize nTotal = g.numel();
+        const keel::usize nTrue = (nTotal > 0u)
+            ? keel::count_if(keel::ArrayRef<keel::u8>(g.logicalData(), nTotal),
+                             [](keel::u8 b) noexcept { return b != 0u; })
+            : 0u;
+        const keel::usize nFalse = nTotal - nTrue;
+        Value cOut = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
+        cOut.doubleDataMut()[0] = keel::as<keel::f64>(nFalse);
+        cOut.doubleDataMut()[1] = keel::as<keel::f64>(nTrue);
+        outs[0] = keel::move(cOut);
+        if (outs.size() >= 2u) {
+            Value grOut = Value::matrix(2u, 1u, ValueType::LOGICAL, mr);
+            grOut.logicalDataMut()[0] = 0u;
+            grOut.logicalDataMut()[1] = 1u;
+            outs[1] = keel::move(grOut);
+        }
+        if (outs.size() >= 3u) {
+            Value pOut = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
+            const keel::f64 scale = (nTotal > 0u) ? (100.0 / keel::as<keel::f64>(nTotal)) : 0.0;
+            pOut.doubleDataMut()[0] = keel::as<keel::f64>(nFalse) * scale;
+            pOut.doubleDataMut()[1] = keel::as<keel::f64>(nTrue) * scale;
+            outs[2] = keel::move(pOut);
+        }
+        return;
+    }
 
     if (g.type() == ValueType::STRING || g.type() == ValueType::CELL) {
         keel::Array<keel::String> elems(sa);
@@ -197,6 +300,38 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
     }
 
     argcheck::require(g, "groupcounts", "G", 1, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
+    const keel::usize nRows = g.dims().rows();
+    const keel::usize nCols = (g.dims().ndim() >= 2) ? g.dims().cols() : 1u;
+    if (!g.dims().isVector() && !g.isScalar() && nCols > 1u) {
+        if (nRows == 0u) {
+            outs[0] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+            if (outs.size() >= 2u) outs[1] = Value::matrix(0u, nCols, ValueType::DOUBLE, mr);
+            if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
+            return;
+        }
+        keel::Array<keel::usize> groups(sa);
+        keel::Array<keel::f64> uniqColmajor(sa);
+        keel::usize nUnique = 0u;
+        const auto gv = g.viewDouble(scratch);
+        stem::stats::group_assign_multi_f64(
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(gv.data(), nRows * nCols), nRows, nCols),
+            groups, uniqColmajor, nUnique, sa);
+        keel::Array<keel::f64> codes(groups.size(), sa);
+        keel::transform(groups.as_ref(), [](keel::usize idx) noexcept {
+            return (idx == 0u) ? keel::kNaN : keel::as<keel::f64>(idx);
+        }, codes.as_mut_ref());
+        const auto res = stem::stats::groupcounts_f64(codes.as_ref(), sa);
+        outs[0] = Value::fromCol(res.counts.as_ref(), mr);
+        if (outs.size() >= 2u) {
+            Value grOut = Value::matrixUninit(nUnique, nCols, ValueType::DOUBLE, mr);
+            if (!uniqColmajor.empty())
+                keel::copy_n(uniqColmajor.data(), uniqColmajor.size(), grOut.doubleDataMut());
+            outs[1] = keel::move(grOut);
+        }
+        if (outs.size() >= 3u) outs[2] = Value::fromCol(res.percents.as_ref(), mr);
+        return;
+    }
+
     const auto res = stem::stats::groupcounts_f64(g.viewDouble(scratch), sa);
     outs[0] = Value::fromCol(res.counts.as_ref(), mr);
     if (outs.size() >= 2u) outs[1] = Value::fromCol(res.groups.as_ref(), mr);
@@ -219,29 +354,36 @@ void groupsummary(const Value &a, const Value &g, const Value &method,
         argcheck::checkNargin(3u + opts.size(), 3u, 3u, "groupsummary");
     validateGroupDataAndKey(a, g, "groupsummary");
 
-    if (method.isFuncHandle()) {
-        detail::mdGroupsummaryHandleRun(a, g, method, ctx, outs, mr);
-        return;
-    }
-    if (!method.isText())
-        throw Error("groupsummary: method must be a string or function handle",
-                    0, 0, "groupsummary", "", "numkit:groupsummary:badMethod");
-
-    const auto op = parseSummaryMethod(method.asStringRef());
-    const keel::usize nRows = a.dims().rows();
-    const keel::usize nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto res = stem::stats::groupsummary_f64(
-        keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols),
-        g.viewDouble(scratch), op, scratch.allocator());
-    const auto &gs = *res;
+    auto *sa = scratch.allocator();
+    EncodedGroupKey key = encodeGroupKey(g, "groupsummary", sa);
 
-    Value bOut = Value::matrixUninit(gs.n_groups, nCols, ValueType::DOUBLE, mr);
-    if (!gs.values.empty())
-        keel::copy_n(gs.values.data(), gs.values.size(), bOut.doubleDataMut());
-    outs[0] = keel::move(bOut);
-    if (outs.size() >= 2u) outs[1] = Value::fromCol(gs.groups.as_ref(), mr);
-    if (outs.size() >= 3u) outs[2] = Value::fromCol(gs.counts.as_ref(), mr);
+    if (method.isFuncHandle()) {
+        detail::mdGroupsummaryHandleRun(a, key.gNum, method, ctx, outs, mr);
+    } else {
+        if (!method.isText())
+            throw Error("groupsummary: method must be a string or function handle",
+                        0, 0, "groupsummary", "", "numkit:groupsummary:badMethod");
+        const auto op = parseSummaryMethod(method.asStringRef());
+        const keel::usize nRows = a.dims().rows();
+        const keel::usize nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
+        const auto res = stem::stats::groupsummary_f64(
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols),
+            key.gNum.viewDouble(scratch), op, sa);
+        const auto &gs = *res;
+
+        Value bOut = Value::matrixUninit(gs.n_groups, nCols, ValueType::DOUBLE, mr);
+        if (!gs.values.empty())
+            keel::copy_n(gs.values.data(), gs.values.size(), bOut.doubleDataMut());
+        outs[0] = keel::move(bOut);
+        if (outs.size() >= 2u) outs[1] = Value::fromCol(gs.groups.as_ref(), mr);
+        if (outs.size() >= 3u) outs[2] = Value::fromCol(gs.counts.as_ref(), mr);
+    }
+    if (outs.size() >= 2u && key.isText) {
+        if (outs[0].dims().rows() > key.uniqText.size())
+            key.uniqText.push_back(keel::String(sa));
+        outs[1] = detail::mdPackTextArray(key.uniqText.as_ref(), key.textType, false, false, mr);
+    }
 }
 
 Value groupsummary(const Value &a, const Value &g, const Value &method,
@@ -263,28 +405,33 @@ void grouptransform(const Value &a, const Value &g, const Value &method,
 
     const keel::usize nRows = a.dims().rows();
     const keel::usize nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    EncodedGroupKey key = encodeGroupKey(g, "grouptransform", scratch.allocator());
 
     if (method.isFuncHandle()) {
-        detail::mdGrouptransformHandleRun(a, g, method, ctx, outs[0], mr);
+        detail::mdGrouptransformHandleRun(a, key.gNum, method, ctx, outs[0], mr);
     } else {
         if (!method.isText())
             throw Error("grouptransform: method must be a string or function handle",
                         0, 0, "grouptransform", "", "numkit:grouptransform:method");
         const auto op = parseTransformMethod(method.asStringRef());
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
         Value bOut = Value::matrixUninit(nRows, nCols, ValueType::DOUBLE, mr);
         keel::discard(stem::stats::grouptransform_f64(
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols),
-            g.viewDouble(scratch), op,
+            key.gNum.viewDouble(scratch), op,
             keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), nRows * nCols), nRows, nCols),
             scratch.allocator()));
         outs[0] = keel::move(bOut);
     }
 
     if (outs.size() >= 2u) {
-        Value bg = Value::matrixUninit(nRows, 1u, ValueType::DOUBLE, mr);
-        if (nRows > 0u) g.copyAsDouble(bg.doubleDataMut());
-        outs[1] = keel::move(bg);
+        if (key.isText) {
+            outs[1] = g;
+        } else {
+            Value bg = Value::matrixUninit(nRows, 1u, ValueType::DOUBLE, mr);
+            if (nRows > 0u) g.copyAsDouble(bg.doubleDataMut());
+            outs[1] = keel::move(bg);
+        }
     }
 }
 
@@ -307,7 +454,24 @@ void groupfilter(const Value &a, const Value &g, const Value &method,
     if (!method.isFuncHandle())
         throw Error("groupfilter: predicate must be a function handle",
                     0, 0, "groupfilter", "", "numkit:groupfilter:method");
-    detail::mdGroupfilterRun(a, g, method, ctx, outs, mr);
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    auto *sa = scratch.allocator();
+    EncodedGroupKey key = encodeGroupKey(g, "groupfilter", sa);
+    detail::mdGroupfilterRun(a, key.gNum, method, ctx, outs, mr);
+    if (key.isText && outs.size() >= 2u) {
+        const keel::usize kRows = outs[1].numel();
+        keel::Array<keel::String> strs(kRows, sa);
+        if (kRows > 0u) {
+            keel::transform(keel::ArrayRef<keel::f64>(outs[1].doubleData(), kRows),
+                            [&](keel::f64 codeVal) {
+                                const keel::usize idx = keel::is_nan(codeVal) ? 0u : keel::as<keel::usize>(codeVal);
+                                return (idx >= 1u && idx <= key.uniqText.size())
+                                    ? key.uniqText[idx - 1u].clone(sa)
+                                    : keel::String(sa);
+                            }, strs.as_mut_ref());
+        }
+        outs[1] = detail::mdPackTextArray(strs.as_ref(), key.textType, false, false, mr);
+    }
 }
 
 Value groupfilter(const Value &a, const Value &g, const Value &method,

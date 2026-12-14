@@ -70,15 +70,17 @@ Value diff(const Value &x, keel::i32 n, keel::i32 dim, keel::Allocator *mr)
                     0, 0, "diff", "", "numkit:diff:badOrder");
 
     const bool isInt = isIntegerType(x.type());
+    const bool isSingle = (x.type() == ValueType::SINGLE || x.type() == ValueType::COMPLEX_SINGLE);
+    const ValueType emptyVt = (isInt || isSingle) ? x.type() : ValueType::DOUBLE;
     if (x.isScalar())
-        return Value::matrix(1u, 0u, isInt ? x.type() : ValueType::DOUBLE, mr);
+        return Value::matrix(1u, 0u, emptyVt, mr);
 
     const keel::i32 d = resolveDim(x, dim, "diff");
     const auto &dd = x.dims();
     const keel::usize sliceLen = (d >= 1 && d <= dd.ndim()) ? dd.dim(d - 1) : 1u;
 
     if (sliceLen <= keel::as<keel::usize>(n)) {
-        if (isInt) {
+        if (isInt || isSingle) {
             const keel::i32 nd = dd.ndim();
             keel::usize outDims[Dims::kMaxRank];
             dd.toPaddedArray(keel::MutArrayRef<keel::usize>(outDims, keel::as<keel::usize>(nd)), 1u);
@@ -91,6 +93,12 @@ Value diff(const Value &x, keel::i32 n, keel::i32 dim, keel::Allocator *mr)
     if (isInt)
         return diffInteger(x, n, d, mr);
 
+    if (x.type() == ValueType::SINGLE) {
+        return diffPasses(x, n, d, ValueType::SINGLE, mr,
+            [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {
+                keel::vmath::diff_bno<keel::f32>(cur.singleData(), b, ns, o, out.singleDataMut());
+            });
+    }
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         return diffPasses(x, n, d, ValueType::COMPLEX_SINGLE, mr,
             [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {

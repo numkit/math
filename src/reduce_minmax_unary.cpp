@@ -18,6 +18,7 @@
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/reductions.hpp>
+#include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
@@ -120,23 +121,27 @@ inline T *writeTypedPtr(Value &out)
 
 template <typename T>
 keel::Tuple<Value, Value>
-reduceMinMaxScalarOrVecT(const Value &x, bool isMax, bool omitNan, ValueType outType, keel::Allocator *mr)
+reduceMinMaxScalarOrVecT(const Value &x, bool isMax, bool omitNan,
+                         keel::vmath::MinMaxCompareMode cmpMode,
+                         ValueType outType, keel::Allocator *mr)
 {
     const T *ptr = readTypedPtr<T>(x);
     T best{};
     keel::f64 idx1 = 1.0;
-    keel::vmath::reduce_minmax_1d<T>(ptr, x.numel(), isMax, omitNan, best, idx1, minMaxWorkers());
+    keel::vmath::reduce_minmax_1d<T>(ptr, x.numel(), isMax, omitNan, best, idx1,
+                                     minMaxWorkers(), cmpMode);
     return keel::make_tuple(makeScalarT<T>(best, outType, mr), Value::scalar(idx1, mr));
 }
 
 template <typename T>
 keel::Tuple<Value, Value>
 reduceMinMaxAlongDimT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
+                      keel::vmath::MinMaxCompareMode cmpMode,
                       ValueType outType, keel::Allocator *mr)
 {
     if (x.isScalar() || x.dims().isVector()) {
         if (dim <= 0 || dim == firstNonSingletonDim(x))
-            return reduceMinMaxScalarOrVecT<T>(x, isMax, omitNan, outType, mr);
+            return reduceMinMaxScalarOrVecT<T>(x, isMax, omitNan, cmpMode, outType, mr);
         const keel::usize n = x.numel();
         const T *src = readTypedPtr<T>(x);
         if (!x.dims().isVector()) {
@@ -154,7 +159,7 @@ reduceMinMaxAlongDimT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     keel::vmath::reduce_minmax_bno<T>(
         readTypedPtr<T>(x), ext.B, ext.N, ext.O, isMax, omitNan,
-        writeTypedPtr<T>(out), outIdx.doubleDataMut(), minMaxWorkers());
+        writeTypedPtr<T>(out), outIdx.doubleDataMut(), minMaxWorkers(), cmpMode);
     return keel::make_tuple(keel::move(out), keel::move(outIdx));
 }
 
@@ -169,7 +174,8 @@ inline Value makeComplexScalarT(C v, keel::Allocator *mr)
 
 template <typename C, ValueType VT>
 keel::Tuple<Value, Value>
-reduceMinMaxComplexT(const Value &x, keel::i32 dim, bool isMax, bool omitNan, keel::Allocator *mr)
+reduceMinMaxComplexT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
+                     keel::vmath::MinMaxCompareMode cmpMode, keel::Allocator *mr)
 {
     const C *src = x.data<C>();
     if (x.isScalar() || x.dims().isVector()) {
@@ -185,7 +191,7 @@ reduceMinMaxComplexT(const Value &x, keel::i32 dim, bool isMax, bool omitNan, ke
         }
         C best{};
         keel::f64 idx1 = 1.0;
-        keel::vmath::reduce_minmax_complex_1d(src, x.numel(), isMax, omitNan, best, idx1);
+        keel::vmath::reduce_minmax_complex_1d(src, x.numel(), isMax, omitNan, best, idx1, cmpMode);
         return keel::make_tuple(makeComplexScalarT(best, mr), Value::scalar(idx1, mr));
     }
     const keel::i32 redDim = (dim <= 0) ? firstNonSingletonDim(x) : dim;
@@ -193,7 +199,7 @@ reduceMinMaxComplexT(const Value &x, keel::i32 dim, bool isMax, bool omitNan, ke
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     keel::vmath::reduce_minmax_complex_bno(
         src, ext.B, ext.N, ext.O, isMax, omitNan,
-        out.dataMut<C>(), outIdx.doubleDataMut());
+        out.dataMut<C>(), outIdx.doubleDataMut(), cmpMode);
     return keel::make_tuple(keel::move(out), keel::move(outIdx));
 }
 
@@ -204,26 +210,37 @@ inline bool isRealNumericType(ValueType vt) noexcept
 
 keel::Tuple<Value, Value>
 dispatchMinMax(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
-               keel::Allocator *mr, const char *fn)
+               keel::vmath::MinMaxCompareMode cmpMode, keel::Allocator *mr, const char *fn)
 {
+    if (x.isSparse()) {
+        Value out[2];
+        const keel::i64 sd = (dim > 0) ? resolveDim(x, dim, fn) : 0;
+        sparseMinMax(x, sd, isMax, omitNan, keel::as<keel::u8>(cmpMode),
+                     keel::MutArrayRef<Value>(out, 2u), mr);
+        return keel::make_tuple(keel::move(out[0]), keel::move(out[1]));
+    }
     if (x.numel() == 0u)
         return emptyMinMaxResult(x, (dim > 0) ? dim : -1, x.type(), mr);
 
     const keel::i32 resolvedDim = (dim > 0) ? resolveDim(x, dim, fn) : 0;
     const ValueType vt = x.type();
     if (vt == ValueType::COMPLEX_SINGLE)
-        return reduceMinMaxComplexT<keel::c32, ValueType::COMPLEX_SINGLE>(x, resolvedDim, isMax, omitNan, mr);
+        return reduceMinMaxComplexT<keel::c32, ValueType::COMPLEX_SINGLE>(
+            x, resolvedDim, isMax, omitNan, cmpMode, mr);
     if (vt == ValueType::COMPLEX)
-        return reduceMinMaxComplexT<keel::c64, ValueType::COMPLEX>(x, resolvedDim, isMax, omitNan, mr);
+        return reduceMinMaxComplexT<keel::c64, ValueType::COMPLEX>(
+            x, resolvedDim, isMax, omitNan, cmpMode, mr);
     if (vt == ValueType::LOGICAL)
-        return reduceMinMaxAlongDimT<keel::u8>(x, resolvedDim, isMax, false, ValueType::LOGICAL, mr);
+        return reduceMinMaxAlongDimT<keel::u8>(
+            x, resolvedDim, isMax, false, cmpMode, ValueType::LOGICAL, mr);
     if (vt == ValueType::CHAR)
-        return reduceMinMaxAlongDimT<CharStorage>(x, resolvedDim, isMax, false, ValueType::CHAR, mr);
+        return reduceMinMaxAlongDimT<CharStorage>(
+            x, resolvedDim, isMax, false, cmpMode, ValueType::CHAR, mr);
     if (isRealNumericType(vt)) {
         return dispatchRealNumericType(vt, [&](auto tag) {
             using T = decltype(tag);
             const bool omit = omitNan && keel::IsFloatingPoint<T>;
-            return reduceMinMaxAlongDimT<T>(x, resolvedDim, isMax, omit, vt, mr);
+            return reduceMinMaxAlongDimT<T>(x, resolvedDim, isMax, omit, cmpMode, vt, mr);
         });
     }
     throw Error(keel::format("{}: unsupported input type", fn),
@@ -238,11 +255,13 @@ void parseBoundsOptStep(keel::ArrayRef<Value> opts, keel::usize idx,
     const Value &o = opts[idx];
     if (!o.isEmpty()) {
         if (o.isText()) {
+            if (o.isString() && !o.isScalar())
+                throw Error("bounds: flag must be scalar text", 0, 0, "bounds", "", "numkit:bounds:badFlag");
             keel::String s = o.toString();
             s.to_ascii_lower_in_place();
-            if (s == "all") isAll = true;
-            else if (s == "omitnan") omitNan = true;
-            else if (s == "includenan") omitNan = false;
+            if (s == "all")                                   isAll = true;
+            else if (s == "omitnan" || s == "omitmissing")    omitNan = true;
+            else if (s == "includenan" || s == "includemissing") omitNan = false;
             else throw Error(keel::format("bounds: unknown flag '{}'", s),
                              0, 0, "bounds", "", "numkit:bounds:badFlag");
         } else if (o.numel() > 1u) {
@@ -258,36 +277,48 @@ void parseBoundsOptStep(keel::ArrayRef<Value> opts, keel::usize idx,
 
 namespace detail {
 
+keel::Tuple<Value, Value> maxWithOpts(const Value &x, keel::i32 dim, bool omitNan,
+                                      keel::vmath::MinMaxCompareMode cmpMode, keel::Allocator *mr)
+{
+    return dispatchMinMax(x, dim, true, omitNan, cmpMode, mr, "max");
+}
+
+keel::Tuple<Value, Value> minWithOpts(const Value &x, keel::i32 dim, bool omitNan,
+                                      keel::vmath::MinMaxCompareMode cmpMode, keel::Allocator *mr)
+{
+    return dispatchMinMax(x, dim, false, omitNan, cmpMode, mr, "min");
+}
+
 keel::Tuple<Value, Value> maxOmitNan(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
-    return dispatchMinMax(x, dim, true, true, mr, "max");
+    return dispatchMinMax(x, dim, true, true, keel::vmath::MinMaxCompareMode::Auto, mr, "max");
 }
 
 keel::Tuple<Value, Value> minOmitNan(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
-    return dispatchMinMax(x, dim, false, true, mr, "min");
+    return dispatchMinMax(x, dim, false, true, keel::vmath::MinMaxCompareMode::Auto, mr, "min");
 }
 
 } // namespace detail
 
 keel::Tuple<Value, Value> max(const Value &x, keel::Allocator *mr)
 {
-    return dispatchMinMax(x, 0, true, false, mr, "max");
+    return dispatchMinMax(x, 0, true, false, keel::vmath::MinMaxCompareMode::Auto, mr, "max");
 }
 
 keel::Tuple<Value, Value> min(const Value &x, keel::Allocator *mr)
 {
-    return dispatchMinMax(x, 0, false, false, mr, "min");
+    return dispatchMinMax(x, 0, false, false, keel::vmath::MinMaxCompareMode::Auto, mr, "min");
 }
 
 keel::Tuple<Value, Value> max(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
-    return dispatchMinMax(x, dim, true, false, mr, "max");
+    return dispatchMinMax(x, dim, true, false, keel::vmath::MinMaxCompareMode::Auto, mr, "max");
 }
 
 keel::Tuple<Value, Value> min(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
-    return dispatchMinMax(x, dim, false, false, mr, "min");
+    return dispatchMinMax(x, dim, false, false, keel::vmath::MinMaxCompareMode::Auto, mr, "min");
 }
 
 keel::Tuple<Value, Value> bounds(const Value &x, keel::Allocator *mr)

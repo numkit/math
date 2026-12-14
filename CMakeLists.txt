@@ -206,12 +206,14 @@ add_library(numkit_math STATIC
     src/interpolant_classes.cpp
     src/integral.cpp
     src/quad.cpp
+    src/gradient.cpp
     src/geom.cpp
     src/specfun.cpp
     src/combinatorics.cpp
     src/rat.cpp
     src/sets.cpp
     src/hist.cpp
+    src/discretize.cpp
     src/group.cpp
     src/ops_arith.cpp
     src/ops_unary.cpp

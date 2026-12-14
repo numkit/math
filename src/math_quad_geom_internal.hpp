@@ -40,7 +40,7 @@ struct MqPluginFnBridge {
 inline keel::i32 mq_firstNonSingletonDim(const Dims &d) noexcept
 {
     for (keel::i32 k = 0; k < d.ndim(); ++k) {
-        if (d.dim(k) > 1u) return k + 1;
+        if (d.dim(k) != 1u) return k + 1;
     }
     return 1;
 }
@@ -219,6 +219,7 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
     const keel::usize total = f.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 
+    const bool wantSingle = (f.type() == ValueType::SINGLE || f.type() == ValueType::COMPLEX_SINGLE);
     for (keel::usize o = 0u; o < nout; ++o) {
         const keel::i32 dim0 = (o == 0u) ? 1 : (o == 1u) ? 0 : keel::as<keel::i32>(o);
         if (dim0 >= rank) {
@@ -248,7 +249,7 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
             keel::discard(stem::quad::gradient_along_axis(
                 {fs.doubleData(), total}, inner, axisLen, outer, h, {out.doubleDataMut(), total}));
         }
-        outs[o] = keel::move(out);
+        outs[o] = numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
 }
 
@@ -281,41 +282,65 @@ inline keel::c64 mq_finiteComplexScalar(const Value &v, keel::i32 argNum, keel::
     return z;
 }
 
+inline keel::c64 mq_boundComplexScalar(const Value &v, keel::i32 argNum, keel::StringRef argName,
+                                       keel::StringRef fn)
+{
+    argcheck::requireNumericOrLogical(v, fn, argName, argNum);
+    if (!v.isScalar()) {
+        throw Error(keel::format("{}: {} must be a scalar", fn, argName),
+                    0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
+    }
+    const keel::c64 z = v.isComplex() ? v.toComplex() : keel::c64(v.toScalar(), 0.0);
+    if (keel::is_nan(z.real()) || keel::is_nan(z.imag()) ||
+        (keel::is_inf(z.real()) && z.imag() != 0.0) || keel::is_inf(z.imag())) {
+        throw Error(keel::format("{}: invalid integration limit", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
+    }
+    return z;
+}
+
 inline void mq_parseIntegralOpts(keel::ArrayRef<Value> opts, keel::f64 &absTol, keel::f64 &relTol,
                                  keel::Array<keel::c64> &waypoints, bool &arrayValued,
-                                 keel::ArenaTemp &scratch)
+                                 keel::ArenaTemp &scratch,
+                                 keel::StringRef fn = "integral", bool allowArrayValued = true)
 {
     absTol = 1e-10;
     relTol = 0.0;
     arrayValued = false;
     if ((opts.size() & 1u) != 0u) {
-        throw Error("integral: option name without a value",
-                    0, 0, "integral", "", "numkit:integral:badFlag");
+        throw Error(keel::format("{}: option name without a value", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:badFlag", fn));
     }
-    for (keel::usize i = 0u; i + 1u < opts.size(); i += 2u) {
+    for (keel::usize i = 0u; i + 1u < opts.size(); i = i + 2u) {
         if (!opts[i].isText()) {
-            throw Error("integral: expected option name (text)",
-                        0, 0, "integral", "", "numkit:integral:badFlag");
+            throw Error(keel::format("{}: expected option name (text)", fn),
+                        0, 0, fn, "", keel::format("numkit:{}:badFlag", fn));
         }
         keel::String key = opts[i].toString();
         key.to_ascii_lower_in_place();
         const keel::i32 valArgNum = keel::as<keel::i32>(i + 5u);
         if (key == "abstol") {
-            absTol = argcheck::expectedReal(opts[i + 1u], valArgNum, "AbsTol", "integral");
+            absTol = argcheck::expectedReal(opts[i + 1u], valArgNum, "AbsTol", fn);
         } else if (key == "reltol") {
-            relTol = argcheck::expectedReal(opts[i + 1u], valArgNum, "RelTol", "integral");
-        } else if (key == "arrayvalued") {
-            arrayValued = (argcheck::expectedReal(opts[i + 1u], valArgNum, "ArrayValued", "integral") != 0.0);
+            relTol = argcheck::expectedReal(opts[i + 1u], valArgNum, "RelTol", fn);
+        } else if (allowArrayValued && key == "arrayvalued") {
+            arrayValued = (argcheck::expectedReal(opts[i + 1u], valArgNum, "ArrayValued", fn) != 0.0);
+        } else if (!allowArrayValued && key == "maxintervalcount") {
+            const keel::f64 mc = argcheck::expectedReal(opts[i + 1u], valArgNum, "MaxIntervalCount", fn);
+            if (!(mc >= 1.0)) {
+                throw Error(keel::format("{}: MaxIntervalCount must be positive", fn),
+                            0, 0, fn, "", keel::format("numkit:{}:badFlag", fn));
+            }
         } else if (key == "waypoints") {
             const Value &wp = opts[i + 1u];
-            argcheck::requireNumericOrLogical(wp, "integral", "Waypoints", valArgNum);
+            argcheck::requireNumericOrLogical(wp, fn, "Waypoints", valArgNum);
             if (!wp.isEmpty()) {
                 if (wp.isComplex()) {
                     const auto cv = wp.viewComplex(scratch);
                     for (keel::usize k = 0u; k < cv.size(); ++k) {
                         if (!keel::is_finite(cv[k].real()) || !keel::is_finite(cv[k].imag())) {
-                            throw Error("integral: Waypoints must be finite",
-                                        0, 0, "integral", "", "numkit:integral:badWaypoints");
+                            throw Error(keel::format("{}: Waypoints must be finite", fn),
+                                        0, 0, fn, "", keel::format("numkit:{}:badWaypoints", fn));
                         }
                         waypoints.push_back(cv[k]);
                     }
@@ -323,81 +348,23 @@ inline void mq_parseIntegralOpts(keel::ArrayRef<Value> opts, keel::f64 &absTol, 
                     const auto dv = wp.viewDouble(scratch);
                     for (keel::usize k = 0u; k < dv.size(); ++k) {
                         if (!keel::is_finite(dv[k])) {
-                            throw Error("integral: Waypoints must be finite",
-                                        0, 0, "integral", "", "numkit:integral:badWaypoints");
+                            throw Error(keel::format("{}: Waypoints must be finite", fn),
+                                        0, 0, fn, "", keel::format("numkit:{}:badWaypoints", fn));
                         }
                         waypoints.push_back(keel::c64(dv[k], 0.0));
                     }
                 }
             }
         } else {
-            throw Error("integral: unsupported option",
-                        0, 0, "integral", "", "numkit:integral:badFlag");
+            throw Error(keel::format("{}: unsupported option '{}'", fn, key),
+                        0, 0, fn, "", keel::format("numkit:{}:badFlag", fn));
         }
     }
-    if (!keel::is_finite(absTol) || !keel::is_finite(relTol) || absTol <= 0.0 || relTol < 0.0) {
-        throw Error("integral: absTol must be positive",
-                    0, 0, "integral", "", "numkit:integral:badTol");
+    if (!keel::is_finite(absTol) || !keel::is_finite(relTol) || absTol < 0.0 || relTol < 0.0 ||
+        (absTol == 0.0 && relTol == 0.0)) {
+        throw Error(keel::format("{}: tolerance must be positive", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:badTol", fn));
     }
-}
-
-inline Value mq_evalIntegral3VariableBounds(FnHandle fn, keel::f64 a, keel::f64 b,
-                                            const Value &cArg, const Value &dArg,
-                                            const Value &eArg, const Value &fArg,
-                                            keel::f64 absTol, keel::f64 relTol,
-                                            PluginContext *ctx, keel::Allocator *mr)
-{
-    const bool cIsFn = cArg.isFuncHandle();
-    const bool dIsFn = dArg.isFuncHandle();
-    const bool eIsFn = eArg.isFuncHandle();
-    const bool fIsFn = fArg.isFuncHandle();
-    const keel::f64 cScalar = cIsFn ? 0.0 : mq_finiteRealScalar(cArg, 4, "c", "integral3", "badBounds");
-    const keel::f64 dScalar = dIsFn ? 0.0 : mq_finiteRealScalar(dArg, 5, "d", "integral3", "badBounds");
-    const keel::f64 eScalar = eIsFn ? 0.0 : mq_finiteRealScalar(eArg, 6, "e", "integral3", "badBounds");
-    const keel::f64 fScalar = fIsFn ? 0.0 : mq_finiteRealScalar(fArg, 7, "f", "integral3", "badBounds");
-    if (a == b) return Value::scalar(0.0, mr);
-
-    const MqPluginFnBridge cBridge{ctx, &cArg};
-    const MqPluginFnBridge dBridge{ctx, &dArg};
-    const MqPluginFnBridge eBridge{ctx, &eArg};
-    const MqPluginFnBridge fBridge{ctx, &fArg};
-    const keel::f64 spanX = keel::max(1.0, keel::abs(b - a));
-    const keel::f64 midAbs = (absTol > 0.0) ? keel::max(1e-14, (0.25 * absTol) / spanX) : 0.0;
-    const keel::f64 midRel = (relTol > 0.0) ? (0.25 * relTol) : 0.0;
-    bool sawComplex = false;
-
-    auto outerFn = [&](keel::f64 xv) -> keel::c64 {
-        bool dummy = false;
-        Value xVal = Value::scalar(xv, mr);
-        const keel::ArrayRef<Value> xArr(&xVal, 1u);
-        const keel::f64 yLo = cIsFn ? mq_evalArgsScalar(cBridge, xArr, dummy, mr).real() : cScalar;
-        const keel::f64 yHi = dIsFn ? mq_evalArgsScalar(dBridge, xArr, dummy, mr).real() : dScalar;
-        if (!keel::is_finite(yLo) || !keel::is_finite(yHi)) return keel::c64(keel::kNaN, keel::kNaN);
-        if (yLo == yHi) return keel::c64(0.0, 0.0);
-        const keel::f64 spanY = keel::max(1.0, keel::abs(yHi - yLo));
-        const keel::f64 innerAbs = (midAbs > 0.0) ? keel::max(1e-15, (0.25 * midAbs) / spanY) : 0.0;
-        const keel::f64 innerRel = (midRel > 0.0) ? (0.25 * midRel) : 0.0;
-        auto midFn = [&](keel::f64 yv) -> keel::c64 {
-            Value xy[2] = {Value::scalar(xv, mr), Value::scalar(yv, mr)};
-            const keel::ArrayRef<Value> xyArr(xy, 2u);
-            const keel::f64 zLo = eIsFn ? mq_evalArgsScalar(eBridge, xyArr, dummy, mr).real() : eScalar;
-            const keel::f64 zHi = fIsFn ? mq_evalArgsScalar(fBridge, xyArr, dummy, mr).real() : fScalar;
-            if (!keel::is_finite(zLo) || !keel::is_finite(zHi)) return keel::c64(keel::kNaN, keel::kNaN);
-            if (zLo == zHi) return keel::c64(0.0, 0.0);
-            auto innerFn = [&](keel::f64 zv) -> keel::c64 {
-                Value xyz[3] = {Value::scalar(xv, mr), Value::scalar(yv, mr), Value::scalar(zv, mr)};
-                return mq_evalArgsScalar(fn, keel::ArrayRef<Value>(xyz, 3u), sawComplex, mr);
-            };
-            const auto ir = stem::quad::integral_err_c64(innerFn, zLo, zHi, innerAbs, innerRel, 16);
-            return ir.is_ok() ? ir->value : keel::c64(keel::kNaN, keel::kNaN);
-        };
-        const auto mres = stem::quad::integral_err_c64(midFn, yLo, yHi, midAbs, midRel, 16);
-        return mres.is_ok() ? mres->value : keel::c64(keel::kNaN, keel::kNaN);
-    };
-    const auto res = stem::quad::integral_err_c64(outerFn, a, b, absTol, relTol, 18);
-    Value out;
-    mq_emitQuadResult(res, sawComplex, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
 }
 
 } // namespace numkit::math::detail

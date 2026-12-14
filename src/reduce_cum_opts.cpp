@@ -25,6 +25,49 @@
 namespace numkit::math {
 namespace {
 
+Value allocCumOut(const Value &x, ValueType vt, keel::Allocator *mr, const char *fn)
+{
+    const auto &dd = x.dims();
+    const keel::i32 nd = dd.ndim();
+    if (nd > Dims::kMaxRank)
+        throw Error(keel::format("{}: rank exceeds 32", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:tooManyDims", fn));
+    keel::usize outDims[Dims::kMaxRank];
+    dd.toPaddedArray(keel::MutArrayRef<keel::usize>(outDims, keel::as<keel::usize>(nd)), 1u);
+    return Value::matrixNDUninit(outDims, nd, vt, mr);
+}
+
+bool tryRunRealCumOpts(const Value &x, keel::i32 effDim, keel::vmath::CumScanOp op,
+                       bool reverse, bool omitNan, const char *fn, keel::Allocator *mr, Value &out)
+{
+    const ValueType vt = x.type();
+    if (vt != ValueType::DOUBLE && vt != ValueType::SINGLE)
+        return false;
+    if (x.isEmpty()) {
+        out = allocCumOut(x, vt, mr, fn);
+        return true;
+    }
+    if (x.isScalar()) {
+        out = x;
+        return true;
+    }
+    const keel::i32 d = resolveDim(x, effDim, fn);
+    if (d > x.dims().ndim()) {
+        out = x;
+        return true;
+    }
+    out = allocCumOut(x, vt, mr, fn);
+    const auto ext = bnoExtentForDim(x.dims(), d);
+    if (vt == ValueType::SINGLE) {
+        keel::vmath::cumscan_bno_f32(op, x.singleData(), ext.B, ext.N, ext.O, reverse, omitNan,
+                                     out.singleDataMut());
+    } else {
+        keel::vmath::cumscan_bno_f64(op, x.doubleData(), ext.B, ext.N, ext.O, reverse, omitNan,
+                                     out.doubleDataMut());
+    }
+    return true;
+}
+
 inline keel::i32 effectiveCumDim(const Value &v, keel::i32 dim) noexcept
 {
     return (dim > 0) ? dim : firstNonSingletonDim(v);
@@ -44,15 +87,15 @@ void parseCumDirNanStep(keel::ArrayRef<Value> opts, keel::usize i,
                         bool &reverse, bool &includeNan)
 {
     if (i >= opts.size()) return;
-    if (!opts[i].isText())
+    if (!opts[i].isText() || (opts[i].isString() && !opts[i].isScalar()))
         throw Error("cummax/cummin: trailing positional must be a string flag",
                     0, 0, "cummax/cummin", "", "numkit:cum:badArg");
     keel::String s = opts[i].toString();
     s.to_ascii_lower_in_place();
-    if      (s == "reverse")    reverse = true;
-    else if (s == "forward")    reverse = false;
-    else if (s == "omitnan")    includeNan = false;
-    else if (s == "includenan") includeNan = true;
+    if      (s == "reverse")                              reverse = true;
+    else if (s == "forward")                              reverse = false;
+    else if (s == "omitnan" || s == "omitmissing")        includeNan = false;
+    else if (s == "includenan" || s == "includemissing")  includeNan = true;
     else
         throw Error(keel::format("cummax/cummin: unknown flag '{}'", s),
                     0, 0, "cummax/cummin", "", "numkit:cum:flag");
@@ -131,6 +174,16 @@ void cumExtremaOptsImpl(const Value &x, keel::ArrayRef<Value> opts,
     bool reverse = false, includeNan = false;
     parseCumDirNan(opts, fn, dim, reverse, includeNan);
 
+    Value fastOut;
+    if (tryRunRealCumOpts(x, effectiveCumDim(x, dim),
+                          IsMax ? keel::vmath::CumScanOp::Max : keel::vmath::CumScanOp::Min,
+                          reverse, !includeNan, fn, mr, fastOut)) {
+        if (!outs.empty()) outs[0] = keel::move(fastOut);
+        if (outs.size() > 1u)
+            outs[1] = computeCumExtremaIndices<IsMax>(x, effectiveCumDim(x, dim), reverse, includeNan, mr);
+        return;
+    }
+
     Value src = x;
     if (reverse) src = flipAlongDim(src, dim, mr);
     Value out = IsMax ? cummax(src, dim, mr) : cummin(src, dim, mr);
@@ -145,18 +198,22 @@ void cumExtremaOptsImpl(const Value &x, keel::ArrayRef<Value> opts,
 }
 
 void parseCumScanOptStep(keel::ArrayRef<Value> opts, keel::usize i,
-                         bool &reverse, bool &omitnan)
+                         bool &reverse, bool &omitnan, const char *fn)
 {
     if (i >= opts.size()) return;
-    if (opts[i].isText()) {
-        keel::String s = opts[i].toString();
-        s.to_ascii_lower_in_place();
-        if      (s == "reverse")    reverse = true;
-        else if (s == "forward")    reverse = false;
-        else if (s == "omitnan")    omitnan = true;
-        else if (s == "includenan") omitnan = false;
-    }
-    parseCumScanOptStep(opts, i + 1u, reverse, omitnan);
+    if (!opts[i].isText() || (opts[i].isString() && !opts[i].isScalar()))
+        throw Error(keel::format("{}: trailing option must be a string flag", fn),
+                    0, 0, fn, "", "numkit:cum:badArg");
+    keel::String s = opts[i].toString();
+    s.to_ascii_lower_in_place();
+    if      (s == "reverse")                             reverse = true;
+    else if (s == "forward")                             reverse = false;
+    else if (s == "omitnan" || s == "omitmissing")       omitnan = true;
+    else if (s == "includenan" || s == "includemissing") omitnan = false;
+    else
+        throw Error(keel::format("{}: unknown flag '{}'", fn, s),
+                    0, 0, fn, "", "numkit:cum:flag");
+    parseCumScanOptStep(opts, i + 1u, reverse, omitnan, fn);
 }
 
 Value cumScanOptsImpl(const Value &x, keel::ArrayRef<Value> opts, bool isProd,
@@ -170,14 +227,16 @@ Value cumScanOptsImpl(const Value &x, keel::ArrayRef<Value> opts, bool isProd,
         dim = argcheck::dimArg(opts[i], fn);
         ++i;
     }
-    parseCumScanOptStep(opts, i, reverse, omitnan);
+    parseCumScanOptStep(opts, i, reverse, omitnan, fn);
     const keel::i32 effDim = effectiveCumDim(x, dim);
-    Value src = x;
-    if (omitnan && src.type() == ValueType::DOUBLE) {
-        const keel::f64 id = isProd ? 1.0 : 0.0;
-        keel::for_each(src.doubleDataMut(), src.numel(),
-                       [id](keel::f64 &v) noexcept { if (keel::is_nan(v)) v = id; });
+    Value fastOut;
+    if (tryRunRealCumOpts(x, effDim,
+                          isProd ? keel::vmath::CumScanOp::Prod : keel::vmath::CumScanOp::Sum,
+                          reverse, omitnan, fn, mr, fastOut)) {
+        return fastOut;
     }
+
+    Value src = x;
     if (reverse) src = flipAlongDim(src, effDim, mr);
     Value out = isProd ? cumprod(src, effDim, mr) : cumsum(src, effDim, mr);
     if (reverse) out = flipAlongDim(out, effDim, mr);

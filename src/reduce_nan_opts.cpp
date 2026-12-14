@@ -50,13 +50,19 @@ inline keel::String lowercaseStr(const Value &v)
 
 enum class StringFlag { Unknown, All, OutType, NanFlag };
 
+inline bool isScalarTextFlag(const Value &v) noexcept
+{
+    return v.isText() && (!v.isString() || v.isScalar());
+}
+
 inline StringFlag classifyStringFlag(const Value &v)
 {
-    if (v.type() != ValueType::CHAR) return StringFlag::Unknown;
+    if (!isScalarTextFlag(v)) return StringFlag::Unknown;
     const keel::String s = lowercaseStr(v);
     if (s == "all") return StringFlag::All;
     if (s == "default" || s == "double" || s == "native") return StringFlag::OutType;
-    if (s == "omitnan" || s == "includenan") return StringFlag::NanFlag;
+    if (s == "omitnan" || s == "omitmissing" ||
+        s == "includenan" || s == "includemissing") return StringFlag::NanFlag;
     return StringFlag::Unknown;
 }
 
@@ -261,7 +267,7 @@ void parseReductionFlagStep(const Value &x, keel::ArrayRef<Value> opts, keel::us
     if (idx >= opts.size()) return;
     const Value &a = opts[idx];
     if (!a.isEmpty()) {
-        if (a.type() == ValueType::CHAR) {
+        if (a.isText()) {
             switch (classifyStringFlag(a)) {
             case StringFlag::All:
                 if (haveDim)
@@ -273,12 +279,14 @@ void parseReductionFlagStep(const Value &x, keel::ArrayRef<Value> opts, keel::us
                     throw Error(keel::format("{}: output type specified twice", fn),
                                 0, 0, fn, "", keel::format_small<96>("numkit:{}:outtypeDup", fn));
                 r.outMode = parseOutTypeMode(a, fn); haveOutType = true; break;
-            case StringFlag::NanFlag:
+            case StringFlag::NanFlag: {
                 if (haveNanFlag)
                     throw Error(keel::format("{}: nan flag specified twice", fn),
                                 0, 0, fn, "", keel::format_small<96>("numkit:{}:nanFlagDup", fn));
-                r.omitNan = (lowercaseStr(a) == "omitnan");
+                const keel::String ns = lowercaseStr(a);
+                r.omitNan = (ns == "omitnan" || ns == "omitmissing");
                 haveNanFlag = true; break;
+            }
             default:
                 throw Error(keel::format("{}: unknown flag '{}'", fn, lowercaseStr(a)),
                             0, 0, fn, "", keel::format_small<96>("numkit:{}:badFlag", fn));

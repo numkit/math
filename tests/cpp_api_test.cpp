@@ -119,7 +119,7 @@ TEST(MathCppApiTest, InstallRegistersAllAppliedMathBuiltins)
 {
     MockMathContext ctx;
     math::install(ctx);
-    EXPECT_EQ(ctx.funcs.size(), 351u);
+    EXPECT_EQ(ctx.funcs.size(), 363u);
     EXPECT_NE(ctx.findFn("rectint"), nullptr);
     EXPECT_EQ(ctx.binOps.size(), 14u);
     EXPECT_EQ(ctx.unOps.size(), 5u);

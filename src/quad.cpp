@@ -1,3 +1,4 @@
+#include <keel/algo.h>
 #include <numkit/math.hpp>
 #include "math_quad_geom_internal.hpp"
 
@@ -12,29 +13,47 @@ Value evalTrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::A
     keel::usize inner = 1u, axisLen = 1u, outer = 1u;
     detail::mq_axisStrides(d, dim1Based, inner, axisLen, outer);
 
-    if (!x.isUnset() && x.numel() != axisLen) {
+    const bool xIsScalar = !x.isUnset() && x.isScalar();
+    if (!x.isUnset() && !xIsScalar && x.numel() != axisLen) {
         throw Error("trapz: length of X must match size(Y, dim)",
                     0, 0, "trapz", "", "numkit:trapz:lengthMismatch");
     }
+    const bool wantSingle = (y.type() == ValueType::SINGLE || y.type() == ValueType::COMPLEX_SINGLE ||
+                             (!x.isUnset() && x.type() == ValueType::SINGLE));
     const Dims outDims = (dim0 < d.ndim()) ? d.withDim(dim0, 1u) : d;
     if (y.isEmpty()) {
-        return Value::forDims(outDims, y.isComplex() ? ValueType::COMPLEX : ValueType::DOUBLE, mr);
+        const ValueType vt = wantSingle
+            ? (y.isComplex() ? ValueType::COMPLEX_SINGLE : ValueType::SINGLE)
+            : (y.isComplex() ? ValueType::COMPLEX : ValueType::DOUBLE);
+        return Value::forDims(outDims, vt, mr);
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xRef = x.isUnset() ? keel::ArrayRef<keel::f64>{} : x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xRef =
+        (x.isUnset() || xIsScalar) ? keel::ArrayRef<keel::f64>{} : x.viewDouble(scratch);
+    const keel::f64 dxScale = xIsScalar ? x.toScalar() : 1.0;
     if (y.isComplex()) {
         Value out = Value::forDimsUninit(outDims, ValueType::COMPLEX, mr);
         keel::discard(stem::quad::trapz_along_axis(
             y.viewComplex(scratch), xRef, inner, axisLen, outer,
             keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel())));
-        return out;
+        if (xIsScalar) {
+            keel::MutArrayRef<keel::c64> p(out.complexDataMut(), out.numel());
+            keel::transform(keel::ArrayRef<keel::c64>(p.data(), p.size()),
+                            [dxScale](keel::c64 v) noexcept { return v * dxScale; }, p);
+        }
+        return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
     keel::discard(stem::quad::trapz_along_axis(
         y.viewDouble(scratch), xRef, inner, axisLen, outer,
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
-    return out;
+    if (xIsScalar) {
+        keel::MutArrayRef<keel::f64> p(out.doubleDataMut(), out.numel());
+        keel::transform(keel::ArrayRef<keel::f64>(p.data(), p.size()),
+                        [dxScale](keel::f64 v) noexcept { return v * dxScale; }, p);
+    }
+    return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::Allocator *mr)
@@ -43,34 +62,51 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
     keel::usize inner = 1u, axisLen = 1u, outer = 1u;
     detail::mq_axisStrides(d, dim1Based, inner, axisLen, outer);
 
+    const bool xIsScalar = !x.isUnset() && x.isScalar();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::ArrayRef<keel::f64> xVecRef{};
     keel::ArrayRef<keel::f64> xFullRef{};
-    if (!x.isUnset()) {
+    if (!x.isUnset() && !xIsScalar) {
         if (x.dims() == d) {
             xFullRef = x.viewDouble(scratch);
-        } else if ((x.dims().isVector() || x.isScalar()) && x.numel() == axisLen) {
+        } else if (x.dims().isVector() && x.numel() == axisLen) {
             xVecRef = x.viewDouble(scratch);
         } else {
             throw Error("cumtrapz: X must be a vector of length size(Y, dim) or match size(Y)",
                         0, 0, "cumtrapz", "", "numkit:cumtrapz:shapeMismatch");
         }
     }
+    const bool wantSingle = (y.type() == ValueType::SINGLE || y.type() == ValueType::COMPLEX_SINGLE ||
+                             (!x.isUnset() && x.type() == ValueType::SINGLE));
     if (y.isEmpty()) {
-        return Value::forDims(d, y.isComplex() ? ValueType::COMPLEX : ValueType::DOUBLE, mr);
+        const ValueType vt = wantSingle
+            ? (y.isComplex() ? ValueType::COMPLEX_SINGLE : ValueType::SINGLE)
+            : (y.isComplex() ? ValueType::COMPLEX : ValueType::DOUBLE);
+        return Value::forDims(d, vt, mr);
     }
+    const keel::f64 dxScale = xIsScalar ? x.toScalar() : 1.0;
     if (y.isComplex()) {
         Value out = Value::forDimsUninit(d, ValueType::COMPLEX, mr);
         keel::discard(stem::quad::cumtrapz_along_axis(
             y.viewComplex(scratch), xVecRef, xFullRef, inner, axisLen, outer,
             keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel())));
-        return out;
+        if (xIsScalar) {
+            keel::MutArrayRef<keel::c64> p(out.complexDataMut(), out.numel());
+            keel::transform(keel::ArrayRef<keel::c64>(p.data(), p.size()),
+                            [dxScale](keel::c64 v) noexcept { return v * dxScale; }, p);
+        }
+        return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
     Value out = Value::forDimsUninit(d, ValueType::DOUBLE, mr);
     keel::discard(stem::quad::cumtrapz_along_axis(
         y.viewDouble(scratch), xVecRef, xFullRef, inner, axisLen, outer,
         keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
-    return out;
+    if (xIsScalar) {
+        keel::MutArrayRef<keel::f64> p(out.doubleDataMut(), out.numel());
+        keel::transform(keel::ArrayRef<keel::f64>(p.data(), p.size()),
+                        [dxScale](keel::f64 v) noexcept { return v * dxScale; }, p);
+    }
+    return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 void evalQuadgkImpl(FnHandle fn, keel::f64 a, keel::f64 b, keel::f64 absTol, keel::f64 relTol,
@@ -203,31 +239,58 @@ Value evalIntegral3Core(FnHandle fn, keel::f64 a, keel::f64 b, keel::f64 c, keel
     return out;
 }
 
-Value evalGradAxis2D(const Value &fs, const Value *hVal, keel::i32 argNum, keel::usize inner,
-                     keel::usize axisLen, keel::usize outer, keel::ArenaTemp &scratch,
-                     keel::Allocator *mr)
+Value evalIntegral3VariableBounds(FnHandle fn, keel::f64 a, keel::f64 b,
+                                  const Value &cArg, const Value &dArg,
+                                  const Value &eArg, const Value &fArg,
+                                  keel::f64 absTol, keel::f64 relTol,
+                                  PluginContext *ctx, keel::Allocator *mr)
 {
-    const Dims &d = fs.dims();
-    const keel::usize n = fs.numel();
-    Value out = Value::forDims(d, ValueType::DOUBLE, mr);
-    if (hVal && !hVal->isScalar()) {
-        argcheck::requireNumericOrLogical(*hVal, "gradient", "h", argNum, argcheck::Attr::Real);
-        if (hVal->numel() != axisLen) {
-            throw Error("gradient: spacing vector length must match axis length",
-                        0, 0, "gradient", "", "numkit:gradient:lengthMismatch");
-        }
-        keel::discard(stem::quad::gradient_along_axis_coords(
-            {fs.doubleData(), n}, hVal->viewDouble(scratch), inner, axisLen, outer,
-            {out.doubleDataMut(), n}));
-        return out;
-    }
-    const keel::f64 h = hVal ? argcheck::expectedReal(*hVal, argNum, "h", "gradient") : 1.0;
-    if (!(h > 0.0) || !keel::is_finite(h)) {
-        throw Error("gradient: spacing arguments must be positive",
-                    0, 0, "gradient", "", "numkit:gradient:badSpacing");
-    }
-    keel::discard(stem::quad::gradient_along_axis(
-        {fs.doubleData(), n}, inner, axisLen, outer, h, {out.doubleDataMut(), n}));
+    const bool cIsFn = cArg.isFuncHandle(), dIsFn = dArg.isFuncHandle();
+    const bool eIsFn = eArg.isFuncHandle(), fIsFn = fArg.isFuncHandle();
+    const keel::f64 cScalar = cIsFn ? 0.0 : detail::mq_finiteRealScalar(cArg, 4, "c", "integral3", "badBounds");
+    const keel::f64 dScalar = dIsFn ? 0.0 : detail::mq_finiteRealScalar(dArg, 5, "d", "integral3", "badBounds");
+    const keel::f64 eScalar = eIsFn ? 0.0 : detail::mq_finiteRealScalar(eArg, 6, "e", "integral3", "badBounds");
+    const keel::f64 fScalar = fIsFn ? 0.0 : detail::mq_finiteRealScalar(fArg, 7, "f", "integral3", "badBounds");
+    if (a == b) return Value::scalar(0.0, mr);
+
+    const detail::MqPluginFnBridge cBridge{ctx, &cArg}, dBridge{ctx, &dArg};
+    const detail::MqPluginFnBridge eBridge{ctx, &eArg}, fBridge{ctx, &fArg};
+    const keel::f64 spanX = keel::max(1.0, keel::abs(b - a));
+    const keel::f64 midAbs = (absTol > 0.0) ? keel::max(1e-14, (0.25 * absTol) / spanX) : 0.0;
+    const keel::f64 midRel = (relTol > 0.0) ? (0.25 * relTol) : 0.0;
+    bool sawComplex = false;
+
+    auto outerFn = [&](keel::f64 xv) -> keel::c64 {
+        bool dummy = false;
+        Value xVal = Value::scalar(xv, mr);
+        const keel::ArrayRef<Value> xArr(&xVal, 1u);
+        const keel::f64 yLo = cIsFn ? detail::mq_evalArgsScalar(cBridge, xArr, dummy, mr).real() : cScalar;
+        const keel::f64 yHi = dIsFn ? detail::mq_evalArgsScalar(dBridge, xArr, dummy, mr).real() : dScalar;
+        if (!keel::is_finite(yLo) || !keel::is_finite(yHi)) return keel::c64(keel::kNaN, keel::kNaN);
+        if (yLo == yHi) return keel::c64(0.0, 0.0);
+        const keel::f64 spanY = keel::max(1.0, keel::abs(yHi - yLo));
+        const keel::f64 innerAbs = (midAbs > 0.0) ? keel::max(1e-15, (0.25 * midAbs) / spanY) : 0.0;
+        const keel::f64 innerRel = (midRel > 0.0) ? (0.25 * midRel) : 0.0;
+        auto midFn = [&](keel::f64 yv) -> keel::c64 {
+            Value xy[2] = {Value::scalar(xv, mr), Value::scalar(yv, mr)};
+            const keel::ArrayRef<Value> xyArr(xy, 2u);
+            const keel::f64 zLo = eIsFn ? detail::mq_evalArgsScalar(eBridge, xyArr, dummy, mr).real() : eScalar;
+            const keel::f64 zHi = fIsFn ? detail::mq_evalArgsScalar(fBridge, xyArr, dummy, mr).real() : fScalar;
+            if (!keel::is_finite(zLo) || !keel::is_finite(zHi)) return keel::c64(keel::kNaN, keel::kNaN);
+            if (zLo == zHi) return keel::c64(0.0, 0.0);
+            auto innerFn = [&](keel::f64 zv) -> keel::c64 {
+                Value xyz[3] = {Value::scalar(xv, mr), Value::scalar(yv, mr), Value::scalar(zv, mr)};
+                return detail::mq_evalArgsScalar(fn, keel::ArrayRef<Value>(xyz, 3u), sawComplex, mr);
+            };
+            const auto ir = stem::quad::integral_err_c64(innerFn, zLo, zHi, innerAbs, innerRel, 16);
+            return ir.is_ok() ? ir->value : keel::c64(keel::kNaN, keel::kNaN);
+        };
+        const auto mres = stem::quad::integral_err_c64(midFn, yLo, yHi, midAbs, midRel, 16);
+        return mres.is_ok() ? mres->value : keel::c64(keel::kNaN, keel::kNaN);
+    };
+    const auto res = stem::quad::integral_err_c64(outerFn, a, b, absTol, relTol, 18);
+    Value out;
+    detail::mq_emitQuadResult(res, sawComplex, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
 }
 
@@ -237,7 +300,9 @@ Value trapz(const Value &y, const Value &xOrDim, const Value &dim, keel::Allocat
 {
     if (xOrDim.isUnset() && dim.isUnset()) {
         argcheck::requireNumericOrLogical(y, "trapz", "Y", 1);
-        if (y.isEmpty()) return Value::scalar(0.0, mr);
+        if (y.isEmpty() && !y.dims().is3D() && y.dims().rows() == 0u && y.dims().cols() == 0u) {
+            return Value::scalar(0.0, mr);
+        }
         return evalTrapzImpl(y, Value(), detail::mq_firstNonSingletonDim(y.dims()), mr);
     }
     if (dim.isUnset()) {
@@ -296,8 +361,8 @@ Value gk15Nodes(const Value &unused, keel::Allocator *mr)
 void quadgk(FnHandle fn, keel::f64 a, keel::f64 b, keel::f64 absTol,
             keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    if (!keel::is_finite(a) || !keel::is_finite(b)) {
-        throw Error("quadgk: bounds must be finite", 0, 0, "quadgk", "", "numkit:quadgk:badBounds");
+    if (keel::is_nan(a) || keel::is_nan(b)) {
+        throw Error("quadgk: bounds must not be NaN", 0, 0, "quadgk", "", "numkit:quadgk:badBounds");
     }
     if (!keel::is_finite(absTol) || !(absTol > 0.0)) {
         throw Error("quadgk: absTol must be positive", 0, 0, "quadgk", "", "numkit:quadgk:badTol");
@@ -309,13 +374,44 @@ void quadgk(const Value &fn, const Value &a, const Value &b, keel::ArrayRef<Valu
             PluginContext *ctx, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     PluginContext::requireFuncHandle(fn, ctx, "quadgk", mr);
-    const keel::f64 av = detail::mq_finiteRealScalar(a, 2, "a", "quadgk", "badBounds");
-    const keel::f64 bv = detail::mq_finiteRealScalar(b, 3, "b", "quadgk", "badBounds");
+    const keel::c64 za = detail::mq_boundComplexScalar(a, 2, "a", "quadgk");
+    const keel::c64 zb = detail::mq_boundComplexScalar(b, 3, "b", "quadgk");
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::f64 absTol = 1e-10;
     keel::f64 relTol = 0.0;
-    detail::mq_parseQuadOpts(opts, "quadgk", false, absTol, relTol);
+    keel::Array<keel::c64> waypoints(scratch.allocator());
+    bool arrayValuedUnused = false;
+    detail::mq_parseIntegralOpts(opts, absTol, relTol, waypoints, arrayValuedUnused,
+                                 scratch, "quadgk", false);
+    const bool hasImagWp = keel::any_of(waypoints.as_ref(), [](keel::c64 w) {
+        return w.imag() != 0.0;
+    });
+    const bool useContour = (za.imag() != 0.0) || (zb.imag() != 0.0) || hasImagWp;
     const detail::MqPluginFnBridge bridge{ctx, &fn};
-    evalQuadgkImpl(bridge, av, bv, absTol, relTol, outs, mr);
+
+    if (!useContour && waypoints.empty()) {
+        evalQuadgkImpl(bridge, za.real(), zb.real(), absTol, relTol, outs, mr);
+        return;
+    }
+
+    bool sawComplex = false;
+    keel::Result<stem::quad::IntegralResultC64> res = keel::ErrorCode::InvalidArgument;
+    if (useContour) {
+        sawComplex = true;
+        auto contourFn = [&](keel::c64 z) -> keel::c64 {
+            Value arg = Value::complexScalar(z.real(), z.imag(), mr);
+            return detail::mq_evalArgsScalar(bridge, keel::ArrayRef<Value>(&arg, 1u), sawComplex, mr);
+        };
+        res = stem::quad::integral_contour_c64(contourFn, za, zb, waypoints.as_ref(), absTol, relTol, 20);
+    } else {
+        auto realFn = [&](keel::f64 x) -> keel::c64 {
+            Value arg = Value::scalar(x, mr);
+            return detail::mq_evalArgsScalar(bridge, keel::ArrayRef<Value>(&arg, 1u), sawComplex, mr);
+        };
+        res = stem::quad::integral_waypoints_c64(
+            realFn, za.real(), zb.real(), waypoints.as_ref(), absTol, relTol, 20);
+    }
+    detail::mq_emitQuadResult(res, sawComplex, outs, mr);
 }
 
 Value quadgk(FnHandle fn, keel::f64 a, keel::f64 b, keel::f64 absTol, keel::Allocator *mr)
@@ -413,98 +509,7 @@ Value integral3(const Value &fn, const Value &a, const Value &b, const Value &c,
         const keel::f64 fv = detail::mq_finiteRealScalar(f, 7, "f", "integral3", "badBounds");
         return evalIntegral3Core(bridge, av, bv, cv, dv, ev, fv, absTol, relTol, mr);
     }
-    return detail::mq_evalIntegral3VariableBounds(bridge, av, bv, c, d, e, f, absTol, relTol, ctx, mr);
-}
-
-void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> outs,
-              keel::Allocator *mr)
-{
-    argcheck::requireNumericOrLogical(f, "gradient", "F", 1);
-    const keel::usize nout = outs.size();
-    if (nout == 0u) return;
-
-    if (f.isComplex()) {
-        Value fr, fi;
-        detail::mq_splitComplex(f, fr, fi, mr);
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        keel::Array<Value> reOuts(nout, scratch.allocator());
-        keel::Array<Value> imOuts(nout, scratch.allocator());
-        gradient(fr, opts, reOuts.as_mut_ref(), mr);
-        gradient(fi, opts, imOuts.as_mut_ref(), mr);
-        Value::fillOutputs(outs, nout, [&](keel::usize idx) {
-            return detail::mq_combineComplex(reOuts[idx], imOuts[idx], mr);
-        });
-        return;
-    }
-
-    if (f.dims().ndim() <= 2) {
-        if (nout > 2u) {
-            throw Error("gradient: too many output arguments for input dimensionality",
-                        0, 0, "gradient", "", "numkit:gradient:nargout");
-        }
-        const Dims &d = f.dims();
-        const Value fs = numkit::toDoubleArray(f, mr);
-        keel::ArenaTemp scratch = keel::get_scratch(mr);
-        if (nout == 1u) {
-            if (d.isVector() || f.isScalar()) {
-                const Value *sp = (opts.size() >= 1u) ? &opts[0] : nullptr;
-                outs[0] = evalGradAxis2D(fs, sp, 2, 1u, f.numel(), 1u, scratch, mr);
-            } else {
-                const Value *sp = (opts.size() >= 1u) ? &opts[0] : nullptr;
-                outs[0] = evalGradAxis2D(fs, sp, 2, d.rows(), d.cols(), 1u, scratch, mr);
-            }
-            return;
-        }
-        const Value *hx = (opts.size() >= 1u) ? &opts[0] : nullptr;
-        const Value *hy = (opts.size() >= 2u)
-            ? &opts[1]
-            : ((opts.size() == 1u && opts[0].isScalar()) ? &opts[0] : nullptr);
-        outs[0] = evalGradAxis2D(fs, hx, 2, d.rows(), d.cols(), 1u, scratch, mr);
-        outs[1] = evalGradAxis2D(fs, hy, 3, 1u, d.rows(), d.cols(), scratch, mr);
-        return;
-    }
-
-    detail::mq_gradientND(f, opts, outs, mr);
-}
-
-Value gradient(const Value &f, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out;
-    gradient(f, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
-}
-
-Value del2(const Value &u, const Value &hx, const Value &hy, keel::Allocator *mr)
-{
-    if (u.isComplex()) {
-        throw Error("del2: complex inputs are not supported", 0, 0, "del2", "", "numkit:del2:complex");
-    }
-    argcheck::requireNumericOrLogical(u, "del2", "U", 1, argcheck::Attr::Real);
-    const Dims &d = u.dims();
-    if (d.ndim() > 2) {
-        throw Error("del2: only 1D vector and 2D matrix inputs are supported",
-                    0, 0, "del2", "", "numkit:del2:rank");
-    }
-    const keel::f64 hxv = hx.isUnset() ? 1.0 : argcheck::expectedReal(hx, 2, "hx", "del2");
-    const keel::f64 hyv = hy.isUnset() ? hxv : argcheck::expectedReal(hy, 3, "hy", "del2");
-    if (!(hxv > 0.0) || !keel::is_finite(hxv) || !(hyv > 0.0) || !keel::is_finite(hyv)) {
-        throw Error("del2: spacing h must be positive", 0, 0, "del2", "", "numkit:del2:badSpacing");
-    }
-    Value out = Value::forDims(d, ValueType::DOUBLE, mr);
-    const keel::usize total = u.numel();
-    if (total == 0u) return out;
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto uv = u.viewDouble(scratch);
-    if (d.isVector() || u.isScalar()) {
-        keel::discard(stem::quad::del2_1d_scaled(uv, hxv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), total)));
-        return out;
-    }
-    keel::discard(stem::quad::del2_2d(
-        keel::MatRef<keel::f64>(uv, d.rows(), d.cols()), hxv, hyv,
-        keel::MutMatRef<keel::f64>({out.doubleDataMut(), total}, d.rows(), d.cols()),
-        scratch.allocator()));
-    return out;
+    return evalIntegral3VariableBounds(bridge, av, bv, c, d, e, f, absTol, relTol, ctx, mr);
 }
 
 } // namespace numkit::math

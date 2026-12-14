@@ -3649,10 +3649,25 @@ template <keel::usize N> requires (N == 1u)
 /// @param x   Input 2D matrix.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
 [[nodiscard]] NUMKIT_MATH_API Value issortedrows(const Value &x, keel::Allocator *mr = nullptr);
-/// @brief Test whether elements are uniformly spaced (`isuniform(x)`).
+/// @brief Test whether elements are uniformly spaced (`[tf, step] = isuniform(x)`).
+/// @param x     Input vector.
+/// @param outs  Output slice receiving `[tf]` or `[tf, step]`.
+/// @param mr    Memory resource for output allocation (`nullptr` for process default).
+NUMKIT_MATH_API void isuniform(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr = nullptr);
+/// @overload
 /// @param x   Input vector.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).
-[[nodiscard]] NUMKIT_MATH_API Value isuniform(const Value &x, keel::Allocator *mr = nullptr);
+/// @return    Logical scalar `true` when uniformly spaced.
+[[nodiscard]] inline Value isuniform(const Value &x, keel::Allocator *mr = nullptr)
+{ Value out; isuniform(x, keel::MutArrayRef<Value>(&out, 1u), mr); return out; }
+/// @brief Typed multi-output @ref isuniform returning `[tf]` or `[tf, step]`.
+/// @tparam N  Output arity in `[1, 2]`.
+/// @param x   Input vector.
+/// @param mr  Memory resource for output allocation (`nullptr` for process default).
+/// @return    Structured tuple `{tf[, step]}`.
+template <keel::usize N> requires (N >= 1u && N <= 2u)
+[[nodiscard]] inline ValueOut<N> isuniform(const Value &x, keel::Allocator *mr = nullptr)
+{ Value buf[N]; isuniform(x, keel::MutArrayRef<Value>(buf, N), mr); return moveValueOut<N>(buf); }
 /// @brief Return class name of value (`class(x)`).
 /// @param x   Input value.
 /// @param mr  Memory resource for output allocation (`nullptr` for process default).

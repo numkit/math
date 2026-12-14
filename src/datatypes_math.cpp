@@ -55,7 +55,7 @@ Value standardizeMissing(const Value &x, const Value &indicator, keel::Allocator
 Value anymissing(const Value &x, keel::Allocator *mr) { return numkit::anymissing(x, mr); }
 Value issorted(const Value &x, const Value &mode, keel::Allocator *mr) { return numkit::issorted(x, mode, mr); }
 Value issortedrows(const Value &x, keel::Allocator *mr) { return numkit::issortedrows(x, mr); }
-Value isuniform(const Value &x, keel::Allocator *mr) { return numkit::isuniform(x, mr); }
+void isuniform(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr) { numkit::isuniform(x, outs, mr); }
 Value classOf(const Value &x, keel::Allocator *mr) { return numkit::classOf(x, mr); }
 
 bool valuesEqual(const Value &a, const Value &b, bool nanEqual, keel::Allocator *mr) { return numkit::valuesEqual(a, b, nanEqual, mr); }

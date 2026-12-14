@@ -7,8 +7,8 @@ Value integral(const Value &fn, const Value &a, const Value &b,
                keel::ArrayRef<Value> opts, PluginContext *ctx, keel::Allocator *mr)
 {
     PluginContext::requireFuncHandle(fn, ctx, "integral", mr);
-    const keel::c64 za = detail::mq_finiteComplexScalar(a, 2, "a", "integral");
-    const keel::c64 zb = detail::mq_finiteComplexScalar(b, 3, "b", "integral");
+    const keel::c64 za = detail::mq_boundComplexScalar(a, 2, "a", "integral");
+    const keel::c64 zb = detail::mq_boundComplexScalar(b, 3, "b", "integral");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::f64 absTol = 1e-10;

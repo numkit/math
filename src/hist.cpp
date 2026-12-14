@@ -69,24 +69,12 @@ stem::stats::HistBinSpec toStemSpec(const HistBinSpec &s) noexcept
 
 keel::ArrayRef<keel::f64> validateEdges(const Value &edges, keel::ArenaTemp &scratch, const char *fn)
 {
-    argcheck::requireNumericOrLogical(edges, fn, "edges", 2, argcheck::Attr::Real);
-    if (edges.numel() < 2u)
-        throw Error(keel::format("{}: edges must have length >= 2", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:shortEdges", fn));
-    const keel::ArrayRef<keel::f64> ev = edges.viewDouble(scratch);
-    if (!stem::stats::is_nondecreasing(ev))
-        throw Error(keel::format("{}: edges must be non-decreasing", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:badEdges", fn));
-    return ev;
+    return detail::mdValidateEdges(edges, scratch, fn);
 }
 
 keel::f64 validatePositiveIntCount(const Value &v, keel::i32 argPos, const char *fn, const char *tag)
 {
-    const keel::f64 d = argcheck::expectedReal(v, argPos, "nbins", fn);
-    if (!(keel::is_finite(d) && d >= 1.0 && d == keel::floor(d)))
-        throw Error(keel::format("{}: number of bins must be a positive integer", fn),
-                    0, 0, fn, "", keel::format("numkit:{}:{}", fn, tag));
-    return d;
+    return detail::mdValidatePositiveIntCount(v, argPos, fn, tag);
 }
 
 void parsePairOrScalarBinSpec(const Value &v, keel::i32 argPos, const char *name,
@@ -131,6 +119,32 @@ bool tryMapBuiltinReducer(const Value &h, stem::stats::AccumOp &op)
 }
 
 } // namespace
+
+namespace detail {
+
+keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &scratch, const char *fn)
+{
+    argcheck::requireNumericOrLogical(edges, fn, "edges", 2, argcheck::Attr::Real);
+    if (edges.numel() < 2u)
+        throw Error(keel::format("{}: edges must have length >= 2", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:shortEdges", fn));
+    const keel::ArrayRef<keel::f64> ev = edges.viewDouble(scratch);
+    if (!stem::stats::is_nondecreasing(ev))
+        throw Error(keel::format("{}: edges must be non-decreasing", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:badEdges", fn));
+    return ev;
+}
+
+keel::f64 mdValidatePositiveIntCount(const Value &v, keel::i32 argPos, const char *fn, const char *tag)
+{
+    const keel::f64 d = argcheck::expectedReal(v, argPos, "nbins", fn);
+    if (!(keel::is_finite(d) && d >= 1.0 && d == keel::floor(d)))
+        throw Error(keel::format("{}: number of bins must be a positive integer", fn),
+                    0, 0, fn, "", keel::format("numkit:{}:{}", fn, tag));
+    return d;
+}
+
+} // namespace detail
 
 Value histcountsAutoEdges(const Value &x, const HistBinSpec &spec, keel::Allocator *mr)
 {
@@ -387,58 +401,6 @@ Value histc(const Value &x, const Value &edges, const Value &dim, keel::Allocato
 {
     Value out;
     histc(x, edges, dim, keel::MutArrayRef<Value>(&out, 1u), mr);
-    return out;
-}
-
-void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opts,
-                keel::MutArrayRef<Value> outs, keel::Allocator *mr)
-{
-    if (outs.empty()) return;
-    argcheck::requireNumericOrLogical(x, "discretize", "X", 1, argcheck::Attr::Real);
-    argcheck::requireNumericOrLogical(edgesOrN, "discretize", "edges", 2, argcheck::Attr::Real);
-
-    static constexpr argcheck::EnumChoice<bool> kIncChoices[] = {{"left", false}, {"right", true}};
-    bool incRight = false;
-    argcheck::ArgParser parser(opts, "discretize", 3u);
-    const Value *valsArg = parser.consumePositionalNonText();
-    parser.parse(argcheck::optEnum(incRight, "IncludedEdge", kIncChoices));
-
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    auto *sa = scratch.allocator();
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    keel::Array<keel::f64> autoEdges(sa);
-    keel::ArrayRef<keel::f64> ev{};
-    if (edgesOrN.isScalar()) {
-        const keel::f64 nb = validatePositiveIntCount(edgesOrN, 2, "discretize", "badNumBins");
-        autoEdges = stem::stats::discretize_auto_edges(xv, keel::as<keel::usize>(nb), sa);
-        ev = autoEdges.as_ref();
-    } else {
-        ev = validateEdges(edgesOrN, scratch, "discretize");
-    }
-
-    const keel::usize nBins = ev.size() - 1u;
-    Value bins = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
-    if (!x.isEmpty()) {
-        keel::MutArrayRef<keel::f64> bRef(bins.doubleDataMut(), x.numel());
-        keel::discard(stem::stats::discretize_1d_ex(xv, ev, incRight, bRef));
-        if (valsArg) {
-            argcheck::requireNumericOrLogical(*valsArg, "discretize", "values", 3, argcheck::Attr::Real);
-            if (valsArg->numel() != nBins)
-                throw Error("discretize: values length must match number of bins",
-                            0, 0, "discretize", "", "numkit:discretize:badValues");
-            keel::discard(stem::stats::discretize_values_f64(
-                keel::ArrayRef<keel::f64>(bins.doubleData(), bins.numel()),
-                valsArg->viewDouble(scratch), bRef));
-        }
-    }
-    outs[0] = keel::move(bins);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(ev, mr);
-}
-
-Value discretize(const Value &x, const Value &edges, keel::ArrayRef<Value> opts, keel::Allocator *mr)
-{
-    Value out;
-    discretize(x, edges, opts, keel::MutArrayRef<Value>(&out, 1u), mr);
     return out;
 }
 
