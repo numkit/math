@@ -18,6 +18,7 @@
 #include <numkit/value/value_type.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/cell_ops.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math::detail {
@@ -87,7 +88,7 @@ inline void mdParseTolSetOpts(keel::ArrayRef<Value> opts, const char *fn, keel::
             dsBuf.clear();
             dsBuf.reserve(dn);
             keel::ArenaTemp scratch = keel::get_scratch(dsBuf.allocator());
-            const auto dv = val.viewDouble(scratch);
+            const auto dv = numkit::coerce::viewDouble(val, scratch);
             for (keel::usize k = 0u; k < dn; ++k) {
                 if (keel::is_nan(dv[k]) || dv[k] < 0.0)
                     throw Error(keel::format("{}: 'DataScale' values must be non-negative real", fn),

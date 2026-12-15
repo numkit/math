@@ -66,22 +66,22 @@ Value tryFastBinaryDoubleMinMax(const Value &a, const Value &b, bool isMax, keel
 
     if (aDblArr && bDblArr && a.dims() == b.dims()) {
         auto out = createLikeUninit(a, ValueType::DOUBLE, p);
-        keel::vmath::minmax_binary(a.doubleData(), 1u, b.doubleData(), 1u,
-                                   out.doubleDataMut(), a.numel(), isMax, true);
+        keel::vmath::minmax_binary(a.data<keel::f64>(), 1u, b.data<keel::f64>(), 1u,
+                                   out.dataMut<keel::f64>(), a.numel(), isMax, true);
         return out;
     }
     if (aDblArr && bScal) {
         auto out = createLikeUninit(a, ValueType::DOUBLE, p);
         const keel::f64 sb = b.toScalar();
-        keel::vmath::minmax_binary(a.doubleData(), 1u, &sb, 0u,
-                                   out.doubleDataMut(), a.numel(), isMax, true);
+        keel::vmath::minmax_binary(a.data<keel::f64>(), 1u, &sb, 0u,
+                                   out.dataMut<keel::f64>(), a.numel(), isMax, true);
         return out;
     }
     if (aScal && bDblArr) {
         auto out = createLikeUninit(b, ValueType::DOUBLE, p);
         const keel::f64 sa = a.toScalar();
-        keel::vmath::minmax_binary(&sa, 0u, b.doubleData(), 1u,
-                                   out.doubleDataMut(), b.numel(), isMax, true);
+        keel::vmath::minmax_binary(&sa, 0u, b.data<keel::f64>(), 1u,
+                                   out.dataMut<keel::f64>(), b.numel(), isMax, true);
         return out;
     }
     return Value();
@@ -190,7 +190,7 @@ Value toLinearMaxMinIndex(const Value &idx, const Value &a0,
 
     Value out = idx;
     keel::vmath::remap_linear_minmax_index_f64(
-        out.doubleDataMut(), out.numel(),
+        out.dataMut<keel::f64>(), out.numel(),
         nonListedDims, nonListedStrides, listedDims, listedStrides);
     return out;
 }
@@ -222,20 +222,20 @@ Value binaryIncludeNanReal(const Value &a, const Value &b, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (r.type() == ValueType::DOUBLE) {
         auto getDbl = [&](const Value &v) -> const keel::f64 * {
-            if (v.type() == ValueType::DOUBLE) return v.doubleData();
-            if (v.type() == ValueType::SINGLE) return v.viewDouble(scratch).data();
+            if (v.type() == ValueType::DOUBLE) return v.data<keel::f64>();
+            if (v.type() == ValueType::SINGLE) return coerce::viewDouble(v, scratch).data();
             return nullptr;
         };
         keel::vmath::mask_binary_includenan_f64(
-            getDbl(a), dimsA, getDbl(b), dimsB, r.doubleDataMut(), outDims);
+            getDbl(a), dimsA, getDbl(b), dimsB, r.dataMut<keel::f64>(), outDims);
     } else if (r.type() == ValueType::SINGLE) {
         auto getF32 = [&](const Value &v) -> const keel::f32 * {
-            if (v.type() == ValueType::SINGLE) return v.singleData();
-            if (v.type() == ValueType::DOUBLE) return v.viewSingle(scratch).data();
+            if (v.type() == ValueType::SINGLE) return v.data<keel::f32>();
+            if (v.type() == ValueType::DOUBLE) return coerce::viewSingle(v, scratch).data();
             return nullptr;
         };
         keel::vmath::mask_binary_includenan_f32(
-            getF32(a), dimsA, getF32(b), dimsB, r.singleDataMut(), outDims);
+            getF32(a), dimsA, getF32(b), dimsB, r.dataMut<keel::f32>(), outDims);
     }
     return r;
 }

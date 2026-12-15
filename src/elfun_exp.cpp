@@ -155,7 +155,7 @@ Value reallog(const Value &x, Value *hint, keel::Allocator *mr)
             if (x.numel() == 0u)
                 return createLike(x, ValueType::SINGLE, mr);
             Value r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, hint, mr);
-            if (!keel::vmath::try_log(x.singleData(), r.singleDataMut(), r.numel()))
+            if (!keel::vmath::try_log(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel()))
                 throw Error("reallog produced complex result — use log(...) instead");
             return r;
         }
@@ -163,7 +163,7 @@ Value reallog(const Value &x, Value *hint, keel::Allocator *mr)
             if (x.numel() == 0u)
                 return createLike(x, ValueType::DOUBLE, mr);
             Value r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-            if (!keel::vmath::try_log(x.doubleData(), r.doubleDataMut(), r.numel()))
+            if (!keel::vmath::try_log(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel()))
                 throw Error("reallog produced complex result — use log(...) instead");
             return r;
         }
@@ -183,7 +183,7 @@ Value realsqrt(const Value &x, Value *hint, keel::Allocator *mr)
             if (x.numel() == 0u)
                 return createLike(x, ValueType::SINGLE, mr);
             Value r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, hint, mr);
-            if (!keel::vmath::try_sqrt(x.singleData(), r.singleDataMut(), r.numel()))
+            if (!keel::vmath::try_sqrt(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel()))
                 throw Error("realsqrt produced complex result — use sqrt(...) instead");
             return r;
         }
@@ -191,7 +191,7 @@ Value realsqrt(const Value &x, Value *hint, keel::Allocator *mr)
             if (x.numel() == 0u)
                 return createLike(x, ValueType::DOUBLE, mr);
             Value r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-            if (!keel::vmath::try_sqrt(x.doubleData(), r.doubleDataMut(), r.numel()))
+            if (!keel::vmath::try_sqrt(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel()))
                 throw Error("realsqrt produced complex result — use sqrt(...) instead");
             return r;
         }

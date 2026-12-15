@@ -51,22 +51,22 @@ Value abs(const Value &x, Value *hint, keel::Allocator *mr)
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         Value r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, hint, mr);
         if (r.numel() > 0u)
-            keel::vmath::abs<keel::c32>(x.complexSingleData(), r.singleDataMut(), r.numel());
+            keel::vmath::abs<keel::c32>(x.data<keel::c32>(), r.dataMut<keel::f32>(), r.numel());
         return r;
     }
     if (x.type() == ValueType::COMPLEX) {
         if (x.isScalar())
-            return Value::scalar(keel::abs(x.toComplex()), mr);
+            return Value::scalar(keel::abs(coerce::toComplex(x)), mr);
         Value r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
         if (r.numel() > 0u)
-            keel::vmath::abs<keel::c64>(x.complexData(), r.doubleDataMut(), r.numel());
+            keel::vmath::abs<keel::c64>(x.data<keel::c64>(), r.dataMut<keel::f64>(), r.numel());
         return r;
     }
 
     if (x.type() == ValueType::SINGLE) {
         Value r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, hint, mr);
         if (r.numel() > 0u)
-            keel::vmath::abs(x.singleData(), r.singleDataMut(), r.numel());
+            keel::vmath::abs(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel());
         return r;
     }
 
@@ -75,12 +75,12 @@ Value abs(const Value &x, Value *hint, keel::Allocator *mr)
         const keel::usize n = r.numel();
         if (n == 0u)
             return r;
-        keel::f64 *out = r.doubleDataMut();
+        keel::f64 *out = r.dataMut<keel::f64>();
         if (x.type() == ValueType::LOGICAL) {
-            keel::vmath::logical_to_float<keel::f64>(x.logicalData(), out, n);
+            keel::vmath::logical_to_float<keel::f64>(x.logicalSpan().data(), out, n);
         } else {
             keel::transform(
-                keel::ArrayRef<keel::u8>(reinterpret_cast<const keel::u8 *>(x.charData()), n),
+                keel::ArrayRef<keel::u8>(reinterpret_cast<const keel::u8 *>(x.data<char>()), n),
                 [](keel::u8 c) { return keel::as<keel::f64>(c); },
                 keel::MutArrayRef<keel::f64>(out, n));
         }
@@ -92,7 +92,7 @@ Value abs(const Value &x, Value *hint, keel::Allocator *mr)
 
     Value r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
     if (r.numel() > 0u)
-        keel::vmath::abs(x.doubleData(), r.doubleDataMut(), r.numel());
+        keel::vmath::abs(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel());
     return r;
 }
 
@@ -244,18 +244,18 @@ Value sign(const Value &x, Value *hint, keel::Allocator *mr)
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         Value out = elfun_detail::allocOrSteal(x, ValueType::COMPLEX_SINGLE, hint, mr);
         if (out.numel() > 0u)
-            keel::vmath::sign<keel::c32>(x.complexSingleData(), out.complexSingleDataMut(), out.numel());
+            keel::vmath::sign<keel::c32>(x.data<keel::c32>(), out.dataMut<keel::c32>(), out.numel());
         return out;
     }
     if (x.type() == ValueType::COMPLEX) {
         if (x.isScalar()) {
-            const keel::c64 z = x.toComplex();
+            const keel::c64 z = coerce::toComplex(x);
             const keel::f64 m = keel::abs(z);
             return Value::complexScalar(m == 0.0 ? keel::c64(0.0, 0.0) : z / m, mr);
         }
         Value out = elfun_detail::allocOrSteal(x, ValueType::COMPLEX, hint, mr);
         if (out.numel() > 0u)
-            keel::vmath::sign<keel::c64>(x.complexData(), out.complexDataMut(), out.numel());
+            keel::vmath::sign<keel::c64>(x.data<keel::c64>(), out.dataMut<keel::c64>(), out.numel());
         return out;
     }
     if (isIntegerType(x.type())) {
@@ -275,7 +275,7 @@ Value subplus(const Value &x, Value *hint, keel::Allocator *mr)
     auto spOp = [](keel::f64 v) { return keel::is_nan(v) ? v : keel::max(v, 0.0); };
     if (x.type() == ValueType::DOUBLE && !x.isScalar()) {
         Value r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-        keel::vmath::subplus_f64(x.doubleData(), r.doubleDataMut(), r.numel());
+        keel::vmath::subplus_f64(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel());
         return r;
     }
     return unaryDouble(x, spOp, mr);

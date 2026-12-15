@@ -13,6 +13,7 @@
 
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math::detail {
 
@@ -36,7 +37,7 @@ bool planSplitapply(keel::ArrayRef<Value> args, keel::usize nargout, bool isUser
 
     keel::Allocator *alloc = mr ? mr : keel::default_allocator();
     keel::ArenaTemp scratch = keel::get_scratch(alloc);
-    const keel::ArrayRef<keel::f64> gVals = G.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> gVals = numkit::coerce::viewDouble(G, scratch);
 
     struct KeyIdx {
         keel::i32 gid = 0;
@@ -69,7 +70,7 @@ bool planSplitapply(keel::ArrayRef<Value> args, keel::usize nargout, bool isUser
             inputs->push_back(inArg);
         } else {
             Value dv = Value::matrix(n, 1u, ValueType::DOUBLE, alloc);
-            inArg.copyAsDouble(dv.doubleDataMut());
+            numkit::coerce::copyAsDouble(inArg, dv.dataMut<keel::f64>());
             inputs->push_back(keel::move(dv));
         }
     });
@@ -82,9 +83,9 @@ bool planSplitapply(keel::ArrayRef<Value> args, keel::usize nargout, bool isUser
         callArgs.reserve(inputs->size());
         keel::for_each(inputs->as_ref(), [&](const Value &col) {
             Value sub = Value::matrix(idxs.size(), 1u, ValueType::DOUBLE, alloc);
-            const keel::f64 *src = col.doubleData();
+            const keel::f64 *src = col.data<keel::f64>();
             keel::transform(idxs.as_ref(), [src](keel::usize srcIdx) { return src[srcIdx]; },
-                            keel::MutArrayRef<keel::f64>(sub.doubleDataMut(), idxs.size()));
+                            keel::MutArrayRef<keel::f64>(sub.dataMut<keel::f64>(), idxs.size()));
             callArgs.push_back(keel::move(sub));
         });
         return callArgs;
@@ -92,7 +93,7 @@ bool planSplitapply(keel::ArrayRef<Value> args, keel::usize nargout, bool isUser
     outPlan.pack = [alloc](keel::Array<Value> &results) -> Value {
         Value out = Value::matrix(results.size(), 1u, ValueType::DOUBLE, alloc);
         keel::transform(results.as_ref(), [](const Value &v) { return v.toScalar(); },
-                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), results.size()));
+                        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), results.size()));
         return out;
     };
     return true;

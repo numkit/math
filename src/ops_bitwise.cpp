@@ -114,7 +114,7 @@ Value bitshift(const Value &a, const Value &k, const Value &assumedType, keel::A
         Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, "bitshift", mr);
         const Dims outD = resolveBinaryBroadcastDims(aTyped, k, "bitshift");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> kv = k.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> kv = coerce::viewDouble(k, scratch);
         Value resInt = createForDimsUninit(outD, opIntType, mr);
         keel::usize bufA[Dims::kMaxRank], bufK[Dims::kMaxRank], bufOut[Dims::kMaxRank];
         if (!keel::vmath::bitshift_broadcast_nd<IntT>(
@@ -156,7 +156,7 @@ Value bitcmp(const Value &a, keel::i32 width, keel::Allocator *mr)
             return Value::scalar(out, mr);
         }
         Value r = createLikeUninit(a, ValueType::DOUBLE, mr);
-        const auto st = keel::vmath::try_bit_cmp_width_f64(a.doubleData(), r.doubleDataMut(), a.numel(), width);
+        const auto st = keel::vmath::try_bit_cmp_width_f64(a.data<keel::f64>(), r.dataMut<keel::f64>(), a.numel(), width);
         if (st != keel::vmath::BitwiseCheckStatus::Ok)
             detail::throwBitwiseCheckStatus(st, "bitcmp");
         return r;
@@ -164,9 +164,9 @@ Value bitcmp(const Value &a, keel::i32 width, keel::Allocator *mr)
     if (a.isEmpty())
         return createLike(a, ValueType::SINGLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto dv = a.viewDouble(scratch);
+    const auto dv = coerce::viewDouble(a, scratch);
     Value r = createLikeUninit(a, ValueType::DOUBLE, scratch.allocator());
-    const auto st = keel::vmath::try_bit_cmp_width_f64(dv.data(), r.doubleDataMut(), dv.size(), width);
+    const auto st = keel::vmath::try_bit_cmp_width_f64(dv.data(), r.dataMut<keel::f64>(), dv.size(), width);
     if (st != keel::vmath::BitwiseCheckStatus::Ok)
         detail::throwBitwiseCheckStatus(st, "bitcmp");
     return numkit::narrowDoubleToSingle(r, mr);
@@ -234,7 +234,7 @@ Value bitget(const Value &a, const Value &n, const Value &assumedType, keel::All
         Value aTyped = detail::extractTypedOrCheckedDouble<IntT>(a, opIntType, "bitget", mr);
         const Dims outD = resolveBinaryBroadcastDims(aTyped, n, "bitget");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> nv = n.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> nv = coerce::viewDouble(n, scratch);
         Value resInt = createForDimsUninit(outD, opIntType, mr);
         keel::usize bufA[Dims::kMaxRank], bufN[Dims::kMaxRank], bufOut[Dims::kMaxRank];
         if (!keel::vmath::bitget_broadcast_nd<IntT>(

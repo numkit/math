@@ -41,7 +41,7 @@ inline Value mdPackRowsMatrix(keel::ArrayRef<keel::f64> colmajor, keel::usize ro
 {
     if (rows == 0u) return Value::matrix(0u, cols, ValueType::DOUBLE, mr);
     Value r = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
-    if (cols > 0u) keel::copy_n(colmajor.data(), rows * cols, r.doubleDataMut());
+    if (cols > 0u) keel::copy_n(colmajor.data(), rows * cols, r.dataMut<keel::f64>());
     return r;
 }
 
@@ -179,7 +179,7 @@ inline void mdResolveSzVec(const Value &sz, const char *fn, keel::Array<keel::us
     if ((!sz.isNumeric() && !sz.isLogical()) || sz.isComplex() || !sz.dims().isVector())
         throw Error(keel::format("{}: sz must be a real numeric vector", fn), 0, 0, fn, "", keel::format("numkit:{}:sizeType", fn));
     keel::ArenaTemp scratch = keel::get_scratch(sa);
-    const auto sv = sz.viewDouble(scratch);
+    const auto sv = numkit::coerce::viewDouble(sz, scratch);
     shape.resize(sv.size());
     for (keel::usize i = 0u; i < sv.size(); ++i) {
         if (!keel::is_finite(sv[i]) || sv[i] < 0.0 || sv[i] != keel::floor(sv[i]))
@@ -202,22 +202,22 @@ inline Value mdAccumGeneralRun(const Value &subs, const Value &vals, keel::Array
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
     const keel::usize n = subs.dims().rows(), d = (subs.dims().ndim() <= 1 || subs.dims().cols() == 0u) ? 1u : subs.dims().cols();
-    const keel::MatRef<keel::f64> subsRef(keel::ArrayRef<keel::f64>(subs.viewDouble(scratch).data(), n * d), n, d);
+    const keel::MatRef<keel::f64> subsRef(keel::ArrayRef<keel::f64>(numkit::coerce::viewDouble(subs, scratch).data(), n * d), n, d);
     const bool valIsScalar = vals.isScalar();
     stem::stats::AccumBucketsResult buckets(sa);
     const auto err = stem::stats::accum_group_buckets_f64(
-        subsRef, valIsScalar ? keel::ArrayRef<keel::f64>{} : vals.viewDouble(scratch),
+        subsRef, valIsScalar ? keel::ArrayRef<keel::f64>{} : numkit::coerce::viewDouble(vals, scratch),
         valIsScalar, valIsScalar ? vals.toScalar() : 0.0, shape, buckets, sa);
     if (err != stem::stats::AccumError::Ok) mdThrowAccumErr(err);
 
     Value out = mdAllocAccumOutput(shape.data(), shape.size(), ValueType::DOUBLE, mr);
     if (buckets.total_cells == 0u) return out;
-    keel::f64 *dst = out.doubleDataMut();
+    keel::f64 *dst = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < buckets.total_cells; ++i) {
         const keel::usize len = buckets.counts[i];
         if (len == 0u) { dst[i] = fillVal; continue; }
         Value g = Value::matrixUninit(len, 1u, ValueType::DOUBLE, mr);
-        keel::copy_n(buckets.ordered.data() + buckets.offsets[i], len, g.doubleDataMut());
+        keel::copy_n(buckets.ordered.data() + buckets.offsets[i], len, g.dataMut<keel::f64>());
         dst[i] = ctx->callFunctionHandle(handle, keel::ArrayRef<Value>(&g, 1u)).toScalar();
     }
     return out;
@@ -226,7 +226,7 @@ inline Value mdAccumGeneralRun(const Value &subs, const Value &vals, keel::Array
 inline Value mdGatherColSub(keel::MatRef<keel::f64> aRef, keel::usize col, keel::ArrayRef<keel::usize> rows, keel::Allocator *mr)
 {
     Value sub = Value::matrixUninit(rows.size(), 1u, ValueType::DOUBLE, mr);
-    stem::stats::gather_col_rows_f64(aRef, col, rows, keel::MutArrayRef<keel::f64>(sub.doubleDataMut(), rows.size()));
+    stem::stats::gather_col_rows_f64(aRef, col, rows, keel::MutArrayRef<keel::f64>(sub.dataMut<keel::f64>(), rows.size()));
     return sub;
 }
 
@@ -244,7 +244,7 @@ inline void mdSplitapplyRun(const Value &fun, keel::ArrayRef<Value> args,
     const keel::usize nIn = args.size() - 1u, n = gVal.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
-    const keel::ArrayRef<keel::f64> gView = gVal.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> gView = numkit::coerce::viewDouble(gVal, scratch);
     for (keel::usize i = 0u; i < gView.size(); ++i) {
         const keel::f64 gd = gView[i];
         if (keel::is_nan(gd)) continue;
@@ -260,7 +260,7 @@ inline void mdSplitapplyRun(const Value &fun, keel::ArrayRef<Value> args,
         if (!asVec && xk.dims().rows() != n)
             throw Error("splitapply: all data arguments must have length matching G", 0, 0, "splitapply", "", "numkit:splitapply:shape");
         const keel::usize kr = asVec ? n : xk.dims().rows(), kc = asVec ? 1u : xk.dims().cols();
-        matRefs.push_back(keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(xk.viewDouble(scratch).data(), kr * kc), kr, kc));
+        matRefs.push_back(keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(numkit::coerce::viewDouble(xk, scratch).data(), kr * kc), kr, kc));
     }
 
     const auto sp = stem::stats::splitapply_buckets_f64(gView, sa);
@@ -274,11 +274,11 @@ inline void mdSplitapplyRun(const Value &fun, keel::ArrayRef<Value> args,
             const keel::usize kn = idxs.size(), kc = matRefs[k].cols();
             Value sub = Value::matrixUninit(kn, kc, ValueType::DOUBLE, mr);
             stem::stats::gather_rows_f64(matRefs[k], idxs.as_ref(),
-                keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sub.doubleDataMut(), kn * kc), kn, kc));
+                keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sub.dataMut<keel::f64>(), kn * kc), kn, kc));
             callArgs[k] = keel::move(sub);
         }
         const auto res = ctx->callFunctionHandleMulti(fun, callArgs.as_ref(), nOut);
-        for (keel::usize o = 0u; o < nOut; ++o) packedOuts[o].doubleDataMut()[gIdx] = (o < res.size()) ? res[o].toScalar() : keel::kNaN;
+        for (keel::usize o = 0u; o < nOut; ++o) packedOuts[o].dataMut<keel::f64>()[gIdx] = (o < res.size()) ? res[o].toScalar() : keel::kNaN;
     }
     for (keel::usize o = 0u; o < outs.size(); ++o) outs[o] = keel::move(packedOuts[o]);
 }
@@ -289,11 +289,11 @@ inline void mdGrouptransformHandleRun(const Value &a, const Value &g, const Valu
     PluginContext::requireFuncHandle(fn, ctx, "grouptransform", mr);
     const keel::usize nRows = a.dims().rows(), nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto gb = stem::stats::group_buckets_f64(g.viewDouble(scratch), scratch.allocator());
-    const keel::MatRef<keel::f64> aRef(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols);
+    const auto gb = stem::stats::group_buckets_f64(numkit::coerce::viewDouble(g, scratch), scratch.allocator());
+    const keel::MatRef<keel::f64> aRef(keel::ArrayRef<keel::f64>(numkit::coerce::viewDouble(a, scratch).data(), nRows * nCols), nRows, nCols);
     outB = Value::matrixUninit(nRows, nCols, ValueType::DOUBLE, mr);
-    keel::fill_n(outB.doubleDataMut(), nRows * nCols, keel::kNaN);
-    keel::MutMatRef<keel::f64> bRef(keel::MutArrayRef<keel::f64>(outB.doubleDataMut(), nRows * nCols), nRows, nCols);
+    keel::fill_n(outB.dataMut<keel::f64>(), nRows * nCols, keel::kNaN);
+    keel::MutMatRef<keel::f64> bRef(keel::MutArrayRef<keel::f64>(outB.dataMut<keel::f64>(), nRows * nCols), nRows, nCols);
 
     for (keel::usize c = 0u; c < nCols; ++c) {
         for (keel::usize gi = 0u; gi < gb.buckets.size(); ++gi) {
@@ -302,7 +302,7 @@ inline void mdGrouptransformHandleRun(const Value &a, const Value &g, const Valu
             if (kn == 0u) continue;
             Value sub = mdGatherColSub(aRef, c, rows.as_ref(), mr);
             Value r = ctx->callFunctionHandle(fn, keel::ArrayRef<Value>(&sub, 1u));
-            if (r.numel() == kn) { keel::ArenaTemp rs = keel::get_scratch(mr); stem::stats::scatter_col_rows_f64(r.viewDouble(rs), rows.as_ref(), c, bRef); }
+            if (r.numel() == kn) { keel::ArenaTemp rs = keel::get_scratch(mr); stem::stats::scatter_col_rows_f64(numkit::coerce::viewDouble(r, rs), rows.as_ref(), c, bRef); }
             else if (r.numel() == 1u) { stem::stats::scatter_col_scalar_f64(r.toScalar(), rows.as_ref(), c, bRef); }
             else { throw Error("grouptransform: function handle must return scalar or group-length vector", 0, 0, "grouptransform", "", "numkit:grouptransform:handleSize"); }
         }
@@ -316,9 +316,9 @@ inline void mdGroupfilterRun(const Value &a, const Value &g, const Value &pred,
     const keel::usize nRows = a.dims().rows(), nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
-    const auto gv = g.viewDouble(scratch);
+    const auto gv = numkit::coerce::viewDouble(g, scratch);
     const auto gb = stem::stats::group_buckets_f64(gv, sa);
-    const keel::MatRef<keel::f64> aRef(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols);
+    const keel::MatRef<keel::f64> aRef(keel::ArrayRef<keel::f64>(numkit::coerce::viewDouble(a, scratch).data(), nRows * nCols), nRows, nCols);
     keel::Array<keel::usize> keptIdx(sa);
     keptIdx.reserve(nRows);
     for (keel::usize gi = 0u; gi < gb.buckets.size(); ++gi) {
@@ -327,10 +327,10 @@ inline void mdGroupfilterRun(const Value &a, const Value &g, const Value &pred,
         if (kn == 0u) continue;
         Value sub = Value::matrixUninit(kn, nCols, ValueType::DOUBLE, mr);
         stem::stats::gather_rows_f64(aRef, rows.as_ref(),
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sub.doubleDataMut(), kn * nCols), kn, nCols));
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(sub.dataMut<keel::f64>(), kn * nCols), kn, nCols));
         Value r = ctx->callFunctionHandle(pred, keel::ArrayRef<Value>(&sub, 1u));
         keel::ArenaTemp rs = keel::get_scratch(mr);
-        const auto rv = r.viewDouble(rs);
+        const auto rv = numkit::coerce::viewDouble(r, rs);
         if (rv.size() == kn) {
             for (keel::usize j = 0u; j < kn; ++j) if (rv[j] != 0.0) keptIdx.push_back(rows[j]);
         } else {
@@ -344,11 +344,11 @@ inline void mdGroupfilterRun(const Value &a, const Value &g, const Value &pred,
     Value outB = Value::matrixUninit(kRows, nCols, ValueType::DOUBLE, mr);
     if (kRows > 0u && nCols > 0u)
         stem::stats::gather_rows_f64(aRef, keptIdx.as_ref(),
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outB.doubleDataMut(), kRows * nCols), kRows, nCols));
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(outB.dataMut<keel::f64>(), kRows * nCols), kRows, nCols));
     outs[0] = keel::move(outB);
     if (outs.size() >= 2u) {
         Value outBG = Value::matrixUninit(kRows, 1u, ValueType::DOUBLE, mr);
-        if (kRows > 0u) stem::stats::gather_vec_f64(gv, keptIdx.as_ref(), keel::MutArrayRef<keel::f64>(outBG.doubleDataMut(), kRows));
+        if (kRows > 0u) stem::stats::gather_vec_f64(gv, keptIdx.as_ref(), keel::MutArrayRef<keel::f64>(outBG.dataMut<keel::f64>(), kRows));
         outs[1] = keel::move(outBG);
     }
 }
@@ -359,12 +359,12 @@ inline void mdGroupsummaryHandleRun(const Value &a, const Value &g, const Value 
     PluginContext::requireFuncHandle(fn, ctx, "groupsummary", mr);
     const keel::usize nRows = a.dims().rows(), nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto gb = stem::stats::group_buckets_f64(g.viewDouble(scratch), scratch.allocator());
+    const auto gb = stem::stats::group_buckets_f64(numkit::coerce::viewDouble(g, scratch), scratch.allocator());
     const keel::usize nGroups = gb.buckets.size();
-    const keel::MatRef<keel::f64> aRef(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols);
+    const keel::MatRef<keel::f64> aRef(keel::ArrayRef<keel::f64>(numkit::coerce::viewDouble(a, scratch).data(), nRows * nCols), nRows, nCols);
 
     Value outB = Value::matrixUninit(nGroups, nCols, ValueType::DOUBLE, mr);
-    keel::f64 *bd = outB.doubleDataMut();
+    keel::f64 *bd = outB.dataMut<keel::f64>();
     for (keel::usize c = 0u; c < nCols; ++c) {
         for (keel::usize gi = 0u; gi < nGroups; ++gi) {
             Value sub = mdGatherColSub(aRef, c, gb.buckets[gi].as_ref(), mr);
@@ -374,13 +374,13 @@ inline void mdGroupsummaryHandleRun(const Value &a, const Value &g, const Value 
     outs[0] = keel::move(outB);
     if (outs.size() >= 2u) {
         Value bg = Value::matrixUninit(nGroups, 1u, ValueType::DOUBLE, mr);
-        if (!gb.unique_vals.empty()) keel::copy_n(gb.unique_vals.data(), gb.unique_vals.size(), bg.doubleDataMut());
-        if (gb.have_nan) bg.doubleDataMut()[gb.unique_vals.size()] = keel::kNaN;
+        if (!gb.unique_vals.empty()) keel::copy_n(gb.unique_vals.data(), gb.unique_vals.size(), bg.dataMut<keel::f64>());
+        if (gb.have_nan) bg.dataMut<keel::f64>()[gb.unique_vals.size()] = keel::kNaN;
         outs[1] = keel::move(bg);
     }
     if (outs.size() >= 3u) {
         Value bc = Value::matrixUninit(nGroups, 1u, ValueType::DOUBLE, mr);
-        for (keel::usize gi = 0u; gi < nGroups; ++gi) bc.doubleDataMut()[gi] = keel::as<keel::f64>(gb.buckets[gi].size());
+        for (keel::usize gi = 0u; gi < nGroups; ++gi) bc.dataMut<keel::f64>()[gi] = keel::as<keel::f64>(gb.buckets[gi].size());
         outs[2] = keel::move(bc);
     }
 }

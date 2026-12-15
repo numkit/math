@@ -60,7 +60,7 @@ Value roots(const Value &p, keel::Allocator *mr)
     keel::Array<keel::c64> rs(scratch.allocator());
 
     if (p.isComplex()) {
-        auto rsRes = stem::poly::roots(p.viewComplex(scratch), scratch.allocator());
+        auto rsRes = stem::poly::roots(coerce::viewComplex(p, scratch), scratch.allocator());
         if (!rsRes.is_ok()) {
             if (rsRes.error().code == keel::ErrorCode::NotConverged) {
                 throw Error("roots: root-finding iteration did not converge",
@@ -71,7 +71,7 @@ Value roots(const Value &p, keel::Allocator *mr)
         }
         rs = keel::move(*rsRes);
     } else {
-        auto rsRes = stem::poly::roots(p.viewDouble(scratch), scratch.allocator());
+        auto rsRes = stem::poly::roots(coerce::viewDouble(p, scratch), scratch.allocator());
         if (!rsRes.is_ok()) {
             if (rsRes.error().code == keel::ErrorCode::NotConverged) {
                 throw Error("roots: root-finding iteration did not converge",
@@ -148,26 +148,26 @@ void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
             throw Error("polyval: centering vector mu must be a real 2-element vector",
                         0, 0, "polyval", "", "numkit:polyval:badMu");
         }
-        const keel::ArrayRef<keel::f64> md = mu.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> md = coerce::viewDouble(mu, scratch);
         xUsed = createLikeUninit(x, ValueType::DOUBLE, mr);
         keel::discard(stem::poly::polyval_center(
-            x.viewDouble(scratch), md[0], md[1],
-            keel::MutArrayRef<keel::f64>(xUsed.doubleDataMut(), xUsed.numel())));
+            coerce::viewDouble(x, scratch), md[0], md[1],
+            keel::MutArrayRef<keel::f64>(xUsed.dataMut<keel::f64>(), xUsed.numel())));
     }
 
     Value yOut;
     if (p.isComplex() || xUsed.isComplex()) {
         yOut = createLikeUninit(xUsed, ValueType::COMPLEX, mr);
-        const keel::ArrayRef<keel::c64> pv = p.viewComplex(scratch);
-        const keel::ArrayRef<keel::c64> xv = xUsed.viewComplex(scratch);
+        const keel::ArrayRef<keel::c64> pv = coerce::viewComplex(p, scratch);
+        const keel::ArrayRef<keel::c64> xv = coerce::viewComplex(xUsed, scratch);
         keel::discard(stem::poly::polyval_batch(
-            pv, xv, keel::MutArrayRef<keel::c64>(yOut.complexDataMut(), yOut.numel())));
+            pv, xv, keel::MutArrayRef<keel::c64>(yOut.dataMut<keel::c64>(), yOut.numel())));
     } else {
         yOut = createLikeUninit(xUsed, ValueType::DOUBLE, mr);
-        const keel::ArrayRef<keel::f64> pv = p.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> xv = xUsed.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> pv = coerce::viewDouble(p, scratch);
+        const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(xUsed, scratch);
         keel::discard(stem::poly::polyval_batch(
-            pv, xv, keel::MutArrayRef<keel::f64>(yOut.doubleDataMut(), yOut.numel())));
+            pv, xv, keel::MutArrayRef<keel::f64>(yOut.dataMut<keel::f64>(), yOut.numel())));
     }
 
     if (!outs.empty()) outs[0] = keel::move(yOut);
@@ -188,11 +188,11 @@ void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
     }
 
     Value delta = createLikeUninit(xUsed, ValueType::DOUBLE, mr);
-    const keel::ArrayRef<keel::f64> rRef = Rm.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> xRef = xUsed.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> rRef = coerce::viewDouble(Rm, scratch);
+    const keel::ArrayRef<keel::f64> xRef = coerce::viewDouble(xUsed, scratch);
     keel::discard(stem::poly::polyval_delta(
         xRef, keel::MatRef<keel::f64>(rRef, np, np), df, normr,
-        keel::MutArrayRef<keel::f64>(delta.doubleDataMut(), xUsed.numel()), sa));
+        keel::MutArrayRef<keel::f64>(delta.dataMut<keel::f64>(), xUsed.numel()), sa));
     outs[1] = keel::move(delta);
 }
 
@@ -235,8 +235,8 @@ Value polyvalm(const Value &p, const Value &A, keel::Allocator *mr)
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::c64> pView = p.viewComplex(scratch);
-    const keel::ArrayRef<keel::c64> aView = A.viewComplex(scratch);
+    const keel::ArrayRef<keel::c64> pView = coerce::viewComplex(p, scratch);
+    const keel::ArrayRef<keel::c64> aView = coerce::viewComplex(A, scratch);
     auto res = stem::poly::polyvalm(pView, keel::MatRef<keel::c64>(aView, n, n), scratch.allocator());
     if (!res.is_ok()) {
         throw Error("polyvalm: evaluation failed", 0, 0, "polyvalm", "", "numkit:polyvalm:failed");
@@ -246,22 +246,22 @@ Value polyvalm(const Value &p, const Value &A, keel::Allocator *mr)
     if (!keel::vmath::all_imag_zero(result.data(), n * n)) {
         if (wantSingle) {
             Value out = Value::matrixUninit(n, n, ValueType::COMPLEX_SINGLE, mr);
-            keel::vmath::narrow_c64_to_c32(result.data(), out.complexSingleDataMut(), n * n);
+            keel::vmath::narrow_c64_to_c32(result.data(), out.dataMut<keel::c32>(), n * n);
             return out;
         }
         Value out = createComplexMatrixUninit(n, n, mr);
-        keel::copy(result.begin(), result.end(), out.complexDataMut());
+        keel::copy(result.begin(), result.end(), out.dataMut<keel::c64>());
         return out;
     }
     if (wantSingle) {
         auto re64 = scratch.alloc_slice<keel::f64>(n * n);
         keel::vmath::real(result.data(), re64.data(), n * n);
         Value s = Value::matrixUninit(n, n, ValueType::SINGLE, mr);
-        keel::vmath::convert<keel::f64, keel::f32>(re64.data(), s.singleDataMut(), n * n);
+        keel::vmath::convert<keel::f64, keel::f32>(re64.data(), s.dataMut<keel::f32>(), n * n);
         return s;
     }
     Value out = Value::matrixUninit(n, n, ValueType::DOUBLE, mr);
-    keel::vmath::real(result.data(), out.doubleDataMut(), n * n);
+    keel::vmath::real(result.data(), out.dataMut<keel::f64>(), n * n);
     return out;
 }
 
@@ -311,7 +311,7 @@ void polyfit(const Value &x, const Value &y, const Value &n, keel::MutArrayRef<V
     const keel::usize np = keel::as<keel::usize>(deg) + 1u;
     Value S = structs::create(mr);
     Value Rmat = Value::matrixUninit(np, np, ValueType::DOUBLE, mr);
-    keel::copy_n(res->r.data(), np * np, Rmat.doubleDataMut());
+    keel::copy_n(res->r.data(), np * np, Rmat.dataMut<keel::f64>());
     structs::setFieldAll(S, "R", Rmat);
     structs::setFieldAll(S, "df", Value::scalar(res->df, mr));
     structs::setFieldAll(S, "normr", Value::scalar(res->normr, mr));
@@ -320,8 +320,8 @@ void polyfit(const Value &x, const Value &y, const Value &n, keel::MutArrayRef<V
 
     if (outs.size() >= 3u) {
         Value mu = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
-        mu.doubleDataMut()[0] = res->mu0;
-        mu.doubleDataMut()[1] = res->mu1;
+        mu.dataMut<keel::f64>()[0] = res->mu0;
+        mu.dataMut<keel::f64>()[1] = res->mu1;
         outs[2] = keel::move(mu);
     }
 }

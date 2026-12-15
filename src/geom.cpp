@@ -23,10 +23,10 @@ void inpolygon(const Value &xq, const Value &yq, const Value &xv, const Value &y
     Value yqAdj = yq;
     if (xq.isScalar() && !yq.isScalar()) {
         xqAdj = Value::forDimsUninit(yq.dims(), ValueType::DOUBLE, mr);
-        if (yq.numel() > 0u) keel::fill_n(xqAdj.doubleDataMut(), yq.numel(), xq.toScalar());
+        if (yq.numel() > 0u) keel::fill_n(xqAdj.dataMut<keel::f64>(), yq.numel(), xq.toScalar());
     } else if (!xq.isScalar() && yq.isScalar()) {
         yqAdj = Value::forDimsUninit(xq.dims(), ValueType::DOUBLE, mr);
-        if (xq.numel() > 0u) keel::fill_n(yqAdj.doubleDataMut(), xq.numel(), yq.toScalar());
+        if (xq.numel() > 0u) keel::fill_n(yqAdj.dataMut<keel::f64>(), xq.numel(), yq.toScalar());
     } else if (xq.numel() != yq.numel()) {
         throw Error("inpolygon: xq and yq must have the same numel",
                     0, 0, "inpolygon", "", "numkit:inpolygon:queryShape");
@@ -41,12 +41,12 @@ void inpolygon(const Value &xq, const Value &yq, const Value &xv, const Value &y
     if (nQ > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         keel::MutByteRef onRef = wantOn
-            ? keel::MutByteRef(onVal.logicalDataMut(), nQ)
+            ? keel::MutByteRef(onVal.logicalSpanMut().data(), nQ)
             : keel::MutByteRef{};
         keel::discard(stem::geom::inpolygon(
-            xqAdj.viewDouble(scratch), yqAdj.viewDouble(scratch),
-            xv.viewDouble(scratch), yv.viewDouble(scratch),
-            keel::MutByteRef(inVal.logicalDataMut(), nQ), onRef));
+            coerce::viewDouble(xqAdj, scratch), coerce::viewDouble(yqAdj, scratch),
+            coerce::viewDouble(xv, scratch), coerce::viewDouble(yv, scratch),
+            keel::MutByteRef(inVal.logicalSpanMut().data(), nQ), onRef));
     }
 
     if (outs.size() >= 1u) outs[0] = keel::move(inVal);
@@ -125,7 +125,7 @@ Value polyarea(const Value &x, const Value &y, const Value &dim, keel::Allocator
                         0, 0, "polyarea", "", "numkit:polyarea:shape");
         }
         if (x.numel() < 3u) return Value::scalar(0.0, mr);
-        const auto res = stem::geom::polyarea(x.viewDouble(scratch), y.viewDouble(scratch));
+        const auto res = stem::geom::polyarea(coerce::viewDouble(x, scratch), coerce::viewDouble(y, scratch));
         return Value::scalar(res.value_or(0.0), mr);
     }
 
@@ -145,8 +145,8 @@ Value polyarea(const Value &x, const Value &y, const Value &dim, keel::Allocator
 
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
     keel::discard(stem::geom::polyarea_along_axis(
-        x.viewDouble(scratch), y.viewDouble(scratch), inner, axisLen, outer,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
+        coerce::viewDouble(x, scratch), coerce::viewDouble(y, scratch), inner, axisLen, outer,
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel())));
     return out;
 }
 
@@ -251,7 +251,7 @@ Value rectint(const Value &a, const Value &b, keel::Allocator *mr)
     if (m > 0u && n > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::Error err = stem::geom::rectint(
-            a.viewMatDouble(scratch), b.viewMatDouble(scratch), out.mutMatRef<keel::f64>());
+            coerce::viewMatDouble(a, scratch), coerce::viewMatDouble(b, scratch), out.mutMatRef<keel::f64>());
         if (!err.is_ok()) {
             throw Error("rectint: invalid rectangle dimensions",
                         0, 0, "rectint", "", "numkit:rectint:invalidSize");
@@ -281,14 +281,14 @@ void dsearchn(const Value &p, const Value &a1, const Value &a2, const Value &a3,
         }
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::MatRef<keel::f64> tRef = (tVal && !tVal->isEmpty())
-            ? tVal->viewMatDouble(scratch)
+            ? coerce::viewMatDouble(*tVal, scratch)
             : keel::MatRef<keel::f64>{};
         const keel::MutArrayRef<keel::f64> dRef = wantD
-            ? keel::MutArrayRef<keel::f64>(dOut.doubleDataMut(), nQ)
+            ? keel::MutArrayRef<keel::f64>(dOut.dataMut<keel::f64>(), nQ)
             : keel::MutArrayRef<keel::f64>{};
         const keel::Error err = stem::geom::dsearchn_tri(
-            p.viewMatDouble(scratch), tRef, pqVal->viewMatDouble(scratch),
-            outVal, hasOutVal, keel::MutArrayRef<keel::f64>(kOut.doubleDataMut(), nQ), dRef);
+            coerce::viewMatDouble(p, scratch), tRef, coerce::viewMatDouble(*pqVal, scratch),
+            outVal, hasOutVal, keel::MutArrayRef<keel::f64>(kOut.dataMut<keel::f64>(), nQ), dRef);
         if (!err.is_ok()) {
             throw Error("dsearchn: incompatible point/triangulation dimensions",
                         0, 0, "dsearchn", "", "numkit:dsearchn:dimMismatch");
@@ -333,12 +333,12 @@ void matchpairs(const Value &cost, const Value &costUnmatched, const Value &mode
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto costFlat = cost.viewDouble(scratch);
+    const auto costFlat = coerce::viewDouble(cost, scratch);
     if (keel::any_of(costFlat, [](keel::f64 v) { return keel::is_nan(v); })) {
         throw Error("matchpairs: cost matrix cannot contain NaN",
                     0, 0, "matchpairs", "", "numkit:matchpairs:nanCost");
     }
-    auto mpRes = stem::geom::matchpairs(cost.viewMatDouble(scratch), cU, maximize, scratch.allocator());
+    auto mpRes = stem::geom::matchpairs(coerce::viewMatDouble(cost, scratch), cU, maximize, scratch.allocator());
     if (!mpRes.is_ok()) {
         throw Error("matchpairs: invalid cost matrix",
                     0, 0, "matchpairs", "", "numkit:matchpairs:invalidCost");
@@ -386,7 +386,7 @@ void assignmentoptimal(const Value &distMatrix, keel::MutArrayRef<Value> outs, k
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto res = stem::geom::linear_assignment_munkres(
-        distMatrix.viewMatDouble(scratch), scratch.allocator());
+        coerce::viewMatDouble(distMatrix, scratch), scratch.allocator());
     if (res.is_err()) {
         throw Error("assignmentoptimal: all matrix elements must be non-negative",
                     0, 0, "assignmentoptimal", "", "numkit:assignmentoptimal:negativeCost");
@@ -395,7 +395,7 @@ void assignmentoptimal(const Value &distMatrix, keel::MutArrayRef<Value> outs, k
     if (outs.size() >= 1u) {
         Value aOut = Value::matrixUninit(nRows, 1u, ValueType::DOUBLE, mr);
         keel::discard(stem::geom::assignment_to_1based(
-            res->row_to_col.as_ref(), keel::MutArrayRef<keel::f64>(aOut.doubleDataMut(), nRows)));
+            res->row_to_col.as_ref(), keel::MutArrayRef<keel::f64>(aOut.dataMut<keel::f64>(), nRows)));
         outs[0] = keel::move(aOut);
     }
     if (outs.size() >= 2u) {

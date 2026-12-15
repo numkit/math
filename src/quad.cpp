@@ -1,6 +1,7 @@
 #include <keel/algo.h>
 #include <numkit/math.hpp>
 #include "math_quad_geom_internal.hpp"
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 
@@ -30,15 +31,15 @@ Value evalTrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::A
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> xRef =
-        (x.isUnset() || xIsScalar) ? keel::ArrayRef<keel::f64>{} : x.viewDouble(scratch);
+        (x.isUnset() || xIsScalar) ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(x, scratch);
     const keel::f64 dxScale = xIsScalar ? x.toScalar() : 1.0;
     if (y.isComplex()) {
         Value out = Value::forDimsUninit(outDims, ValueType::COMPLEX, mr);
         keel::discard(stem::quad::trapz_along_axis(
-            y.viewComplex(scratch), xRef, inner, axisLen, outer,
-            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel())));
+            coerce::viewComplex(y, scratch), xRef, inner, axisLen, outer,
+            keel::MutArrayRef<keel::c64>(out.dataMut<keel::c64>(), out.numel())));
         if (xIsScalar) {
-            keel::MutArrayRef<keel::c64> p(out.complexDataMut(), out.numel());
+            keel::MutArrayRef<keel::c64> p(out.dataMut<keel::c64>(), out.numel());
             keel::transform(keel::ArrayRef<keel::c64>(p.data(), p.size()),
                             [dxScale](keel::c64 v) noexcept { return v * dxScale; }, p);
         }
@@ -46,10 +47,10 @@ Value evalTrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::A
     }
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
     keel::discard(stem::quad::trapz_along_axis(
-        y.viewDouble(scratch), xRef, inner, axisLen, outer,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
+        coerce::viewDouble(y, scratch), xRef, inner, axisLen, outer,
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel())));
     if (xIsScalar) {
-        keel::MutArrayRef<keel::f64> p(out.doubleDataMut(), out.numel());
+        keel::MutArrayRef<keel::f64> p(out.dataMut<keel::f64>(), out.numel());
         keel::transform(keel::ArrayRef<keel::f64>(p.data(), p.size()),
                         [dxScale](keel::f64 v) noexcept { return v * dxScale; }, p);
     }
@@ -68,9 +69,9 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
     keel::ArrayRef<keel::f64> xFullRef{};
     if (!x.isUnset() && !xIsScalar) {
         if (x.dims() == d) {
-            xFullRef = x.viewDouble(scratch);
+            xFullRef = coerce::viewDouble(x, scratch);
         } else if (x.dims().isVector() && x.numel() == axisLen) {
-            xVecRef = x.viewDouble(scratch);
+            xVecRef = coerce::viewDouble(x, scratch);
         } else {
             throw Error("cumtrapz: X must be a vector of length size(Y, dim) or match size(Y)",
                         0, 0, "cumtrapz", "", "numkit:cumtrapz:shapeMismatch");
@@ -88,10 +89,10 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
     if (y.isComplex()) {
         Value out = Value::forDimsUninit(d, ValueType::COMPLEX, mr);
         keel::discard(stem::quad::cumtrapz_along_axis(
-            y.viewComplex(scratch), xVecRef, xFullRef, inner, axisLen, outer,
-            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel())));
+            coerce::viewComplex(y, scratch), xVecRef, xFullRef, inner, axisLen, outer,
+            keel::MutArrayRef<keel::c64>(out.dataMut<keel::c64>(), out.numel())));
         if (xIsScalar) {
-            keel::MutArrayRef<keel::c64> p(out.complexDataMut(), out.numel());
+            keel::MutArrayRef<keel::c64> p(out.dataMut<keel::c64>(), out.numel());
             keel::transform(keel::ArrayRef<keel::c64>(p.data(), p.size()),
                             [dxScale](keel::c64 v) noexcept { return v * dxScale; }, p);
         }
@@ -99,10 +100,10 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
     }
     Value out = Value::forDimsUninit(d, ValueType::DOUBLE, mr);
     keel::discard(stem::quad::cumtrapz_along_axis(
-        y.viewDouble(scratch), xVecRef, xFullRef, inner, axisLen, outer,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel())));
+        coerce::viewDouble(y, scratch), xVecRef, xFullRef, inner, axisLen, outer,
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel())));
     if (xIsScalar) {
-        keel::MutArrayRef<keel::f64> p(out.doubleDataMut(), out.numel());
+        keel::MutArrayRef<keel::f64> p(out.dataMut<keel::f64>(), out.numel());
         keel::transform(keel::ArrayRef<keel::f64>(p.data(), p.size()),
                         [dxScale](keel::f64 v) noexcept { return v * dxScale; }, p);
     }
@@ -222,7 +223,7 @@ Value evalIntegral3Core(FnHandle fn, keel::f64 a, keel::f64 b, keel::f64 c, keel
     auto inner2D = [&](keel::ArrayRef<Value> ayz, keel::MutArrayRef<Value> oyz, keel::Allocator *m) {
         if (ayz[0].numel() > 1u) {
             Value X = Value::matrixUninit(ayz[0].dims().rows(), ayz[0].dims().cols(), ValueType::DOUBLE, m);
-            keel::fill_n(X.doubleDataMut(), X.numel(), xval);
+            keel::fill_n(X.dataMut<keel::f64>(), X.numel(), xval);
             Value xyz[3] = {keel::move(X), ayz[0], ayz[1]};
             fn(keel::ArrayRef<Value>(xyz, 3u), oyz, m);
         } else {

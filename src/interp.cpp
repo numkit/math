@@ -42,8 +42,8 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
     const stem::interp::Interp1Options opts{km, mode, fill};
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> xqv = xq.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+    const keel::ArrayRef<keel::f64> xqv = coerce::viewDouble(xq, scratch);
 
     const bool yIsVector = y.dims().isVector() || y.isScalar();
     keel::usize yc = 1u;
@@ -82,8 +82,8 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
     if (y.isComplex()) {
         Value out = makeOut(ValueType::COMPLEX);
         err = stem::interp::interp1_cols_c64(
-            xv, keel::MatRef<keel::c64>(y.viewComplex(scratch), n, yc), xqv, opts,
-            keel::MutMatRef<keel::c64>({out.complexDataMut(), nq * yc}, nq, yc),
+            xv, keel::MatRef<keel::c64>(coerce::viewComplex(y, scratch), n, yc), xqv, opts,
+            keel::MutMatRef<keel::c64>({out.dataMut<keel::c64>(), nq * yc}, nq, yc),
             scratch.allocator());
         if (!err.is_ok()) {
             throw Error("interp1: sample points X must be finite and strictly increasing",
@@ -96,17 +96,17 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
         Value out = makeOut(ValueType::SINGLE);
         if (y.type() == ValueType::SINGLE) {
             err = stem::interp::interp1_cols_f32(
-                xv, keel::MatRef<keel::f32>({y.singleData(), n * yc}, n, yc), xqv, opts,
-                keel::MutMatRef<keel::f32>({out.singleDataMut(), nq * yc}, nq, yc),
+                xv, keel::MatRef<keel::f32>({y.data<keel::f32>(), n * yc}, n, yc), xqv, opts,
+                keel::MutMatRef<keel::f32>({out.dataMut<keel::f32>(), nq * yc}, nq, yc),
                 scratch.allocator());
         } else {
-            const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> yv = coerce::viewDouble(y, scratch);
             keel::Array<keel::f64> o64(nq * yc, scratch.allocator());
             err = stem::interp::interp1_cols(
                 xv, keel::MatRef<keel::f64>(yv, n, yc), xqv, opts,
                 keel::MutMatRef<keel::f64>(o64.as_mut_ref(), nq, yc),
                 scratch.allocator());
-            if (err.is_ok()) keel::vmath::convert<keel::f64, keel::f32>(o64.data(), out.singleDataMut(), nq * yc);
+            if (err.is_ok()) keel::vmath::convert<keel::f64, keel::f32>(o64.data(), out.dataMut<keel::f32>(), nq * yc);
         }
         if (!err.is_ok()) {
             throw Error("interp1: sample points X must be finite and strictly increasing",
@@ -115,11 +115,11 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
         return out;
     }
 
-    const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> yv = coerce::viewDouble(y, scratch);
     Value out = makeOut(ValueType::DOUBLE);
     err = stem::interp::interp1_cols(
         xv, keel::MatRef<keel::f64>(yv, n, yc), xqv, opts,
-        keel::MutMatRef<keel::f64>({out.doubleDataMut(), nq * yc}, nq, yc),
+        keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), nq * yc}, nq, yc),
         scratch.allocator());
     if (!err.is_ok()) {
         throw Error("interp1: sample points X must be finite and strictly increasing",
@@ -152,8 +152,8 @@ Value mathInterp1PpForm(const Value &x, const Value &y, keel::StringRef method, 
 
     const stem::interp::Interp1Method km = detail::mp_parseInterp1Method(method);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> yv = y.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+    const keel::ArrayRef<keel::f64> yv = coerce::viewDouble(y, scratch);
 
     auto res = stem::interp::interp1_pp(xv, keel::MatRef<keel::f64>(yv, n, yc), km, scratch.allocator());
     if (!res.is_ok()) {
@@ -162,11 +162,11 @@ Value mathInterp1PpForm(const Value &x, const Value &y, keel::StringRef method, 
     }
 
     Value breaksVec = Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    keel::copy_n(xv.data(), n, breaksVec.doubleDataMut());
+    keel::copy_n(xv.data(), n, breaksVec.dataMut<keel::f64>());
     const keel::usize coefRows = res->dim * res->pieces;
     Value coefsMat = Value::matrixUninit(coefRows, res->order, ValueType::DOUBLE, mr);
     if (res->coefs.size() > 0u) {
-        keel::copy_n(res->coefs.data(), res->coefs.size(), coefsMat.doubleDataMut());
+        keel::copy_n(res->coefs.data(), res->coefs.size(), coefsMat.dataMut<keel::f64>());
     }
 
     Value pp = structs::create(mr);
@@ -196,14 +196,14 @@ Value mathInterpShapePpOrEval(const Value &x, const Value &y, const Value &xq,
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
 
     if (isClamped || xq.isUnset()) {
-        const keel::ArrayRef<keel::f64> yvAll = y.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> yvAll = coerce::viewDouble(y, scratch);
         const keel::usize nm1 = n - 1u;
         Value coefs = Value::matrixUninit(nm1, 4u, ValueType::DOUBLE, mr);
         const keel::MutMatRef<keel::f64> coefsView(
-            keel::MutArrayRef<keel::f64>(coefs.doubleDataMut(), nm1 * 4u), nm1, 4u);
+            keel::MutArrayRef<keel::f64>(coefs.dataMut<keel::f64>(), nm1 * 4u), nm1, 4u);
         keel::Error err = keel::Error::ok();
         if (isClamped) {
             err = stem::interp::spline_clamped_pp_coefs(
@@ -225,12 +225,12 @@ Value mathInterpShapePpOrEval(const Value &x, const Value &y, const Value &xq,
     }
 
     const keel::usize nq = xq.numel();
-    const keel::ArrayRef<keel::f64> xqv = xq.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xqv = coerce::viewDouble(xq, scratch);
     const stem::interp::Interp1Options opts{method, stem::interp::ExtrapMode::Default, 0.0};
     Value out = detail::mp_allocInterpResult(xq, nq, ValueType::DOUBLE, mr);
     const keel::Error err = stem::interp::interp1(
-        xv, y.viewDouble(scratch), xqv, opts,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nq), scratch.allocator());
+        xv, coerce::viewDouble(y, scratch), xqv, opts,
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), nq), scratch.allocator());
     if (!err.is_ok()) {
         throw Error(keel::format("{}: x must be finite and strictly increasing", fn),
                     0, 0, fn, "", keel::format("numkit:{}:invalidGrid", fn));
@@ -291,7 +291,7 @@ Value interp1(const Value &xOrV, const Value &vOrXq, keel::ArrayRef<Value> opts,
                     0, 0, "interp1", "", "numkit:interp1:tooFewPoints");
     }
     Value xGrid = Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    stem::interp::fill_index_grid_1based(keel::MutArrayRef<keel::f64>(xGrid.doubleDataMut(), n));
+    stem::interp::fill_index_grid_1based(keel::MutArrayRef<keel::f64>(xGrid.dataMut<keel::f64>(), n));
     return mathInterp1Core(xGrid, v, xq, method.as_ref(), mode, fill, mr);
 }
 

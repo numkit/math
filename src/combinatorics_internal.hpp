@@ -89,8 +89,8 @@ struct McIntPairSetup {
         fill(b.dims(), dbBuf, ndb);
         fill(outD, doBuf, ndo);
         if constexpr (keel::IsSame<T, keel::f64>) {
-            pa = a.viewDouble(scratch).data();
-            pb = b.viewDouble(scratch).data();
+            pa = numkit::coerce::viewDouble(a, scratch).data();
+            pb = numkit::coerce::viewDouble(b, scratch).data();
         } else {
             pa = (a.type() == rt) ? a.data<T>() : (aScalar = mcScalarToInt<T>(a, fn), &aScalar);
             pb = (b.type() == rt) ? b.data<T>() : (bScalar = mcScalarToInt<T>(b, fn), &bScalar);
@@ -162,8 +162,8 @@ inline Value mcGatherTypedRows(const Value &v, keel::MatRef<keel::usize> idxMat,
     }
     if (vt == ValueType::CHAR) {
         Value out = Value::matrixUninit(rows, cols, ValueType::CHAR, mr);
-        const char *src = v.charData();
-        char *dst = out.charDataMut();
+        const char *src = v.data<char>();
+        char *dst = out.dataMut<char>();
         for (keel::usize c = 0u; c < cols; ++c) {
             for (keel::usize r = 0u; r < rows; ++r) dst[c * rows + r] = src[idxMat(r, c)];
         }
@@ -171,8 +171,8 @@ inline Value mcGatherTypedRows(const Value &v, keel::MatRef<keel::usize> idxMat,
     }
     if (vt == ValueType::SINGLE) {
         Value out = Value::matrixUninit(rows, cols, ValueType::SINGLE, mr);
-        const keel::f32 *src = v.singleData();
-        keel::f32 *dst = out.singleDataMut();
+        const keel::f32 *src = v.data<keel::f32>();
+        keel::f32 *dst = out.dataMut<keel::f32>();
         for (keel::usize c = 0u; c < cols; ++c) {
             for (keel::usize r = 0u; r < rows; ++r) dst[c * rows + r] = src[idxMat(r, c)];
         }
@@ -180,8 +180,8 @@ inline Value mcGatherTypedRows(const Value &v, keel::MatRef<keel::usize> idxMat,
     }
     if (vt == ValueType::LOGICAL) {
         Value out = Value::matrixUninit(rows, cols, ValueType::LOGICAL, mr);
-        const keel::u8 *src = v.logicalData();
-        keel::u8 *dst = out.logicalDataMut();
+        const keel::u8 *src = v.logicalSpan().data();
+        keel::u8 *dst = out.logicalSpanMut().data();
         for (keel::usize c = 0u; c < cols; ++c) {
             for (keel::usize r = 0u; r < rows; ++r) dst[c * rows + r] = src[idxMat(r, c)];
         }
@@ -200,9 +200,9 @@ inline Value mcGatherTypedRows(const Value &v, keel::MatRef<keel::usize> idxMat,
         });
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto src = v.viewDouble(scratch);
+    const auto src = numkit::coerce::viewDouble(v, scratch);
     Value out = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
+    keel::f64 *dst = out.dataMut<keel::f64>();
     for (keel::usize c = 0u; c < cols; ++c) {
         for (keel::usize r = 0u; r < rows; ++r) dst[c * rows + r] = src[idxMat(r, c)];
     }
@@ -216,7 +216,7 @@ inline Value mcCastOutputClass(const Value &vDouble, ValueType targetType, keel:
     return mcDispatchIntType(targetType, [&](auto tag) {
         using T = decltype(tag);
         Value out = Value::forDimsUninit(vDouble.dims(), targetType, mr);
-        const keel::f64 *src = vDouble.doubleData();
+        const keel::f64 *src = vDouble.data<keel::f64>();
         T *dst = out.dataMut<T>();
         for (keel::usize i = 0u; i < vDouble.numel(); ++i) {
             const keel::f64 dv = src[i];
@@ -238,7 +238,7 @@ inline void mcValidateNonNegIntArray(const Value &x, keel::StringRef fn, keel::A
         }
         return;
     }
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = numkit::coerce::viewDouble(x, scratch);
     for (keel::usize i = 0u; i < xv.size(); ++i) {
         const keel::f64 v = xv[i];
         if (!keel::is_finite(v) || v < 0.0 || v != keel::floor(v)) {

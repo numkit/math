@@ -33,14 +33,14 @@ bool powNeedsComplex(const Value &a, const Value &b)
         return negBase(a.toScalar()) && fracExp(b.toScalar());
     if (b.isScalar()) {
         if (!fracExp(b.toScalar())) return false;
-        return keel::any_of(keel::ArrayRef<keel::f64>(a.doubleData(), a.numel()), negBase);
+        return keel::any_of(keel::ArrayRef<keel::f64>(a.data<keel::f64>(), a.numel()), negBase);
     }
     if (a.isScalar()) {
         if (!negBase(a.toScalar())) return false;
-        return keel::any_of(keel::ArrayRef<keel::f64>(b.doubleData(), b.numel()), fracExp);
+        return keel::any_of(keel::ArrayRef<keel::f64>(b.data<keel::f64>(), b.numel()), fracExp);
     }
     if (a.dims() == b.dims()) {
-        return keel::vmath::any_pow_complex_f64(a.doubleData(), 1u, b.doubleData(), 1u, a.numel());
+        return keel::vmath::any_pow_complex_f64(a.data<keel::f64>(), 1u, b.data<keel::f64>(), 1u, a.numel());
     }
     return false;
 }
@@ -65,35 +65,35 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
             keel::ArenaTemp scratch = keel::get_scratch(p);
             if (outSingle) {
                 if (a.isComplex() && b.isScalar()) {
-                    const keel::c32 sb = b.toComplexSingle();
+                    const keel::c32 sb = coerce::toComplexSingle(b);
                     if (sb.imag() == 0.0f) {
                         const keel::f32 er = sb.real();
                         if (er == 2.0f)  return times(a, a, p);
                         if (er == 3.0f)  return times(times(a, a, p), a, p);
                         if (er == -1.0f) return rdivide(Value::scalar(1.0, p), a, p);
                         if (er == 0.5f) {
-                            const auto av = a.viewComplexSingle(scratch);
+                            const auto av = coerce::viewComplexSingle(a, scratch);
                             auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
-                            keel::vmath::sqrt<keel::c32>(av.data(), r.complexSingleDataMut(), a.numel());
+                            keel::vmath::sqrt<keel::c32>(av.data(), r.dataMut<keel::c32>(), a.numel());
                             return narrowComplexIfReal(r, p);
                         }
                     }
-                    const auto av = a.viewComplexSingle(scratch);
+                    const auto av = coerce::viewComplexSingle(a, scratch);
                     auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
-                    keel::vmath::pow_scalar<keel::c32>(av.data(), sb, r.complexSingleDataMut(), a.numel());
+                    keel::vmath::pow_scalar<keel::c32>(av.data(), sb, r.dataMut<keel::c32>(), a.numel());
                     return narrowComplexIfReal(r, p);
                 }
                 if (a.isScalar() && b.isComplex()) {
-                    const auto bv = b.viewComplexSingle(scratch);
+                    const auto bv = coerce::viewComplexSingle(b, scratch);
                     auto r = createLikeUninit(b, ValueType::COMPLEX_SINGLE, p);
-                    keel::vmath::scalar_pow<keel::c32>(a.toComplexSingle(), bv.data(), r.complexSingleDataMut(), b.numel());
+                    keel::vmath::scalar_pow<keel::c32>(coerce::toComplexSingle(a), bv.data(), r.dataMut<keel::c32>(), b.numel());
                     return narrowComplexIfReal(r, p);
                 }
                 if (a.isComplex() && b.isComplex() && a.dims() == b.dims()) {
-                    const auto av = a.viewComplexSingle(scratch);
-                    const auto bv = b.viewComplexSingle(scratch);
+                    const auto av = coerce::viewComplexSingle(a, scratch);
+                    const auto bv = coerce::viewComplexSingle(b, scratch);
                     auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
-                    keel::vmath::pow<keel::c32>(av.data(), bv.data(), r.complexSingleDataMut(), a.numel());
+                    keel::vmath::pow<keel::c32>(av.data(), bv.data(), r.dataMut<keel::c32>(), a.numel());
                     return narrowComplexIfReal(r, p);
                 }
             } else {
@@ -106,22 +106,22 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
                         if (er == -1.0) return rdivide(Value::scalar(1.0, p), a, p);
                         if (er == 0.5) {
                             auto r = createLikeUninit(a, ValueType::COMPLEX, p);
-                            keel::vmath::sqrt<keel::c64>(a.complexData(), r.complexDataMut(), a.numel());
+                            keel::vmath::sqrt<keel::c64>(a.data<keel::c64>(), r.dataMut<keel::c64>(), a.numel());
                             return narrowComplexIfReal(r, p);
                         }
                     }
                     auto r = createLikeUninit(a, ValueType::COMPLEX, p);
-                    keel::vmath::pow_scalar<keel::c64>(a.complexData(), sb, r.complexDataMut(), a.numel());
+                    keel::vmath::pow_scalar<keel::c64>(a.data<keel::c64>(), sb, r.dataMut<keel::c64>(), a.numel());
                     return narrowComplexIfReal(r, p);
                 }
                 if (a.isScalar() && b.isComplex()) {
                     auto r = createLikeUninit(b, ValueType::COMPLEX, p);
-                    keel::vmath::scalar_pow<keel::c64>(a.toComplexScalar(), b.complexData(), r.complexDataMut(), b.numel());
+                    keel::vmath::scalar_pow<keel::c64>(a.toComplexScalar(), b.data<keel::c64>(), r.dataMut<keel::c64>(), b.numel());
                     return narrowComplexIfReal(r, p);
                 }
                 if (a.isComplex() && b.isComplex() && a.dims() == b.dims()) {
                     auto r = createLikeUninit(a, ValueType::COMPLEX, p);
-                    keel::vmath::pow<keel::c64>(a.complexData(), b.complexData(), r.complexDataMut(), a.numel());
+                    keel::vmath::pow<keel::c64>(a.data<keel::c64>(), b.data<keel::c64>(), r.dataMut<keel::c64>(), a.numel());
                     return narrowComplexIfReal(r, p);
                 }
             }
@@ -150,31 +150,31 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
                 const keel::f64 e = b.toScalar();
                 if (e == 0.5) {
                     auto r = createLikeUninit(a, ValueType::DOUBLE, p);
-                    keel::vmath::sqrt(a.doubleData(), r.doubleDataMut(), a.numel());
+                    keel::vmath::sqrt(a.data<keel::f64>(), r.dataMut<keel::f64>(), a.numel());
                     return r;
                 }
                 if (e == -0.5) {
                     auto r = createLikeUninit(a, ValueType::DOUBLE, p);
-                    keel::vmath::sqrt(a.doubleData(), r.doubleDataMut(), a.numel());
+                    keel::vmath::sqrt(a.data<keel::f64>(), r.dataMut<keel::f64>(), a.numel());
                     return rdivide(Value::scalar(1.0, p), r, p);
                 }
                 if (e == (1.0 / 3.0)) {
                     auto r = createLikeUninit(a, ValueType::DOUBLE, p);
-                    keel::vmath::cbrt(a.doubleData(), r.doubleDataMut(), a.numel());
+                    keel::vmath::cbrt(a.data<keel::f64>(), r.dataMut<keel::f64>(), a.numel());
                     return r;
                 }
                 auto r = createLikeUninit(a, ValueType::DOUBLE, p);
-                keel::vmath::pow_scalar(a.doubleData(), e, r.doubleDataMut(), a.numel());
+                keel::vmath::pow_scalar(a.data<keel::f64>(), e, r.dataMut<keel::f64>(), a.numel());
                 return r;
             }
             if (a.isScalar()) {
                 auto r = createLikeUninit(b, ValueType::DOUBLE, p);
-                keel::vmath::scalar_pow(a.toScalar(), b.doubleData(), r.doubleDataMut(), b.numel());
+                keel::vmath::scalar_pow(a.toScalar(), b.data<keel::f64>(), r.dataMut<keel::f64>(), b.numel());
                 return r;
             }
             if (a.dims() == b.dims()) {
                 auto r = createLikeUninit(a, ValueType::DOUBLE, p);
-                keel::vmath::pow(a.doubleData(), b.doubleData(), r.doubleDataMut(), a.numel());
+                keel::vmath::pow(a.data<keel::f64>(), b.data<keel::f64>(), r.dataMut<keel::f64>(), a.numel());
                 return r;
             }
         }
@@ -189,29 +189,29 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
         if (e == 3.0)  return times(times(a, a, p), a, p);
         if (e == 4.0)  { Value sq = times(a, a, p); return times(sq, sq, p); }
         if (!a.isScalar()) {
-            const keel::f32 *af = a.singleData();
+            const keel::f32 *af = a.data<keel::f32>();
             const keel::usize n = a.numel();
             if (e == 0.5) {
                 auto r = createLikeUninit(a, ValueType::SINGLE, p);
-                if (keel::vmath::try_sqrt(af, r.singleDataMut(), n))
+                if (keel::vmath::try_sqrt(af, r.dataMut<keel::f32>(), n))
                     return r;
             }
             const keel::f32 ef = keel::as<keel::f32>(e);
             if (e == keel::floor(e)
                 || keel::all_of(keel::ArrayRef<keel::f32>(af, n), [](keel::f32 v) { return !(v < 0.0f); })) {
                 auto r = createLikeUninit(a, ValueType::SINGLE, p);
-                keel::vmath::pow_scalar<keel::f32>(af, ef, r.singleDataMut(), n);
+                keel::vmath::pow_scalar<keel::f32>(af, ef, r.dataMut<keel::f32>(), n);
                 return r;
             }
         }
     }
     if (a.type() == ValueType::SINGLE && b.type() == ValueType::SINGLE
         && !a.isScalar() && !b.isScalar() && a.dims() == b.dims()) {
-        const keel::f32 *af = a.singleData();
+        const keel::f32 *af = a.data<keel::f32>();
         const keel::usize n = a.numel();
         if (keel::all_of(keel::ArrayRef<keel::f32>(af, n), [](keel::f32 v) { return v >= 0.0f; })) {
             auto r = createLikeUninit(a, ValueType::SINGLE, p);
-            keel::vmath::pow(af, b.singleData(), r.singleDataMut(), n);
+            keel::vmath::pow(af, b.data<keel::f32>(), r.dataMut<keel::f32>(), n);
             return r;
         }
     }

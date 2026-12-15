@@ -29,8 +29,8 @@ PolarPair cart2pol(const Value &x, const Value &y, keel::Allocator *mr)
                 return {createLike(x, ValueType::DOUBLE, mr), createLike(x, ValueType::DOUBLE, mr)};
             Value theta = createLikeUninit(x, ValueType::DOUBLE, mr);
             Value rho   = createLikeUninit(x, ValueType::DOUBLE, mr);
-            keel::vmath::cart2pol(x.doubleData(), y.doubleData(),
-                                  theta.doubleDataMut(), rho.doubleDataMut(), x.numel());
+            keel::vmath::cart2pol(x.data<keel::f64>(), y.data<keel::f64>(),
+                                  theta.dataMut<keel::f64>(), rho.dataMut<keel::f64>(), x.numel());
             return {keel::move(theta), keel::move(rho)};
         }
         if (x.type() == ValueType::SINGLE && y.type() == ValueType::SINGLE) {
@@ -38,8 +38,8 @@ PolarPair cart2pol(const Value &x, const Value &y, keel::Allocator *mr)
                 return {createLike(x, ValueType::SINGLE, mr), createLike(x, ValueType::SINGLE, mr)};
             Value theta = createLikeUninit(x, ValueType::SINGLE, mr);
             Value rho   = createLikeUninit(x, ValueType::SINGLE, mr);
-            keel::vmath::cart2pol(x.singleData(), y.singleData(),
-                                  theta.singleDataMut(), rho.singleDataMut(), x.numel());
+            keel::vmath::cart2pol(x.data<keel::f32>(), y.data<keel::f32>(),
+                                  theta.dataMut<keel::f32>(), rho.dataMut<keel::f32>(), x.numel());
             return {keel::move(theta), keel::move(rho)};
         }
     }
@@ -67,8 +67,8 @@ CartPair pol2cart(const Value &theta, const Value &rho, keel::Allocator *mr)
                 return {createLike(theta, ValueType::DOUBLE, mr), createLike(theta, ValueType::DOUBLE, mr)};
             Value xv = createLikeUninit(theta, ValueType::DOUBLE, mr);
             Value yv = createLikeUninit(theta, ValueType::DOUBLE, mr);
-            keel::vmath::pol2cart(theta.doubleData(), rho.doubleData(),
-                                  xv.doubleDataMut(), yv.doubleDataMut(), theta.numel());
+            keel::vmath::pol2cart(theta.data<keel::f64>(), rho.data<keel::f64>(),
+                                  xv.dataMut<keel::f64>(), yv.dataMut<keel::f64>(), theta.numel());
             return {keel::move(xv), keel::move(yv)};
         }
         if (theta.type() == ValueType::SINGLE && rho.type() == ValueType::SINGLE) {
@@ -76,8 +76,8 @@ CartPair pol2cart(const Value &theta, const Value &rho, keel::Allocator *mr)
                 return {createLike(theta, ValueType::SINGLE, mr), createLike(theta, ValueType::SINGLE, mr)};
             Value xv = createLikeUninit(theta, ValueType::SINGLE, mr);
             Value yv = createLikeUninit(theta, ValueType::SINGLE, mr);
-            keel::vmath::pol2cart(theta.singleData(), rho.singleData(),
-                                  xv.singleDataMut(), yv.singleDataMut(), theta.numel());
+            keel::vmath::pol2cart(theta.data<keel::f32>(), rho.data<keel::f32>(),
+                                  xv.dataMut<keel::f32>(), yv.dataMut<keel::f32>(), theta.numel());
             return {keel::move(xv), keel::move(yv)};
         }
     }
@@ -110,10 +110,10 @@ SphTriple cart2sph(const Value &x, const Value &y, const Value &z, keel::Allocat
             Value rxy = createLikeUninit(x, ValueType::DOUBLE, mr);
             Value el  = createLikeUninit(x, ValueType::DOUBLE, mr);
             Value r   = createLikeUninit(x, ValueType::DOUBLE, mr);
-            keel::vmath::cart2pol(x.doubleData(), y.doubleData(),
-                                  az.doubleDataMut(), rxy.doubleDataMut(), n);
-            keel::vmath::atan2(z.doubleData(), rxy.doubleData(), el.doubleDataMut(), n);
-            keel::vmath::hypot(rxy.doubleData(), z.doubleData(), r.doubleDataMut(), n);
+            keel::vmath::cart2pol(x.data<keel::f64>(), y.data<keel::f64>(),
+                                  az.dataMut<keel::f64>(), rxy.dataMut<keel::f64>(), n);
+            keel::vmath::atan2(z.data<keel::f64>(), rxy.data<keel::f64>(), el.dataMut<keel::f64>(), n);
+            keel::vmath::hypot(rxy.data<keel::f64>(), z.data<keel::f64>(), r.dataMut<keel::f64>(), n);
             return {keel::move(az), keel::move(el), keel::move(r)};
         }
     }
@@ -140,10 +140,10 @@ CartTriple sph2cart(const Value &az, const Value &el, const Value &r, keel::Allo
             Value rcos_el = createLikeUninit(az, ValueType::DOUBLE, mr);
             Value xv      = createLikeUninit(az, ValueType::DOUBLE, mr);
             Value yv      = createLikeUninit(az, ValueType::DOUBLE, mr);
-            keel::vmath::pol2cart(el.doubleData(), r.doubleData(),
-                                  rcos_el.doubleDataMut(), zv.doubleDataMut(), n);
-            keel::vmath::pol2cart(az.doubleData(), rcos_el.doubleData(),
-                                  xv.doubleDataMut(), yv.doubleDataMut(), n);
+            keel::vmath::pol2cart(el.data<keel::f64>(), r.data<keel::f64>(),
+                                  rcos_el.dataMut<keel::f64>(), zv.dataMut<keel::f64>(), n);
+            keel::vmath::pol2cart(az.data<keel::f64>(), rcos_el.data<keel::f64>(),
+                                  xv.dataMut<keel::f64>(), yv.dataMut<keel::f64>(), n);
             return {keel::move(xv), keel::move(yv), keel::move(zv)};
         }
     }

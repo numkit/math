@@ -18,10 +18,10 @@ TEST(MathOpsTest, ElementwiseArithPowerCmpAndLogical)
 {
     auto *mr = keel::default_allocator();
     Value a = Value::matrix(2u, 2u, ValueType::DOUBLE, mr);
-    a.doubleDataMut()[0] = 2.0;
-    a.doubleDataMut()[1] = 4.0;
-    a.doubleDataMut()[2] = 6.0;
-    a.doubleDataMut()[3] = 8.0;
+    a.dataMut<keel::f64>()[0] = 2.0;
+    a.dataMut<keel::f64>()[1] = 4.0;
+    a.dataMut<keel::f64>()[2] = 6.0;
+    a.dataMut<keel::f64>()[3] = 8.0;
 
     Value b = Value::scalar(2.0, mr);
     Value p = numkit::math::plus(a, b, mr);
@@ -49,42 +49,42 @@ TEST(MathOpsTest, ElementwiseArithPowerCmpAndLogical)
 
     Value g = numkit::math::gt(a, Value::scalar(5.0, mr), mr);
     EXPECT_EQ(g.type(), ValueType::LOGICAL);
-    EXPECT_EQ(g.logicalData()[0], 0u);
-    EXPECT_EQ(g.logicalData()[2], 1u);
+    EXPECT_EQ(g.logicalSpan().data()[0], 0u);
+    EXPECT_EQ(g.logicalSpan().data()[2], 1u);
 
     Value f = numkit::math::lt(a, Value::scalar(5.0, mr), mr);
-    EXPECT_EQ(f.logicalData()[0], 1u);
-    EXPECT_EQ(f.logicalData()[3], 0u);
+    EXPECT_EQ(f.logicalSpan().data()[0], 1u);
+    EXPECT_EQ(f.logicalSpan().data()[3], 0u);
 
     Value x = numkit::math::logical_xor(g, f, mr);
-    EXPECT_EQ(x.logicalData()[0], 1u);
-    EXPECT_EQ(x.logicalData()[2], 1u);
+    EXPECT_EQ(x.logicalSpan().data()[0], 1u);
+    EXPECT_EQ(x.logicalSpan().data()[2], 1u);
 }
 
 TEST(MathOpsTest, UnaryTransposeBitwiseAndIdivide)
 {
     auto *mr = keel::default_allocator();
     Value c = Value::matrix(2u, 2u, ValueType::COMPLEX, mr);
-    c.complexDataMut()[0] = {1.0, 2.0};
-    c.complexDataMut()[1] = {3.0, -4.0};
-    c.complexDataMut()[2] = {5.0, 6.0};
-    c.complexDataMut()[3] = {7.0, 0.0};
+    c.dataMut<keel::c64>()[0] = {1.0, 2.0};
+    c.dataMut<keel::c64>()[1] = {3.0, -4.0};
+    c.dataMut<keel::c64>()[2] = {5.0, 6.0};
+    c.dataMut<keel::c64>()[3] = {7.0, 0.0};
 
     Value tc = numkit::math::transposeNC(c, mr);
-    EXPECT_DOUBLE_EQ(tc.complexData()[1].real(), 5.0);
-    EXPECT_DOUBLE_EQ(tc.complexData()[1].imag(), 6.0);
+    EXPECT_DOUBLE_EQ(tc.data<keel::c64>()[1].real(), 5.0);
+    EXPECT_DOUBLE_EQ(tc.data<keel::c64>()[1].imag(), 6.0);
 
     Value ct = numkit::math::ctranspose(c, mr);
-    EXPECT_DOUBLE_EQ(ct.complexData()[1].real(), 5.0);
-    EXPECT_DOUBLE_EQ(ct.complexData()[1].imag(), -6.0);
+    EXPECT_DOUBLE_EQ(ct.data<keel::c64>()[1].real(), 5.0);
+    EXPECT_DOUBLE_EQ(ct.data<keel::c64>()[1].imag(), -6.0);
 
     Value neg = numkit::math::uminus(Value::scalar(5.0, mr), mr);
     EXPECT_DOUBLE_EQ(neg.toScalar(), -5.0);
 
     Value i1 = Value::matrix(1u, 1u, ValueType::INT32, mr);
-    i1.int32DataMut()[0] = 7;
+    i1.dataMut<keel::i32>()[0] = 7;
     Value i2 = Value::matrix(1u, 1u, ValueType::INT32, mr);
-    i2.int32DataMut()[0] = 2;
+    i2.dataMut<keel::i32>()[0] = 2;
     Value iq = numkit::math::idivide(i1, i2, "ceil", mr);
     EXPECT_DOUBLE_EQ(iq.toScalar(), 4.0);
 
@@ -123,29 +123,29 @@ TEST(MathElfunTest, ComplexCplxpairUnwrapAndHintReuse)
 {
     auto *mr = keel::default_allocator();
     Value v = Value::matrix(1u, 4u, ValueType::COMPLEX, mr);
-    v.complexDataMut()[0] = {1.0, -2.0};
-    v.complexDataMut()[1] = {3.0, 0.0};
-    v.complexDataMut()[2] = {1.0, 2.0};
-    v.complexDataMut()[3] = {0.0, 0.0};
+    v.dataMut<keel::c64>()[0] = {1.0, -2.0};
+    v.dataMut<keel::c64>()[1] = {3.0, 0.0};
+    v.dataMut<keel::c64>()[2] = {1.0, 2.0};
+    v.dataMut<keel::c64>()[3] = {0.0, 0.0};
 
     Value cp = numkit::math::cplxpair(v, mr);
     EXPECT_EQ(cp.type(), ValueType::COMPLEX);
-    EXPECT_DOUBLE_EQ(cp.complexData()[0].real(), 1.0);
-    EXPECT_DOUBLE_EQ(cp.complexData()[0].imag(), -2.0);
-    EXPECT_DOUBLE_EQ(cp.complexData()[1].real(), 1.0);
-    EXPECT_DOUBLE_EQ(cp.complexData()[1].imag(), 2.0);
-    EXPECT_DOUBLE_EQ(cp.complexData()[2].real(), 0.0);
-    EXPECT_DOUBLE_EQ(cp.complexData()[3].real(), 3.0);
+    EXPECT_DOUBLE_EQ(cp.data<keel::c64>()[0].real(), 1.0);
+    EXPECT_DOUBLE_EQ(cp.data<keel::c64>()[0].imag(), -2.0);
+    EXPECT_DOUBLE_EQ(cp.data<keel::c64>()[1].real(), 1.0);
+    EXPECT_DOUBLE_EQ(cp.data<keel::c64>()[1].imag(), 2.0);
+    EXPECT_DOUBLE_EQ(cp.data<keel::c64>()[2].real(), 0.0);
+    EXPECT_DOUBLE_EQ(cp.data<keel::c64>()[3].real(), 3.0);
 
     Value x = Value::matrix(1u, 3u, ValueType::DOUBLE, mr);
-    x.doubleDataMut()[0] = 0.0;
-    x.doubleDataMut()[1] = 1.0;
-    x.doubleDataMut()[2] = 2.0;
+    x.dataMut<keel::f64>()[0] = 0.0;
+    x.dataMut<keel::f64>()[1] = 1.0;
+    x.dataMut<keel::f64>()[2] = 2.0;
     Value hint = Value::matrix(1u, 3u, ValueType::DOUBLE, mr);
-    const keel::f64 *hintPtr = hint.doubleData();
+    const keel::f64 *hintPtr = hint.data<keel::f64>();
     Value res = numkit::math::sin(x, &hint, mr);
-    EXPECT_EQ(res.doubleData(), hintPtr);
-    EXPECT_NEAR(res.doubleData()[1], keel::sin(1.0), 1e-12);
+    EXPECT_EQ(res.data<keel::f64>(), hintPtr);
+    EXPECT_NEAR(res.data<keel::f64>()[1], keel::sin(1.0), 1e-12);
 }
 
 } // namespace

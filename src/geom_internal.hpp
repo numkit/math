@@ -17,6 +17,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math::detail {
 
@@ -36,7 +37,7 @@ inline void mg_checkBoolScalar(const Value &v, keel::i32 argNum, keel::StringRef
 inline Value mg_iota1Based(keel::usize n, keel::Allocator *mr)
 {
     Value out = Value::matrixUninit(n, 1u, ValueType::DOUBLE, mr);
-    keel::f64 *dst = out.doubleDataMut();
+    keel::f64 *dst = out.dataMut<keel::f64>();
     for (keel::usize i = 0u; i < n; ++i) dst[i] = keel::as<keel::f64>(i + 1u);
     return out;
 }
@@ -52,7 +53,7 @@ inline void mg_extractXY(const Value &x, const Value &y, keel::StringRef fn, boo
                         0, 0, fn, "", keel::format("numkit:{}:invalidPoints", fn));
         }
         nPts = x.dims().rows();
-        const auto all = x.viewDouble(scratch);
+        const auto all = numkit::coerce::viewDouble(x, scratch);
         xv = all.slice(0u, nPts);
         yv = all.slice(nPts, nPts);
         return;
@@ -64,8 +65,8 @@ inline void mg_extractXY(const Value &x, const Value &y, keel::StringRef fn, boo
         throw Error(keel::format("{}: x and y must have the same numel", fn),
                     0, 0, fn, "", keel::format("numkit:{}:shape", fn));
     }
-    xv = x.viewDouble(scratch);
-    yv = y.viewDouble(scratch);
+    xv = numkit::coerce::viewDouble(x, scratch);
+    yv = numkit::coerce::viewDouble(y, scratch);
 }
 
 inline void mg_extractDelaunayPoints(const Value &x, const Value &y, const Value &z,
@@ -83,7 +84,7 @@ inline void mg_extractDelaunayPoints(const Value &x, const Value &y, const Value
         }
         is3D = (cols == 3u);
         nPts = x.dims().rows();
-        const auto all = x.viewDouble(scratch);
+        const auto all = numkit::coerce::viewDouble(x, scratch);
         xv = all.slice(0u, nPts);
         yv = all.slice(nPts, nPts);
         if (is3D) zv = all.slice(2u * nPts, nPts);
@@ -103,9 +104,9 @@ inline void mg_extractDelaunayPoints(const Value &x, const Value &y, const Value
         throw Error("delaunay: x, y, and z must have the same numel",
                     0, 0, "delaunay", "", "numkit:delaunay:shape");
     }
-    xv = x.viewDouble(scratch);
-    yv = y.viewDouble(scratch);
-    zv = z.viewDouble(scratch);
+    xv = numkit::coerce::viewDouble(x, scratch);
+    yv = numkit::coerce::viewDouble(y, scratch);
+    zv = numkit::coerce::viewDouble(z, scratch);
 }
 
 inline void mg_resolveBoundaryArgs(const Value &x, const Value &y, const Value &s3, const Value &s4,
@@ -122,7 +123,7 @@ inline void mg_resolveBoundaryArgs(const Value &x, const Value &y, const Value &
         argcheck::requireNumericOrLogical(x, "boundary", "P", 1,
                                           argcheck::Attr::Real | argcheck::Attr::Matrix2D);
         nPts = x.dims().rows();
-        const auto all = x.viewDouble(scratch);
+        const auto all = numkit::coerce::viewDouble(x, scratch);
         xv = all.slice(0u, nPts);
         yv = all.slice(nPts, nPts);
         if (cols == 3u) {
@@ -150,9 +151,9 @@ inline void mg_resolveBoundaryArgs(const Value &x, const Value &y, const Value &
             throw Error("boundary: x, y, and z must have the same numel",
                         0, 0, "boundary", "", "numkit:boundary:shape");
         }
-        xv = x.viewDouble(scratch);
-        yv = y.viewDouble(scratch);
-        zv = s3.viewDouble(scratch);
+        xv = numkit::coerce::viewDouble(x, scratch);
+        yv = numkit::coerce::viewDouble(y, scratch);
+        zv = numkit::coerce::viewDouble(s3, scratch);
         if (!s4.isUnset()) {
             shrink = argcheck::expectedReal(s4, 4, "s", "boundary");
             argcheck::expectedBetween(shrink, 0.0, 1.0, 4, "s", "boundary");

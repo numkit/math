@@ -55,9 +55,9 @@ Value factorial(const Value &n, keel::Allocator *mr)
     }
     Value out = Value::forDimsUninit(n.dims(), ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> nv = n.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> nv = coerce::viewDouble(n, scratch);
     if (!stem::specfun::try_factorial_batch(
-            nv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n.numel()))) {
+            nv, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n.numel()))) {
         throw Error("factorial: entries must be non-negative integers.",
                     0, 0, "factorial", "", "numkit:factorial:badArg");
     }
@@ -125,8 +125,8 @@ Value isprime(const Value &x, keel::Allocator *mr)
         return Value::logicalScalar(flag != 0u, mr);
     }
     Value out = Value::forDimsUninit(x.dims(), ValueType::LOGICAL, mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    stem::specfun::is_prime_f64_batch(xv, keel::MutArrayRef<keel::u8>(out.logicalDataMut(), x.numel()));
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+    stem::specfun::is_prime_f64_batch(xv, keel::MutArrayRef<keel::u8>(out.logicalSpanMut().data(), x.numel()));
     return out;
 }
 
@@ -244,10 +244,10 @@ Value colperm(const Value &s, keel::Allocator *mr)
     keel::Array<keel::usize> order(cols, scratch.allocator());
     if (s.isComplex()) {
         keel::discard(stem::specfun::colperm_order(
-            keel::MatRef<keel::c64>(s.viewComplex(scratch), rows, cols),
+            keel::MatRef<keel::c64>(coerce::viewComplex(s, scratch), rows, cols),
             order.as_mut_ref(), scratch.allocator()));
     } else {
-        const keel::ArrayRef<keel::f64> sv = s.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> sv = coerce::viewDouble(s, scratch);
         keel::discard(stem::specfun::colperm_order(
             keel::MatRef<keel::f64>(sv, rows, cols), order.as_mut_ref(), scratch.allocator()));
     }
@@ -269,10 +269,10 @@ Value symrcm(const Value &s, keel::Allocator *mr)
     keel::Array<keel::usize> order(n, scratch.allocator());
     if (s.isComplex()) {
         keel::discard(stem::specfun::symrcm_order(
-            keel::MatRef<keel::c64>(s.viewComplex(scratch), n, n),
+            keel::MatRef<keel::c64>(coerce::viewComplex(s, scratch), n, n),
             order.as_mut_ref(), scratch.allocator()));
     } else {
-        const keel::ArrayRef<keel::f64> sd = s.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> sd = coerce::viewDouble(s, scratch);
         keel::discard(stem::specfun::symrcm_order(
             keel::MatRef<keel::f64>(sd, n, n), order.as_mut_ref(), scratch.allocator()));
     }

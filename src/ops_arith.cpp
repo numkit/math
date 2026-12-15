@@ -71,9 +71,9 @@ Value binaryDoubleFast(const Value &a, const Value &b, keel::vmath::BinaryOp op,
         return Value::scalar(scalarOp(a.toScalar(), b.toScalar()), p);
     if (sameShapeDoubleFastPath(a, b)) {
         auto r = createLikeUninit(a, ValueType::DOUBLE, p);
-        const keel::f64 *da = a.doubleData();
-        const keel::f64 *db = b.doubleData();
-        keel::f64 *dst = r.doubleDataMut();
+        const keel::f64 *da = a.data<keel::f64>();
+        const keel::f64 *db = b.data<keel::f64>();
+        keel::f64 *dst = r.dataMut<keel::f64>();
         const keel::usize n = a.numel();
         switch (op) {
         case keel::vmath::BinaryOp::Add: keel::vmath::add<keel::f64>(da, db, dst, n); break;
@@ -105,15 +105,15 @@ Value binaryDoubleFast(const Value &a, const Value &b, keel::vmath::BinaryOp op,
             effBC = (cb.stride_b[1] == 0u) ? 1u : outC;
         }
         auto r = createForDimsUninit(outD, ValueType::DOUBLE, p);
-        keel::vmath::broadcast_2d_colmajor<keel::f64>(op, a.doubleData(), effAR, effAC,
-                                                      b.doubleData(), effBR, effBC,
-                                                      r.doubleDataMut(), outR, outC);
+        keel::vmath::broadcast_2d_colmajor<keel::f64>(op, a.data<keel::f64>(), effAR, effAC,
+                                                      b.data<keel::f64>(), effBR, effBC,
+                                                      r.dataMut<keel::f64>(), outR, outC);
         return r;
     }
     auto r = createForDimsUninit(outD, ValueType::DOUBLE, p);
-    runValueBroadcast(a.doubleData(), a.dims(),
-                      b.doubleData(), b.dims(),
-                      r.doubleDataMut(), outD, scalarOp);
+    runValueBroadcast(a.data<keel::f64>(), a.dims(),
+                      b.data<keel::f64>(), b.dims(),
+                      r.dataMut<keel::f64>(), outD, scalarOp);
     return r;
 }
 
@@ -121,22 +121,22 @@ inline bool tryGetComplexOperandRaw(const Value &v, const void *&ptr,
                                     keel::vmath::MixedOperandTag &tag) noexcept
 {
     if (v.type() == ValueType::COMPLEX) {
-        ptr = v.complexData();
+        ptr = v.data<keel::c64>();
         tag = keel::vmath::MixedOperandTag::Complex;
         return true;
     }
     if (v.type() == ValueType::COMPLEX_SINGLE) {
-        ptr = v.complexSingleData();
+        ptr = v.data<keel::c32>();
         tag = keel::vmath::MixedOperandTag::Complex32;
         return true;
     }
     if (v.type() == ValueType::DOUBLE) {
-        ptr = v.doubleData();
+        ptr = v.data<keel::f64>();
         tag = keel::vmath::MixedOperandTag::Double;
         return true;
     }
     if (v.type() == ValueType::SINGLE) {
-        ptr = v.singleData();
+        ptr = v.data<keel::f32>();
         tag = keel::vmath::MixedOperandTag::Single;
         return true;
     }
@@ -158,13 +158,13 @@ Value binaryComplexFast(const Value &a, const Value &b, keel::vmath::BinaryOp op
         return elementwiseComplex(a, b, scalarOp, p);
 
     if (a.isScalar() && b.isScalar()) {
-        const keel::c64 ca = a.isComplex() ? a.toComplex() : keel::c64(a.toScalar(), 0.0);
-        const keel::c64 cb = b.isComplex() ? b.toComplex() : keel::c64(b.toScalar(), 0.0);
+        const keel::c64 ca = a.isComplex() ? coerce::toComplex(a) : keel::c64(a.toScalar(), 0.0);
+        const keel::c64 cb = b.isComplex() ? coerce::toComplex(b) : keel::c64(b.toScalar(), 0.0);
         const keel::c64 res = scalarOp(ca, cb);
         if (res.imag() == 0.0) {
             if (outSingle) {
                 Value sr = Value::matrixUninit(1u, 1u, ValueType::SINGLE, p);
-                sr.singleDataMut()[0] = keel::as<keel::f32>(res.real());
+                sr.dataMut<keel::f32>()[0] = keel::as<keel::f32>(res.real());
                 return sr;
             }
             return Value::scalar(res.real(), p);
@@ -180,12 +180,12 @@ Value binaryComplexFast(const Value &a, const Value &b, keel::vmath::BinaryOp op
         if (outSingle) {
             auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
             const bool anyImag = keel::vmath::broadcast_mixed_complex32_2d(
-                op, pa, ta, n, 1u, pb, tb, n, 1u, r.complexSingleDataMut(), n, 1u);
+                op, pa, ta, n, 1u, pb, tb, n, 1u, r.dataMut<keel::c32>(), n, 1u);
             return anyImag ? r : narrowComplexIfReal(r, p);
         }
         auto r = createLikeUninit(a, ValueType::COMPLEX, p);
         const bool anyImag = keel::vmath::broadcast_mixed_complex_2d(
-            op, pa, ta, n, 1u, pb, tb, n, 1u, r.complexDataMut(), n, 1u);
+            op, pa, ta, n, 1u, pb, tb, n, 1u, r.dataMut<keel::c64>(), n, 1u);
         return anyImag ? r : narrowComplexIfReal(r, p);
     }
 
@@ -233,14 +233,14 @@ Value binaryComplexFast(const Value &a, const Value &b, keel::vmath::BinaryOp op
     if (outSingle) {
         auto r = createForDimsUninit(outD, ValueType::COMPLEX_SINGLE, p);
         const bool anyImag = (cb.ndim <= 2)
-            ? run2D(r.complexSingleDataMut(), keel::vmath::broadcast_mixed_complex32_2d)
-            : runND(r.complexSingleDataMut(), keel::vmath::broadcast_mixed_complex32_nd);
+            ? run2D(r.dataMut<keel::c32>(), keel::vmath::broadcast_mixed_complex32_2d)
+            : runND(r.dataMut<keel::c32>(), keel::vmath::broadcast_mixed_complex32_nd);
         return anyImag ? r : narrowComplexIfReal(r, p);
     }
     auto r = createForDimsUninit(outD, ValueType::COMPLEX, p);
     const bool anyImag = (cb.ndim <= 2)
-        ? run2D(r.complexDataMut(), keel::vmath::broadcast_mixed_complex_2d)
-        : runND(r.complexDataMut(), keel::vmath::broadcast_mixed_complex_nd);
+        ? run2D(r.dataMut<keel::c64>(), keel::vmath::broadcast_mixed_complex_2d)
+        : runND(r.dataMut<keel::c64>(), keel::vmath::broadcast_mixed_complex_nd);
     return anyImag ? r : narrowComplexIfReal(r, p);
 }
 

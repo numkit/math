@@ -96,25 +96,25 @@ Value diff(const Value &x, keel::i32 n, keel::i32 dim, keel::Allocator *mr)
     if (x.type() == ValueType::SINGLE) {
         return diffPasses(x, n, d, ValueType::SINGLE, mr,
             [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {
-                keel::vmath::diff_bno<keel::f32>(cur.singleData(), b, ns, o, out.singleDataMut());
+                keel::vmath::diff_bno<keel::f32>(cur.data<keel::f32>(), b, ns, o, out.dataMut<keel::f32>());
             });
     }
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         return diffPasses(x, n, d, ValueType::COMPLEX_SINGLE, mr,
             [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {
-                keel::vmath::diff_once_bno_c32(cur.complexSingleData(), b, ns, o, out.complexSingleDataMut());
+                keel::vmath::diff_once_bno_c32(cur.data<keel::c32>(), b, ns, o, out.dataMut<keel::c32>());
             });
     }
     if (x.type() == ValueType::COMPLEX) {
         return diffPasses(x, n, d, ValueType::COMPLEX, mr,
             [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {
-                keel::vmath::diff_once_bno_c64(cur.complexData(), b, ns, o, out.complexDataMut());
+                keel::vmath::diff_once_bno_c64(cur.data<keel::c64>(), b, ns, o, out.dataMut<keel::c64>());
             });
     }
 
     return diffPasses(toDoubleArray(x, mr), n, d, ValueType::DOUBLE, mr,
         [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {
-            keel::vmath::diff_once_bno_f64(cur.doubleData(), b, ns, o, out.doubleDataMut());
+            keel::vmath::diff_once_bno_f64(cur.data<keel::f64>(), b, ns, o, out.dataMut<keel::f64>());
         });
 }
 
@@ -137,7 +137,7 @@ Value diff(const Value &x, keel::ArrayRef<Value> opts, keel::Allocator *mr)
     }
     if (opts.size() >= 2u && !opts[1].isEmpty())
         dim = argcheck::dimArg(opts[1], "diff");
-    return narrowComplex(diff(x, n, dim, mr), mr);
+    return coerce::narrowComplex(diff(x, n, dim, mr), mr);
 }
 
 } // namespace numkit::math

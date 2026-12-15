@@ -178,21 +178,21 @@ Value bsxfun(const Value &fn, const Value &a, const Value &b, PluginContext *pct
     const bool bLog = b.isLogical();
     const bool aSingle = (a.type() == ValueType::SINGLE || a.type() == ValueType::COMPLEX_SINGLE);
     const bool bSingle = (b.type() == ValueType::SINGLE || b.type() == ValueType::COMPLEX_SINGLE);
-    const keel::ArrayRef<keel::f64> av = (!aLog && !a.isComplex()) ? a.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const keel::ArrayRef<keel::f64> bv = (!bLog && !b.isComplex()) ? b.viewDouble(scratch) : keel::ArrayRef<keel::f64>{};
-    const keel::ArrayRef<keel::c64> acv = (!aLog && a.isComplex()) ? a.viewComplex(scratch) : keel::ArrayRef<keel::c64>{};
-    const keel::ArrayRef<keel::c64> bcv = (!bLog && b.isComplex()) ? b.viewComplex(scratch) : keel::ArrayRef<keel::c64>{};
+    const keel::ArrayRef<keel::f64> av = (!aLog && !a.isComplex()) ? coerce::viewDouble(a, scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::f64> bv = (!bLog && !b.isComplex()) ? coerce::viewDouble(b, scratch) : keel::ArrayRef<keel::f64>{};
+    const keel::ArrayRef<keel::c64> acv = (!aLog && a.isComplex()) ? coerce::viewComplex(a, scratch) : keel::ArrayRef<keel::c64>{};
+    const keel::ArrayRef<keel::c64> bcv = (!bLog && b.isComplex()) ? coerce::viewComplex(b, scratch) : keel::ArrayRef<keel::c64>{};
 
     numkit::forEachBroadcastND(a.dims(), b.dims(), outD, [&](keel::usize outIdx, keel::usize ia, keel::usize ib) {
         Value elemA = aLog
-            ? Value::logicalScalar(a.logicalData()[ia] != 0u, mr)
+            ? Value::logicalScalar(a.logicalSpan().data()[ia] != 0u, mr)
             : (a.isComplex()
                    ? (aSingle ? Value::complexSingleScalar(keel::as<keel::f32>(acv[ia].real()),
                                                            keel::as<keel::f32>(acv[ia].imag()), mr)
                               : Value::complexScalar(acv[ia], mr))
                    : numkit::narrowDoubleToSingleIf(Value::scalar(av[ia], mr), aSingle, mr));
         Value elemB = bLog
-            ? Value::logicalScalar(b.logicalData()[ib] != 0u, mr)
+            ? Value::logicalScalar(b.logicalSpan().data()[ib] != 0u, mr)
             : (b.isComplex()
                    ? (bSingle ? Value::complexSingleScalar(keel::as<keel::f32>(bcv[ib].real()),
                                                            keel::as<keel::f32>(bcv[ib].imag()), mr)
@@ -207,42 +207,42 @@ Value bsxfun(const Value &fn, const Value &a, const Value &b, PluginContext *pct
         if (outIdx == 0u) {
             if (callOut.isLogical()) {
                 res = createForDims(outD, ValueType::LOGICAL, mr);
-                outLog = res.logicalDataMut();
+                outLog = res.logicalSpanMut().data();
             } else if (callOut.isComplex()) {
                 if (callOut.type() == ValueType::COMPLEX_SINGLE) {
                     res = createForDims(outD, ValueType::COMPLEX_SINGLE, mr);
-                    outC32 = res.complexSingleDataMut();
+                    outC32 = res.dataMut<keel::c32>();
                 } else {
                     res = createForDims(outD, ValueType::COMPLEX, mr);
-                    outCx = res.complexDataMut();
+                    outCx = res.dataMut<keel::c64>();
                 }
             } else if (callOut.type() == ValueType::SINGLE) {
                 res = createForDims(outD, ValueType::SINGLE, mr);
-                outF32 = res.singleDataMut();
+                outF32 = res.dataMut<keel::f32>();
             } else {
                 res = createForDims(outD, ValueType::DOUBLE, mr);
-                outData = res.doubleDataMut();
+                outData = res.dataMut<keel::f64>();
             }
         }
         if (outLog != nullptr) {
             outLog[outIdx] = keel::as<keel::u8>(callOut.toScalar() != 0.0);
         } else if (outCx != nullptr) {
-            outCx[outIdx] = callOut.toComplex();
+            outCx[outIdx] = coerce::toComplex(callOut);
         } else if (outC32 != nullptr) {
-            const keel::c64 z = callOut.toComplex();
+            const keel::c64 z = coerce::toComplex(callOut);
             outC32[outIdx] = keel::c32(keel::as<keel::f32>(z.real()), keel::as<keel::f32>(z.imag()));
         } else if (outF32 != nullptr) {
             outF32[outIdx] = keel::as<keel::f32>(callOut.toScalar());
         } else if (callOut.isComplex()) {
             Value promoted = createForDims(outD, ValueType::COMPLEX, mr);
-            keel::c64 *pCx = promoted.complexDataMut();
+            keel::c64 *pCx = promoted.dataMut<keel::c64>();
             keel::transform(keel::ArrayRef<keel::f64>(outData, outIdx),
                             [](keel::f64 v) { return keel::c64(v, 0.0); },
                             keel::MutArrayRef<keel::c64>(pCx, outIdx));
             res = keel::move(promoted);
             outData = nullptr;
-            outCx = res.complexDataMut();
-            outCx[outIdx] = callOut.toComplex();
+            outCx = res.dataMut<keel::c64>();
+            outCx[outIdx] = coerce::toComplex(callOut);
         } else {
             outData[outIdx] = callOut.toScalar();
         }

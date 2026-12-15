@@ -16,6 +16,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/struct_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "interp_internal.hpp"
 
@@ -90,23 +91,23 @@ Value ppval(const Value &pp, const Value &xq, keel::Allocator *mr)
         : 1u;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> bp = breaks.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> cp = coefs.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> xqv = xq.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> bp = coerce::viewDouble(breaks, scratch);
+    const keel::ArrayRef<keel::f64> cp = coerce::viewDouble(coefs, scratch);
+    const keel::ArrayRef<keel::f64> xqv = coerce::viewDouble(xq, scratch);
     const keel::usize N = xq.numel();
 
     if (dimVal > 1u) {
         Value out = Value::matrixUninit(dimVal, N, ValueType::DOUBLE, mr);
         keel::discard(stem::interp::ppval_nd(
             {bp.data(), L + 1u}, keel::MatRef<keel::f64>({cp.data(), cR * order}, cR, order),
-            dimVal, xqv, keel::MutMatRef<keel::f64>({out.doubleDataMut(), dimVal * N}, dimVal, N)));
+            dimVal, xqv, keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), dimVal * N}, dimVal, N)));
         return out;
     }
 
     Value out = createLike(xq, ValueType::DOUBLE, mr);
     keel::discard(stem::interp::ppval(
         {bp.data(), L + 1u}, keel::MatRef<keel::f64>({cp.data(), cR * order}, cR, order),
-        xqv, {out.doubleDataMut(), N}));
+        xqv, {out.dataMut<keel::f64>(), N}));
     return out;
 }
 
@@ -131,16 +132,16 @@ void griddata(const Value &x, const Value &y, const Value &v, const Value &xqIn,
     const bool bothVectors = xqIn.dims().isVector() && yqIn.dims().isVector();
     const bool diffOrient = (xqIn.dims().rows() == 1u) != (yqIn.dims().rows() == 1u);
     if (bothVectors && (xqIn.numel() != yqIn.numel() || (diffOrient && xqIn.numel() > 1u) || outs.size() >= 3u)) {
-        const keel::ArrayRef<keel::f64> xqv = xqIn.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> yqv = yqIn.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xqv = coerce::viewDouble(xqIn, scratch);
+        const keel::ArrayRef<keel::f64> yqv = coerce::viewDouble(yqIn, scratch);
         const keel::usize rows = yqv.size();
         const keel::usize cols = xqv.size();
         xqExpanded = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
         yqExpanded = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
         keel::discard(stem::interp::meshgrid_expand_2d(
             xqv, yqv,
-            keel::MutMatRef<keel::f64>({xqExpanded.doubleDataMut(), rows * cols}, rows, cols),
-            keel::MutMatRef<keel::f64>({yqExpanded.doubleDataMut(), rows * cols}, rows, cols)));
+            keel::MutMatRef<keel::f64>({xqExpanded.dataMut<keel::f64>(), rows * cols}, rows, cols),
+            keel::MutMatRef<keel::f64>({yqExpanded.dataMut<keel::f64>(), rows * cols}, rows, cols)));
     }
 
     const Value &xq = xqExpanded.isUnset() ? xqIn : xqExpanded;
@@ -153,9 +154,9 @@ void griddata(const Value &x, const Value &y, const Value &v, const Value &xqIn,
     const keel::usize nq = xq.numel();
     Value vq = Value::matrix(xq.dims().rows(), xq.dims().cols(), ValueType::DOUBLE, mr);
     keel::discard(stem::geom::griddata(
-        x.viewDouble(scratch), y.viewDouble(scratch), v.viewDouble(scratch),
-        xq.viewDouble(scratch), yq.viewDouble(scratch), method,
-        keel::MutArrayRef<keel::f64>(vq.doubleDataMut(), nq), scratch.allocator()));
+        coerce::viewDouble(x, scratch), coerce::viewDouble(y, scratch), coerce::viewDouble(v, scratch),
+        coerce::viewDouble(xq, scratch), coerce::viewDouble(yq, scratch), method,
+        keel::MutArrayRef<keel::f64>(vq.dataMut<keel::f64>(), nq), scratch.allocator()));
 
     if (outs.size() >= 3u) {
         outs[0] = xq;
@@ -193,17 +194,17 @@ Value griddatan(const Value &X, const Value &v, const Value &xi, const Value &me
     if (method == "nearest") {
         if (k == 0u) return out;
         keel::discard(stem::geom::griddatan_nearest(
-            X.viewMatDouble(scratch), v.viewDouble(scratch), xi.viewMatDouble(scratch),
-            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k)));
+            coerce::viewMatDouble(X, scratch), coerce::viewDouble(v, scratch), coerce::viewMatDouble(xi, scratch),
+            keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), k)));
         return out;
     }
 
     if (method == "linear") {
         if (k == 0u) return out;
         if (n == 2u) {
-            const auto xd = X.viewDouble(scratch);
-            const auto vd = v.viewDouble(scratch);
-            const auto xid = xi.viewDouble(scratch);
+            const auto xd = coerce::viewDouble(X, scratch);
+            const auto vd = coerce::viewDouble(v, scratch);
+            const auto xid = coerce::viewDouble(xi, scratch);
             keel::discard(stem::geom::griddata(
                 keel::ArrayRef<keel::f64>(xd.data(), m),
                 keel::ArrayRef<keel::f64>(xd.data() + m, m),
@@ -211,12 +212,12 @@ Value griddatan(const Value &X, const Value &v, const Value &xi, const Value &me
                 keel::ArrayRef<keel::f64>(xid.data(), k),
                 keel::ArrayRef<keel::f64>(xid.data() + k, k),
                 stem::geom::ScatteredMethod::Linear,
-                keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k), scratch.allocator()));
+                keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), k), scratch.allocator()));
             return out;
         }
         const keel::Error err = stem::geom::griddatan_linear(
-            X.viewMatDouble(scratch), v.viewDouble(scratch), xi.viewMatDouble(scratch),
-            keel::MutArrayRef<keel::f64>(out.doubleDataMut(), k), scratch.allocator());
+            coerce::viewMatDouble(X, scratch), coerce::viewDouble(v, scratch), coerce::viewMatDouble(xi, scratch),
+            keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), k), scratch.allocator());
         if (!err.is_ok()) {
             throw Error("griddatan: linear interpolation failed for given dimension or point configuration",
                         0, 0, "griddatan", "", "numkit:griddatan:linearFailed");

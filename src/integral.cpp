@@ -1,5 +1,6 @@
 #include <numkit/math.hpp>
 #include "math_quad_geom_internal.hpp"
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 
@@ -46,10 +47,10 @@ Value integral(const Value &fn, const Value &a, const Value &b,
             if (fv[0].numel() != n) return false;
             if (fv[0].isComplex()) {
                 sawComplex = true;
-                const auto cv = fv[0].viewComplex(scratch);
+                const auto cv = coerce::viewComplex(fv[0], scratch);
                 keel::copy_n(cv.data(), n, out.data());
             } else {
-                const auto dv = fv[0].viewDouble(scratch);
+                const auto dv = coerce::viewDouble(fv[0], scratch);
                 keel::transform(dv, [](keel::f64 v) { return keel::c64(v, 0.0); }, out);
             }
             return true;
@@ -62,12 +63,12 @@ Value integral(const Value &fn, const Value &a, const Value &b,
         }
         if (sawComplex) {
             Value out = Value::forDimsUninit(outDims, ValueType::COMPLEX, mr);
-            keel::copy_n(acc.data(), n, out.complexDataMut());
+            keel::copy_n(acc.data(), n, out.dataMut<keel::c64>());
             return out;
         }
         Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
         keel::transform(acc.as_ref(), [](keel::c64 v) { return v.real(); },
-                        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n));
+                        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n));
         return out;
     }
 
@@ -132,7 +133,7 @@ void quad(const Value &fn, const Value &a, const Value &b, keel::ArrayRef<Value>
         }
         if (res[0].isComplex()) {
             sawComplex = true;
-            return res[0].toComplex();
+            return coerce::toComplex(res[0]);
         }
         return keel::c64(res[0].toScalar(), 0.0);
     };

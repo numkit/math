@@ -12,6 +12,7 @@
 #include <numkit/value/broadcast.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math::elfun_detail {
 
@@ -44,13 +45,13 @@ inline Value finishComplexResult(Value &&r, keel::Allocator *mr)
     if (n == 0u)
         return keel::move(r);
     if (r.type() == ValueType::COMPLEX_SINGLE) {
-        if (!keel::vmath::all_imag_zero(r.complexSingleData(), n))
+        if (!keel::vmath::all_imag_zero(r.data<keel::c32>(), n))
             return keel::move(r);
-        return narrowComplex(keel::move(r), mr);
+        return numkit::coerce::narrowComplex(keel::move(r), mr);
     }
-    if (!keel::vmath::all_imag_zero(r.complexData(), n))
+    if (!keel::vmath::all_imag_zero(r.data<keel::c64>(), n))
         return keel::move(r);
-    return narrowComplex(keel::move(r), mr);
+    return numkit::coerce::narrowComplex(keel::move(r), mr);
 }
 
 template <typename ComplexScalarFn>
@@ -59,8 +60,8 @@ inline Value dispatchComplexScalarLoop(const Value &x, Value *hint,
 {
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         if (x.isScalar()) {
-            const keel::c64 w = cxScalarFn(x.toComplex());
-            return narrowComplex(
+            const keel::c64 w = cxScalarFn(numkit::coerce::toComplex(x));
+            return numkit::coerce::narrowComplex(
                 Value::complexSingleScalar(keel::as<keel::f32>(w.real()),
                                            keel::as<keel::f32>(w.imag()), mr),
                 mr);
@@ -70,7 +71,7 @@ inline Value dispatchComplexScalarLoop(const Value &x, Value *hint,
         if (n == 0u)
             return r;
         runValueUnaryMap(
-            x.complexSingleData(), r.complexSingleDataMut(), n,
+            x.data<keel::c32>(), r.dataMut<keel::c32>(), n,
             [cxScalarFn](const keel::c32 &z) -> keel::c32 {
                 const keel::c64 w = cxScalarFn(
                     keel::c64(keel::as<keel::f64>(z.real()), keel::as<keel::f64>(z.imag())));
@@ -80,13 +81,13 @@ inline Value dispatchComplexScalarLoop(const Value &x, Value *hint,
         return finishComplexResult(keel::move(r), mr);
     }
     if (x.isScalar())
-        return narrowComplex(Value::complexScalar(cxScalarFn(x.toComplex()), mr), mr);
+        return numkit::coerce::narrowComplex(Value::complexScalar(cxScalarFn(numkit::coerce::toComplex(x)), mr), mr);
 
     Value r = allocOrSteal(x, ValueType::COMPLEX, hint, mr);
     const keel::usize n = r.numel();
     if (n == 0u)
         return r;
-    runValueUnaryMap(x.complexData(), r.complexDataMut(), n, cxScalarFn, kCxParallelThreshold);
+    runValueUnaryMap(x.data<keel::c64>(), r.dataMut<keel::c64>(), n, cxScalarFn, kCxParallelThreshold);
     return finishComplexResult(keel::move(r), mr);
 }
 
@@ -100,17 +101,17 @@ inline Value dispatchComplexBatch(const Value &x, Value *hint,
         const keel::usize n = r.numel();
         if (n == 0u)
             return r;
-        cxBatchFn(x.complexSingleData(), r.complexSingleDataMut(), n);
+        cxBatchFn(x.data<keel::c32>(), r.dataMut<keel::c32>(), n);
         return finishComplexResult(keel::move(r), mr);
     }
     if (x.isScalar())
-        return narrowComplex(Value::complexScalar(cxScalarFn(x.toComplex()), mr), mr);
+        return numkit::coerce::narrowComplex(Value::complexScalar(cxScalarFn(numkit::coerce::toComplex(x)), mr), mr);
 
     Value r = allocOrSteal(x, ValueType::COMPLEX, hint, mr);
     const keel::usize n = r.numel();
     if (n == 0u)
         return r;
-    cxBatchFn(x.complexData(), r.complexDataMut(), n);
+    cxBatchFn(x.data<keel::c64>(), r.dataMut<keel::c64>(), n);
     return finishComplexResult(keel::move(r), mr);
 }
 
@@ -127,7 +128,7 @@ inline Value dispatchRealOnlyUnary(const Value &x, Value *hint,
     if (x.type() == ValueType::SINGLE) {
         Value r = allocOrSteal(x, ValueType::SINGLE, hint, mr);
         if (r.numel() > 0u)
-            f32Fn(x.singleData(), r.singleDataMut(), r.numel());
+            f32Fn(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel());
         return r;
     }
     if (x.type() == ValueType::DOUBLE) {
@@ -135,7 +136,7 @@ inline Value dispatchRealOnlyUnary(const Value &x, Value *hint,
             return Value::scalar(s64Fn(x.toScalar()), mr);
         Value r = allocOrSteal(x, ValueType::DOUBLE, hint, mr);
         if (r.numel() > 0u)
-            f64Fn(x.doubleData(), r.doubleDataMut(), r.numel());
+            f64Fn(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel());
         return r;
     }
     if (x.isScalar())
@@ -144,8 +145,8 @@ inline Value dispatchRealOnlyUnary(const Value &x, Value *hint,
     const keel::usize n = r.numel();
     if (n == 0u)
         return r;
-    keel::f64 *dst = r.doubleDataMut();
-    x.copyAsDouble(dst);
+    keel::f64 *dst = r.dataMut<keel::f64>();
+    numkit::coerce::copyAsDouble(x, dst);
     f64Fn(dst, dst, n);
     return r;
 }
@@ -183,7 +184,7 @@ inline Value promoteRealArrayToComplex(const Value &x, RealToCxFn realToCxFn, ke
         if (n == 0u)
             return cx;
         runValueUnaryMap(
-            x.singleData(), cx.complexSingleDataMut(), n,
+            x.data<keel::f32>(), cx.dataMut<keel::c32>(), n,
             [realToCxFn](keel::f32 v) -> keel::c32 {
                 const keel::c64 w = realToCxFn(keel::as<keel::f64>(v));
                 return keel::c32(keel::as<keel::f32>(w.real()), keel::as<keel::f32>(w.imag()));
@@ -199,12 +200,12 @@ inline Value promoteRealArrayToComplex(const Value &x, RealToCxFn realToCxFn, ke
     if (n == 0u)
         return cx;
 
-    keel::c64 *dst = cx.complexDataMut();
+    keel::c64 *dst = cx.dataMut<keel::c64>();
     if (x.type() == ValueType::DOUBLE) {
-        runValueUnaryMap(x.doubleData(), dst, n, realToCxFn, kCxParallelThreshold);
+        runValueUnaryMap(x.data<keel::f64>(), dst, n, realToCxFn, kCxParallelThreshold);
     } else {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(x, scratch);
         runValueUnaryMap(xv.data(), dst, n, realToCxFn, kCxParallelThreshold);
     }
     return cx;
@@ -230,7 +231,7 @@ inline Value dispatchTryDomainUnary(const Value &x, Value *hint,
         if (x.numel() == 0u)
             return createLike(x, ValueType::SINGLE, mr);
         Value r = allocOrSteal(x, ValueType::SINGLE, hint, mr);
-        if (tryF32(x.singleData(), r.singleDataMut(), r.numel()))
+        if (tryF32(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel()))
             return r;
         return promoteRealArrayToComplex(x, realToCxFn, mr);
     }
@@ -245,7 +246,7 @@ inline Value dispatchTryDomainUnary(const Value &x, Value *hint,
         if (x.numel() == 0u)
             return createLike(x, ValueType::DOUBLE, mr);
         Value r = allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-        if (tryF64(x.doubleData(), r.doubleDataMut(), r.numel()))
+        if (tryF64(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel()))
             return r;
         return promoteRealArrayToComplex(x, realToCxFn, mr);
     }
@@ -260,8 +261,8 @@ inline Value dispatchTryDomainUnary(const Value &x, Value *hint,
     if (n == 0u)
         return createLike(x, ValueType::DOUBLE, mr);
     Value r = allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-    keel::f64 *dst = r.doubleDataMut();
-    x.copyAsDouble(dst);
+    keel::f64 *dst = r.dataMut<keel::f64>();
+    numkit::coerce::copyAsDouble(x, dst);
     if (tryF64(dst, dst, n))
         return r;
     return promoteRealArrayToComplex(x, realToCxFn, mr);

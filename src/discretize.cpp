@@ -21,6 +21,7 @@
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/cell_ops.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -40,7 +41,7 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     keel::Array<keel::f64> autoEdges(sa);
     keel::ArrayRef<keel::f64> ev{};
     if (edgesOrN.isScalar()) {
@@ -54,7 +55,7 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
     const keel::usize nBins = ev.size() - 1u;
     Value bins = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
     if (!x.isEmpty()) {
-        keel::MutArrayRef<keel::f64> bRef(bins.doubleDataMut(), x.numel());
+        keel::MutArrayRef<keel::f64> bRef(bins.dataMut<keel::f64>(), x.numel());
         keel::discard(stem::stats::discretize_1d_ex(xv, ev, incRight, bRef));
         if (valsArg) {
             if (valsArg->type() == ValueType::STRING || valsArg->type() == ValueType::CELL) {
@@ -75,7 +76,7 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
                     mapped = isStrOut ? strings::arrayND(ndBuf, xd.ndim(), mr)
                                       : cells::createND(ndBuf, xd.ndim(), mr);
                 }
-                const keel::f64 *bp = bins.doubleData();
+                const keel::f64 *bp = bins.data<keel::f64>();
                 keel::Array<keel::usize> elemIds(x.numel(), sa);
                 keel::iota(elemIds.begin(), elemIds.end(), keel::usize{0u});
                 keel::for_each(elemIds.as_ref(), [&](keel::usize i) {
@@ -98,8 +99,8 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
                 throw Error("discretize: values length must match number of bins",
                             0, 0, "discretize", "", "numkit:discretize:badValues");
             keel::discard(stem::stats::discretize_values_f64(
-                keel::ArrayRef<keel::f64>(bins.doubleData(), bins.numel()),
-                valsArg->viewDouble(scratch), bRef));
+                keel::ArrayRef<keel::f64>(bins.data<keel::f64>(), bins.numel()),
+                coerce::viewDouble(*valsArg, scratch), bRef));
         }
     } else if (valsArg && (valsArg->type() == ValueType::STRING || valsArg->type() == ValueType::CELL)) {
         const keel::usize nr = x.dims().rows(), nc = x.dims().cols();

@@ -112,7 +112,7 @@ inline Value extractTypedOrCheckedDouble(const Value &v, ValueType targetIntType
     if (v.isEmpty())
         return r;
     const auto st = keel::vmath::try_double_to_int_checked<IntT>(
-        v.doubleData(), r.dataMut<IntT>(), v.numel());
+        v.data<keel::f64>(), r.dataMut<IntT>(), v.numel());
     if (st != keel::vmath::BitwiseCheckStatus::Ok)
         throwBitwiseCheckStatus(st, fn);
     return r;
@@ -126,7 +126,7 @@ inline void validateBitwiseScalarInput(const Value &v, ValueType opIntType, cons
     dispatchIntegerType(opIntType, [&](auto tag) {
         using IntT = decltype(tag);
         const auto st = keel::vmath::try_double_to_int_checked<IntT>(
-            v.doubleData(), nullptr, v.numel());
+            v.data<keel::f64>(), nullptr, v.numel());
         if (st != keel::vmath::BitwiseCheckStatus::Ok)
             throwBitwiseCheckStatus(st, fn);
     });
@@ -139,7 +139,7 @@ inline Value castIntArrayToDouble(const Value &v, keel::Allocator *mr)
         return Value::scalar(keel::as<keel::f64>(v.data<IntT>()[0]), mr);
     Value r = createLikeUninit(v, ValueType::DOUBLE, mr);
     if (v.numel() > 0u)
-        keel::vmath::convert<IntT, keel::f64>(v.data<IntT>(), r.doubleDataMut(), v.numel());
+        keel::vmath::convert<IntT, keel::f64>(v.data<IntT>(), r.dataMut<keel::f64>(), v.numel());
     return r;
 }
 
@@ -166,8 +166,8 @@ inline Value bitset3WayTyped(const Value &a, const Value &nVal, const Value &vVa
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto nv = nVal.viewDouble(scratch);
-    const auto vv = vVal.viewDouble(scratch);
+    const auto nv = numkit::coerce::viewDouble(nVal, scratch);
+    const auto vv = numkit::coerce::viewDouble(vVal, scratch);
     Value resInt = createForDimsUninit(outD, opIntType, mr);
 
     keel::usize bufA[Dims::kMaxRank], bufN[Dims::kMaxRank], bufV[Dims::kMaxRank], bufOut[Dims::kMaxRank];

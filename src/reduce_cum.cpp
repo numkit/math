@@ -63,9 +63,9 @@ Value cumComplexAlongDim(const Value &x, keel::i32 d, keel::vmath::CumScanOp op,
     const auto ext = bnoExtentForDim(x.dims(), d);
     if (ext.N == 0u || ext.B == 0u || ext.O == 0u) return r;
     if (x.type() == ValueType::COMPLEX_SINGLE) {
-        keel::vmath::cumscan_bno_c32(op, x.complexSingleData(), ext.B, ext.N, ext.O, false, omitNan, r.complexSingleDataMut());
+        keel::vmath::cumscan_bno_c32(op, x.data<keel::c32>(), ext.B, ext.N, ext.O, false, omitNan, r.dataMut<keel::c32>());
     } else {
-        keel::vmath::cumscan_bno_c64(op, x.complexData(), ext.B, ext.N, ext.O, false, omitNan, r.complexDataMut());
+        keel::vmath::cumscan_bno_c64(op, x.data<keel::c64>(), ext.B, ext.N, ext.O, false, omitNan, r.dataMut<keel::c64>());
     }
     return r;
 }
@@ -78,13 +78,13 @@ Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op
             return allocSameShapeUninit(xin, ValueType::SINGLE, mr, fn);
         if (xin.isScalar()) {
             auto r = Value::matrixUninit(xin.dims().rows(), xin.dims().cols(), ValueType::SINGLE, mr);
-            r.singleDataMut()[0] = xin.singleData()[0];
+            r.dataMut<keel::f32>()[0] = xin.data<keel::f32>()[0];
             return r;
         }
         if (xin.dims().isVector()) {
             auto r = Value::matrixUninit(xin.dims().rows(), xin.dims().cols(), ValueType::SINGLE, mr);
-            keel::vmath::cumscan_bno_f32(op, xin.singleData(), 1u, xin.numel(), 1u, false, omitNan,
-                                         r.singleDataMut());
+            keel::vmath::cumscan_bno_f32(op, xin.data<keel::f32>(), 1u, xin.numel(), 1u, false, omitNan,
+                                         r.dataMut<keel::f32>());
             return r;
         }
         const keel::i32 d = resolveDim(xin, dim, fn);
@@ -95,8 +95,8 @@ Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op
         if (d > nd) return xin;
         Value r = allocSameShapeUninit(xin, ValueType::SINGLE, mr, fn);
         const auto ext = bnoExtentForDim(xin.dims(), d);
-        keel::vmath::cumscan_bno_f32(op, xin.singleData(), ext.B, ext.N, ext.O, false, omitNan,
-                                     r.singleDataMut());
+        keel::vmath::cumscan_bno_f32(op, xin.data<keel::f32>(), ext.B, ext.N, ext.O, false, omitNan,
+                                     r.dataMut<keel::f32>());
         return r;
     }
 
@@ -105,12 +105,12 @@ Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op
     const Value x = toDoubleArray(xin, mr);
     if (x.isScalar()) {
         auto r = Value::matrixUninit(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
-        r.doubleDataMut()[0] = x.toScalar();
+        r.dataMut<keel::f64>()[0] = x.toScalar();
         return r;
     }
     if (x.dims().isVector()) {
         auto r = Value::matrixUninit(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
-        keel::vmath::cumscan_bno_f64(op, x.doubleData(), 1u, x.numel(), 1u, false, omitNan, r.doubleDataMut());
+        keel::vmath::cumscan_bno_f64(op, x.data<keel::f64>(), 1u, x.numel(), 1u, false, omitNan, r.dataMut<keel::f64>());
         return r;
     }
     const keel::i32 d = resolveDim(x, dim, fn);
@@ -121,7 +121,7 @@ Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op
     if (d > nd) return x;
     Value r = allocSameShapeUninit(x, ValueType::DOUBLE, mr, fn);
     const auto ext = bnoExtentForDim(x.dims(), d);
-    keel::vmath::cumscan_bno_f64(op, x.doubleData(), ext.B, ext.N, ext.O, false, omitNan, r.doubleDataMut());
+    keel::vmath::cumscan_bno_f64(op, x.data<keel::f64>(), ext.B, ext.N, ext.O, false, omitNan, r.dataMut<keel::f64>());
     return r;
 }
 

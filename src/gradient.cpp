@@ -5,6 +5,7 @@
 #include <numkit/math.hpp>
 #include "math_quad_geom_internal.hpp"
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 namespace {
@@ -23,8 +24,8 @@ Value evalGradAxis2D(const Value &fs, const Value *hVal, keel::i32 argNum, keel:
                         0, 0, "gradient", "", "numkit:gradient:lengthMismatch");
         }
         keel::discard(stem::quad::gradient_along_axis_coords(
-            {fs.doubleData(), n}, hVal->viewDouble(scratch), inner, axisLen, outer,
-            {out.doubleDataMut(), n}));
+            {fs.data<keel::f64>(), n}, coerce::viewDouble(*hVal, scratch), inner, axisLen, outer,
+            {out.dataMut<keel::f64>(), n}));
         return out;
     }
     const keel::f64 h = hVal ? argcheck::expectedReal(*hVal, argNum, "h", "gradient") : 1.0;
@@ -33,7 +34,7 @@ Value evalGradAxis2D(const Value &fs, const Value *hVal, keel::i32 argNum, keel:
                     0, 0, "gradient", "", "numkit:gradient:badSpacing");
     }
     keel::discard(stem::quad::gradient_along_axis(
-        {fs.doubleData(), n}, inner, axisLen, outer, h, {out.doubleDataMut(), n}));
+        {fs.data<keel::f64>(), n}, inner, axisLen, outer, h, {out.dataMut<keel::f64>(), n}));
     return out;
 }
 
@@ -126,31 +127,31 @@ Value del2(const Value &u, const Value &hx, const Value &hy, keel::Allocator *mr
     if (wantSingle) {
         Value out = Value::forDims(d, ValueType::SINGLE, mr);
         if (total == 0u) return out;
-        const auto uv = u.viewSingle(scratch);
+        const auto uv = coerce::viewSingle(u, scratch);
         const keel::f32 hx32 = keel::as<keel::f32>(hxv);
         const keel::f32 hy32 = keel::as<keel::f32>(hyv);
         if (d.isVector() || u.isScalar()) {
             keel::discard(stem::quad::del2_1d_scaled_f32(
-                uv, hx32, keel::MutArrayRef<keel::f32>(out.singleDataMut(), total)));
+                uv, hx32, keel::MutArrayRef<keel::f32>(out.dataMut<keel::f32>(), total)));
             return out;
         }
         keel::discard(stem::quad::del2_2d_f32(
             keel::MatRef<keel::f32>(uv, d.rows(), d.cols()), hx32, hy32,
-            keel::MutMatRef<keel::f32>({out.singleDataMut(), total}, d.rows(), d.cols()),
+            keel::MutMatRef<keel::f32>({out.dataMut<keel::f32>(), total}, d.rows(), d.cols()),
             scratch.allocator()));
         return out;
     }
 
     Value out = Value::forDims(d, ValueType::DOUBLE, mr);
     if (total == 0u) return out;
-    const auto uv = u.viewDouble(scratch);
+    const auto uv = coerce::viewDouble(u, scratch);
     if (d.isVector() || u.isScalar()) {
-        keel::discard(stem::quad::del2_1d_scaled(uv, hxv, keel::MutArrayRef<keel::f64>(out.doubleDataMut(), total)));
+        keel::discard(stem::quad::del2_1d_scaled(uv, hxv, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), total)));
         return out;
     }
     keel::discard(stem::quad::del2_2d(
         keel::MatRef<keel::f64>(uv, d.rows(), d.cols()), hxv, hyv,
-        keel::MutMatRef<keel::f64>({out.doubleDataMut(), total}, d.rows(), d.cols()),
+        keel::MutMatRef<keel::f64>({out.dataMut<keel::f64>(), total}, d.rows(), d.cols()),
         scratch.allocator()));
     return out;
 }

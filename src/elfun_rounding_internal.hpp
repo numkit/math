@@ -61,24 +61,24 @@ inline Value roundWithOptions(const Value &x, bool hasDigits, keel::i32 digits,
             return convertSaturateRound(Value::scalar(rounded, mr), x.type(), mr);
         }
         Value d = toDoubleArray(x, mr);
-        runRoundTieOrDigits(d.doubleData(), d.doubleDataMut(), d.numel(), true, digits, significant, mode);
+        runRoundTieOrDigits(d.data<keel::f64>(), d.dataMut<keel::f64>(), d.numel(), true, digits, significant, mode);
         return convertSaturateRound(d, x.type(), mr);
     }
     if (x.isComplex()) {
         if (x.type() == ValueType::COMPLEX_SINGLE) {
             Value r = elfun_detail::allocOrSteal(x, ValueType::COMPLEX_SINGLE, nullptr, mr);
-            runRoundTieOrDigits(x.complexSingleData(), r.complexSingleDataMut(), r.numel(),
+            runRoundTieOrDigits(x.data<keel::c32>(), r.dataMut<keel::c32>(), r.numel(),
                                 hasDigits, digits, significant, mode);
             return elfun_detail::finishComplexResult(keel::move(r), mr);
         }
         if (x.isScalar()) {
-            const keel::c64 z = x.toComplex();
+            const keel::c64 z = numkit::coerce::toComplex(x);
             keel::c64 out{};
             runRoundTieOrDigits(&z, &out, 1u, hasDigits, digits, significant, mode);
-            return narrowComplex(Value::complexScalar(out, mr), mr);
+            return numkit::coerce::narrowComplex(Value::complexScalar(out, mr), mr);
         }
         Value r = elfun_detail::allocOrSteal(x, ValueType::COMPLEX, nullptr, mr);
-        runRoundTieOrDigits(x.complexData(), r.complexDataMut(), r.numel(),
+        runRoundTieOrDigits(x.data<keel::c64>(), r.dataMut<keel::c64>(), r.numel(),
                             hasDigits, digits, significant, mode);
         return elfun_detail::finishComplexResult(keel::move(r), mr);
     }
@@ -86,13 +86,13 @@ inline Value roundWithOptions(const Value &x, bool hasDigits, keel::i32 digits,
         if (!hasDigits && mode == keel::RoundTieMode::FromZero)
             return numkit::sparseUnary(x, numkit::SparseUnaryOp::ROUND, mr);
         Value r = toFull(x, mr);
-        runRoundTieOrDigits(r.doubleData(), r.doubleDataMut(), r.numel(),
+        runRoundTieOrDigits(r.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel(),
                             hasDigits, digits, significant, mode);
         return r;
     }
     if (x.type() == ValueType::SINGLE) {
         Value r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, nullptr, mr);
-        runRoundTieOrDigits(x.singleData(), r.singleDataMut(), r.numel(),
+        runRoundTieOrDigits(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel(),
                             hasDigits, digits, significant, mode);
         return r;
     }
@@ -106,10 +106,10 @@ inline Value roundWithOptions(const Value &x, bool hasDigits, keel::i32 digits,
     const keel::usize n = r.numel();
     if (n == 0u) return r;
     if (x.type() == ValueType::DOUBLE) {
-        runRoundTieOrDigits(x.doubleData(), r.doubleDataMut(), n, hasDigits, digits, significant, mode);
+        runRoundTieOrDigits(x.data<keel::f64>(), r.dataMut<keel::f64>(), n, hasDigits, digits, significant, mode);
     } else {
-        keel::f64 *dst = r.doubleDataMut();
-        x.copyAsDouble(dst);
+        keel::f64 *dst = r.dataMut<keel::f64>();
+        numkit::coerce::copyAsDouble(x, dst);
         runRoundTieOrDigits(dst, dst, n, hasDigits, digits, significant, mode);
     }
     return r;

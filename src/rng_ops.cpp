@@ -105,7 +105,7 @@ Value rand(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
             return Value::scalar(keel::as<keel::f64>(rngRef.legacyRandSeed()), mr);
         if (flag == "state") {
             auto st = Value::matrix(35u, 1u, ValueType::DOUBLE, mr);
-            keel::f64 *d = st.doubleDataMut();
+            keel::f64 *d = st.dataMut<keel::f64>();
             keel::copy_n(rngRef.v5SwbZ(), 32u, d);
             d[32] = keel::as<keel::f64>(rngRef.v5SwbIdx());
             d[33] = rngRef.v5SwbBorrow();
@@ -117,7 +117,7 @@ Value rand(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
             keel::i32 idx = 0;
             rngRef.getTwisterState(mt, idx);
             auto st = Value::matrix(625u, 1u, ValueType::UINT32, mr);
-            keel::u32 *d = st.uint32DataMut();
+            keel::u32 *d = st.dataMut<keel::u32>();
             keel::copy_n(mt, 624u, d);
             d[624] = keel::as<keel::u32>(idx);
             return st;
@@ -142,7 +142,7 @@ Value rand(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
             }
             if (dimArgs[1].numel() == 35u) {
                 keel::f64 stBuf[35];
-                dimArgs[1].copyAsDouble(stBuf);
+                coerce::copyAsDouble(dimArgs[1], stBuf);
                 keel::f64 z[32];
                 keel::copy_n(stBuf, 32u, z);
                 const keel::f64 idxD = stBuf[32];
@@ -164,7 +164,7 @@ Value rand(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
             }
             if (dimArgs[1].numel() == 625u) {
                 keel::ArenaTemp scratch = keel::get_scratch(mr);
-                const keel::ArrayRef<keel::f64> sv = dimArgs[1].viewDouble(scratch);
+                const keel::ArrayRef<keel::f64> sv = coerce::viewDouble(dimArgs[1], scratch);
                 keel::u32 mt[keel::random::Mt19937::kStateSize];
                 keel::transform(sv.slice(0u, 624u),
                                 [](keel::f64 v) noexcept { return keel::as<keel::u32>(v); },
@@ -210,8 +210,8 @@ Value randn(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
             return Value::scalar(keel::as<keel::f64>(rngRef.legacyRandnSeed()), mr);
         if (flag == "state") {
             auto st = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
-            st.doubleDataMut()[0] = keel::as<keel::f64>(rngRef.v5RandnIcng());
-            st.doubleDataMut()[1] = keel::as<keel::f64>(rngRef.v5RandnJsr());
+            st.dataMut<keel::f64>()[0] = keel::as<keel::f64>(rngRef.v5RandnIcng());
+            st.dataMut<keel::f64>()[1] = keel::as<keel::f64>(rngRef.v5RandnJsr());
             return st;
         }
     }
@@ -234,7 +234,7 @@ Value randn(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
             }
             if (dimArgs[1].numel() == 2u) {
                 keel::f64 stBuf[2];
-                dimArgs[1].copyAsDouble(stBuf);
+                coerce::copyAsDouble(dimArgs[1], stBuf);
                 const keel::f64 s0 = stBuf[0];
                 const keel::f64 s1 = stBuf[1];
                 if (!keel::is_finite(s0) || !keel::is_finite(s1))
@@ -275,7 +275,7 @@ Value randi(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
     const Value &first = opts[0];
     if (!first.isScalar() && first.numel() == 2u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> fv = first.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> fv = coerce::viewDouble(first, scratch);
         imin = keel::as<keel::i64>(fv[0]);
         imax = keel::as<keel::i64>(fv[1]);
     } else {
@@ -303,7 +303,7 @@ Value randi(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
                                      ValueType::DOUBLE, mr);
             if (keel::random::fill_uniform_int_f64(
                     rngRef.session(), imin, imax,
-                    keel::MutArrayRef<keel::f64>(m.doubleDataMut(), m.numel())).is_err()) {
+                    keel::MutArrayRef<keel::f64>(m.dataMut<keel::f64>(), m.numel())).is_err()) {
                 throw Error("randi: low bound must be <= high bound",
                             0, 0, "randi", "", "numkit:randi:badRange");
             }

@@ -63,9 +63,9 @@ inline void mq_splitComplex(const Value &f, Value &reOut, Value &imOut, keel::Al
     const keel::usize n = f.numel();
     if (n > 0u) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::c64> cd = f.viewComplex(scratch);
-        keel::vmath::real(cd.data(), reOut.doubleDataMut(), n);
-        keel::vmath::imag(cd.data(), imOut.doubleDataMut(), n);
+        const keel::ArrayRef<keel::c64> cd = numkit::coerce::viewComplex(f, scratch);
+        keel::vmath::real(cd.data(), reOut.dataMut<keel::f64>(), n);
+        keel::vmath::imag(cd.data(), imOut.dataMut<keel::f64>(), n);
     }
 }
 
@@ -74,7 +74,7 @@ inline Value mq_combineComplex(const Value &re, const Value &im, keel::Allocator
     Value out = Value::forDimsUninit(re.dims(), ValueType::COMPLEX, mr);
     const keel::usize n = out.numel();
     if (n > 0u) {
-        keel::vmath::pack_complex<keel::f64>(re.doubleData(), im.doubleData(), out.complexDataMut(), n);
+        keel::vmath::pack_complex<keel::f64>(re.data<keel::f64>(), im.data<keel::f64>(), out.dataMut<keel::c64>(), n);
     }
     return out;
 }
@@ -83,17 +83,17 @@ inline void mq_fillGk15Nodes(keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (outs.size() >= 1u) {
         Value xk = Value::matrixUninit(1u, 15u, ValueType::DOUBLE, mr);
-        keel::copy_n(stem::quad::kKronrodX.data(), 15u, xk.doubleDataMut());
+        keel::copy_n(stem::quad::kKronrodX.data(), 15u, xk.dataMut<keel::f64>());
         outs[0] = keel::move(xk);
     }
     if (outs.size() >= 2u) {
         Value wk = Value::matrixUninit(1u, 15u, ValueType::DOUBLE, mr);
-        keel::copy_n(stem::quad::kKronrodW.data(), 15u, wk.doubleDataMut());
+        keel::copy_n(stem::quad::kKronrodW.data(), 15u, wk.dataMut<keel::f64>());
         outs[1] = keel::move(wk);
     }
     if (outs.size() >= 3u) {
         Value wg = Value::matrixUninit(1u, 7u, ValueType::DOUBLE, mr);
-        keel::copy_n(stem::quad::kGaussW.data(), 7u, wg.doubleDataMut());
+        keel::copy_n(stem::quad::kGaussW.data(), 7u, wg.dataMut<keel::f64>());
         outs[2] = keel::move(wg);
     }
 }
@@ -151,7 +151,7 @@ inline keel::c64 mq_evalArgsScalar(FnHandle fn, keel::ArrayRef<Value> args, bool
     fn(args, keel::MutArrayRef<Value>(out, 1u), mr);
     if (out[0].isComplex()) {
         sawComplex = true;
-        return out[0].toComplex();
+        return numkit::coerce::toComplex(out[0]);
     }
     return keel::c64(out[0].toScalar(), 0.0);
 }
@@ -163,8 +163,8 @@ inline bool mq_evalBatch2(FnHandle fn, keel::ArrayRef<keel::f64> xs, keel::Array
     try {
         Value xMat = Value::matrixUninit(15u, 15u, ValueType::DOUBLE, mr);
         Value yMat = Value::matrixUninit(15u, 15u, ValueType::DOUBLE, mr);
-        keel::copy_n(xs.data(), 225u, xMat.doubleDataMut());
-        keel::copy_n(ys.data(), 225u, yMat.doubleDataMut());
+        keel::copy_n(xs.data(), 225u, xMat.dataMut<keel::f64>());
+        keel::copy_n(ys.data(), 225u, yMat.dataMut<keel::f64>());
         Value xy[2] = {keel::move(xMat), keel::move(yMat)};
         Value out[1];
         fn(keel::ArrayRef<Value>(xy, 2u), keel::MutArrayRef<Value>(out, 1u), mr);
@@ -172,17 +172,17 @@ inline bool mq_evalBatch2(FnHandle fn, keel::ArrayRef<keel::f64> xs, keel::Array
             keel::ArenaTemp scratch = keel::get_scratch(mr);
             if (out[0].isComplex()) {
                 sawComplex = true;
-                keel::copy_n(out[0].viewComplex(scratch).data(), 225u, outBuf.data());
+                keel::copy_n(numkit::coerce::viewComplex(out[0], scratch).data(), 225u, outBuf.data());
                 return true;
             }
             if (out[0].isNumeric() || out[0].isLogical()) {
-                const auto dv = out[0].viewDouble(scratch);
+                const auto dv = numkit::coerce::viewDouble(out[0], scratch);
                 for (keel::usize k = 0u; k < 225u; ++k) outBuf[k] = keel::c64(dv[k], 0.0);
                 return true;
             }
         } else if (out[0].isScalar() && (out[0].isNumeric() || out[0].isLogical())) {
             const keel::c64 cv = out[0].isComplex()
-                ? (sawComplex = true, out[0].toComplex())
+                ? (sawComplex = true, numkit::coerce::toComplex(out[0]))
                 : keel::c64(out[0].toScalar(), 0.0);
             for (keel::usize k = 0u; k < 225u; ++k) outBuf[k] = cv;
             return true;
@@ -239,8 +239,8 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
                             0, 0, "gradient", "", "numkit:gradient:lengthMismatch");
             }
             keel::discard(stem::quad::gradient_along_axis_coords(
-                {fs.doubleData(), total}, sp->viewDouble(scratch), inner, axisLen, outer,
-                {out.doubleDataMut(), total}));
+                {fs.data<keel::f64>(), total}, numkit::coerce::viewDouble(*sp, scratch), inner, axisLen, outer,
+                {out.dataMut<keel::f64>(), total}));
         } else {
             const keel::f64 h = sp ? argcheck::expectedReal(*sp, keel::as<keel::i32>(o + 2u), "h", "gradient") : 1.0;
             if (!(h > 0.0) || !keel::is_finite(h)) {
@@ -248,7 +248,7 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
                             0, 0, "gradient", "", "numkit:gradient:badSpacing");
             }
             keel::discard(stem::quad::gradient_along_axis(
-                {fs.doubleData(), total}, inner, axisLen, outer, h, {out.doubleDataMut(), total}));
+                {fs.data<keel::f64>(), total}, inner, axisLen, outer, h, {out.dataMut<keel::f64>(), total}));
         }
         outs[o] = numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
@@ -275,7 +275,7 @@ inline keel::c64 mq_finiteComplexScalar(const Value &v, keel::i32 argNum, keel::
         throw Error(keel::format("{}: {} must be a scalar", fn, argName),
                     0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
     }
-    const keel::c64 z = v.isComplex() ? v.toComplex() : keel::c64(v.toScalar(), 0.0);
+    const keel::c64 z = v.isComplex() ? numkit::coerce::toComplex(v) : keel::c64(v.toScalar(), 0.0);
     if (!keel::is_finite(z.real()) || !keel::is_finite(z.imag())) {
         throw Error(keel::format("{}: bounds must be finite", fn),
                     0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
@@ -291,7 +291,7 @@ inline keel::c64 mq_boundComplexScalar(const Value &v, keel::i32 argNum, keel::S
         throw Error(keel::format("{}: {} must be a scalar", fn, argName),
                     0, 0, fn, "", keel::format("numkit:{}:badBounds", fn));
     }
-    const keel::c64 z = v.isComplex() ? v.toComplex() : keel::c64(v.toScalar(), 0.0);
+    const keel::c64 z = v.isComplex() ? numkit::coerce::toComplex(v) : keel::c64(v.toScalar(), 0.0);
     if (keel::is_nan(z.real()) || keel::is_nan(z.imag()) ||
         (keel::is_inf(z.real()) && z.imag() != 0.0) || keel::is_inf(z.imag())) {
         throw Error(keel::format("{}: invalid integration limit", fn),
@@ -337,7 +337,7 @@ inline void mq_parseIntegralOpts(keel::ArrayRef<Value> opts, keel::f64 &absTol, 
             argcheck::requireNumericOrLogical(wp, fn, "Waypoints", valArgNum);
             if (!wp.isEmpty()) {
                 if (wp.isComplex()) {
-                    const auto cv = wp.viewComplex(scratch);
+                    const auto cv = numkit::coerce::viewComplex(wp, scratch);
                     for (keel::usize k = 0u; k < cv.size(); ++k) {
                         if (!keel::is_finite(cv[k].real()) || !keel::is_finite(cv[k].imag())) {
                             throw Error(keel::format("{}: Waypoints must be finite", fn),
@@ -346,7 +346,7 @@ inline void mq_parseIntegralOpts(keel::ArrayRef<Value> opts, keel::f64 &absTol, 
                         waypoints.push_back(cv[k]);
                     }
                 } else {
-                    const auto dv = wp.viewDouble(scratch);
+                    const auto dv = numkit::coerce::viewDouble(wp, scratch);
                     for (keel::usize k = 0u; k < dv.size(); ++k) {
                         if (!keel::is_finite(dv[k])) {
                             throw Error(keel::format("{}: Waypoints must be finite", fn),

@@ -19,6 +19,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math::detail {
 
@@ -107,7 +108,7 @@ inline stem::geom::ScatteredMethod mp_parseScatteredMethod(keel::StringRef m)
 inline void mp_readGridAxis(const Value &g, keel::Array<keel::f64> &out, keel::StringRef axis)
 {
     keel::ArenaTemp scratch = keel::get_scratch(out.allocator());
-    const keel::ArrayRef<keel::f64> gv = g.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> gv = numkit::coerce::viewDouble(g, scratch);
     if (g.dims().isVector() || g.isScalar()) {
         out.resize(gv.size());
         if (!gv.empty()) keel::copy_n(gv.data(), gv.size(), out.data());
@@ -188,7 +189,7 @@ inline void mp_interpnBuildGridsAndQueries(
             gridRefs[d] = gridStorage.back().as_ref();
         } else {
             const Value &Gd = gridsIn[d];
-            const keel::ArrayRef<keel::f64> gdv = Gd.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> gdv = numkit::coerce::viewDouble(Gd, scratch);
             if (Gd.numel() == sd) {
                 gridRefs[d] = gdv;
             } else {
@@ -220,7 +221,7 @@ inline void mp_interpnBuildGridsAndQueries(
         for (keel::i32 k = 0; k < rNd; ++k) {
             outShape[keel::as<keel::usize>(k)] = (k < ref.dims().ndim()) ? keel::as<keel::usize>(ref.dims().dim(k)) : 1u;
         }
-        for (keel::usize d = 0u; d < nDim; ++d) xqRefs[d] = queriesIn[d].viewDouble(scratch);
+        for (keel::usize d = 0u; d < nDim; ++d) xqRefs[d] = numkit::coerce::viewDouble(queriesIn[d], scratch);
         return;
     }
 
@@ -233,7 +234,7 @@ inline void mp_interpnBuildGridsAndQueries(
     keel::Array<keel::ArrayRef<keel::f64>> qAxisRefs(nDim, sa);
     for (keel::usize d = 0u; d < nDim; ++d) {
         outShape[d] = queriesIn[d].numel();
-        qAxisRefs[d] = queriesIn[d].viewDouble(scratch);
+        qAxisRefs[d] = numkit::coerce::viewDouble(queriesIn[d], scratch);
     }
     if (stem::interp::expand_ndgrid_queries(qAxisRefs.as_ref(), queryStorage, sa) != keel::ErrorCode::Ok) {
         throw Error("interpn: failed to expand grid queries",
@@ -302,18 +303,18 @@ inline void mi_expandInterp3Queries(
     }
     if (sameShape) {
         outDims = firstNonScalar ? firstNonScalar->dims() : Dims(1u, 1u);
-        xqRef = Xq.viewDouble(scratch);
-        yqRef = Yq.viewDouble(scratch);
-        zqRef = Zq.viewDouble(scratch);
+        xqRef = numkit::coerce::viewDouble(Xq, scratch);
+        yqRef = numkit::coerce::viewDouble(Yq, scratch);
+        zqRef = numkit::coerce::viewDouble(Zq, scratch);
         return;
     }
     if (!allVecOrScalar) {
         throw Error("interp3: Xq, Yq, Zq must have the same size",
                     0, 0, "interp3", "", "numkit:interp3:queryShape");
     }
-    const keel::ArrayRef<keel::f64> xVec = Xq.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> yVec = Yq.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> zVec = Zq.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xVec = numkit::coerce::viewDouble(Xq, scratch);
+    const keel::ArrayRef<keel::f64> yVec = numkit::coerce::viewDouble(Yq, scratch);
+    const keel::ArrayRef<keel::f64> zVec = numkit::coerce::viewDouble(Zq, scratch);
     outDims = Dims(yVec.size(), xVec.size(), zVec.size());
     mi_expandMeshgrid3D(xVec, yVec, zVec, queryStorage, xqRef, yqRef, zqRef, scratch.allocator());
 }

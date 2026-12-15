@@ -62,7 +62,7 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> Vv = V.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> Vv = coerce::viewDouble(V, scratch);
     const auto &xd = Xq.dims();
     const auto &yd = Yq.dims();
     const bool sameShape = (xd.rows() == yd.rows() && xd.cols() == yd.cols());
@@ -76,12 +76,12 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
                 fillBuf.assign(nq, Q.toScalar());
                 return fillBuf.as_ref();
             }
-            return Q.viewDouble(scratch);
+            return coerce::viewDouble(Q, scratch);
         };
         const keel::ArrayRef<keel::f64> xqRef = getQueryRef(Xq, xqFill);
         const keel::ArrayRef<keel::f64> yqRef = getQueryRef(Yq, yqFill);
         Value out = Value::matrix(shapeRef.dims().rows(), shapeRef.dims().cols(), ValueType::DOUBLE, mr);
-        const keel::MutArrayRef<keel::f64> outRef(out.doubleDataMut(), nq);
+        const keel::MutArrayRef<keel::f64> outRef(out.dataMut<keel::f64>(), nq);
         keel::discard(stem::interp::interp2_pointwise(
             keel::MatRef<keel::f64>(Vv, R, C), xGrid, yGrid,
             xqRef, yqRef, m, outRef, scratch.allocator()));
@@ -98,10 +98,10 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
     if (xqIsVec && yqIsVec && ((xqRow && yqCol) || (xqCol && yqRow))) {
         const keel::usize nx = Xq.numel();
         const keel::usize ny = Yq.numel();
-        const keel::ArrayRef<keel::f64> xqRef = Xq.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> yqRef = Yq.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xqRef = coerce::viewDouble(Xq, scratch);
+        const keel::ArrayRef<keel::f64> yqRef = coerce::viewDouble(Yq, scratch);
         Value out = Value::matrix(ny, nx, ValueType::DOUBLE, mr);
-        const keel::MutArrayRef<keel::f64> outRef(out.doubleDataMut(), nx * ny);
+        const keel::MutArrayRef<keel::f64> outRef(out.dataMut<keel::f64>(), nx * ny);
         keel::discard(stem::interp::interp2_grid(
             keel::MatRef<keel::f64>(Vv, R, C), xGrid, yGrid,
             xqRef, yqRef, m, keel::MutMatRef<keel::f64>(outRef, ny, nx),
@@ -169,12 +169,12 @@ Value evalInterp3Core(
     const keel::ArrayRef<keel::f64> queries[3] = {yqRef, xqRef, zqRef};
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
     const keel::Error err = stem::interp::interpn_pointwise(
-        V.viewDouble(scratch),
+        coerce::viewDouble(V, scratch),
         keel::ArrayRef<keel::usize>(vShape, 3u),
         keel::ArrayRef<keel::ArrayRef<keel::f64>>(grids, 3u),
         keel::ArrayRef<keel::ArrayRef<keel::f64>>(queries, 3u),
         m, hasExtrapVal, extrapVal,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), nq),
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), nq),
         scratch.allocator());
     if (!err.is_ok()) {
         throw Error("interp3: invalid grids or query dimensions",
@@ -427,9 +427,9 @@ Value interpn(const Value &a0, keel::ArrayRef<Value> opts, keel::Allocator *mr)
 
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
     const keel::Error err = stem::interp::interpn_pointwise(
-        V.viewDouble(scratch), vShape.as_ref(), gridRefs.as_ref(), xqRefs.as_ref(),
+        coerce::viewDouble(V, scratch), vShape.as_ref(), gridRefs.as_ref(), xqRefs.as_ref(),
         m, hasExtrap, extrapVal,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()), sa);
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel()), sa);
     if (!err.is_ok()) {
         throw Error("interpn: invalid grid points or method constraints",
                     0, 0, "interpn", "", "numkit:interpn:failed");

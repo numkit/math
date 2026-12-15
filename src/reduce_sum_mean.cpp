@@ -14,6 +14,7 @@
 #include <numkit/value/reductions.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "reduce_detail.hpp"
 
@@ -37,7 +38,7 @@ Value reduceBasic(const Value &x, Op op, keel::f64 init, keel::Allocator *mr, bo
         return Value::scalar(meanMode ? keel::kNaN : init, mr);
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
 
     if (x.dims().isVector() || x.isScalar()) {
         const keel::f64 res = keel::vmath::reduce_1d_op(
@@ -54,7 +55,7 @@ Value reduceBasic(const Value &x, Op op, keel::f64 init, keel::Allocator *mr, bo
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     Value r = allocReducedDoubleUninit(x, redDim, mr);
     keel::vmath::reduce_bno_op<keel::f64, keel::f64>(
-        xv.data(), ext.B, ext.N, ext.O, r.doubleDataMut(), keel::usize{32768u},
+        xv.data(), ext.B, ext.N, ext.O, r.dataMut<keel::f64>(), keel::usize{32768u},
         [init]() noexcept { return init; },
         op,
         [meanMode, n = ext.N](keel::f64 acc) noexcept {
@@ -79,18 +80,18 @@ Value tryFastSumMeanAlongDimND(const Value &x, keel::i32 d, bool isMean, keel::A
 
     const auto ext = bnoExtentForDim(x.dims(), d);
     Value r = allocReducedDoubleUninit(x, d, mr);
-    keel::f64 *dst = r.doubleDataMut();
+    keel::f64 *dst = r.dataMut<keel::f64>();
     const keel::u32 workers = reduce_detail::reductionWorkers();
 
     if (vt == ValueType::DOUBLE) {
-        keel::vmath::reduce_sum_mean_bno_f64(x.doubleData(), ext.B, ext.N, ext.O, isMean, false, dst, workers);
+        keel::vmath::reduce_sum_mean_bno_f64(x.data<keel::f64>(), ext.B, ext.N, ext.O, isMean, false, dst, workers);
         return r;
     }
     if (vt == ValueType::SINGLE) {
-        keel::vmath::reduce_sum_mean_bno_f32_to_f64(x.singleData(), ext.B, ext.N, ext.O, isMean, false, dst, workers);
+        keel::vmath::reduce_sum_mean_bno_f32_to_f64(x.data<keel::f32>(), ext.B, ext.N, ext.O, isMean, false, dst, workers);
         return r;
     }
-    keel::vmath::reduce_sum_mean_bno_u8_to_f64(x.logicalData(), ext.B, ext.N, ext.O, isMean, dst, workers);
+    keel::vmath::reduce_sum_mean_bno_u8_to_f64(x.logicalSpan().data(), ext.B, ext.N, ext.O, isMean, dst, workers);
     return r;
 }
 
@@ -106,9 +107,9 @@ Value sum(const Value &x, keel::Allocator *mr)
         return emptyReductionResult(x, 0, ValueType::DOUBLE, 0.0, mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (x.type() == ValueType::DOUBLE && x.numel() >= 64u)
-            return Value::scalar(keel::vmath::sum_f64_parallel(x.doubleData(), x.numel(), reduce_detail::reductionWorkers()), mr);
+            return Value::scalar(keel::vmath::sum_f64_parallel(x.data<keel::f64>(), x.numel(), reduce_detail::reductionWorkers()), mr);
         if (x.type() == ValueType::SINGLE && x.numel() >= 64u)
-            return Value::scalar(keel::vmath::sum_f32_as_f64(x.singleData(), x.numel()), mr);
+            return Value::scalar(keel::vmath::sum_f32_as_f64(x.data<keel::f32>(), x.numel()), mr);
         return reduceBasic(x, [](keel::f64 a, keel::f64 b) noexcept { return a + b; }, 0.0, mr);
     }
     return sum(x, firstNonSingletonDim(x), mr);
@@ -185,11 +186,11 @@ Value mean(const Value &x, keel::Allocator *mr)
         return emptyReductionResult(x, 0, ValueType::DOUBLE, keel::kNaN, mr);
     if (x.isScalar() || x.dims().isVector()) {
         if (x.type() == ValueType::DOUBLE && x.numel() >= 64u) {
-            const keel::f64 s = keel::vmath::sum_f64_parallel(x.doubleData(), x.numel(), reduce_detail::reductionWorkers());
+            const keel::f64 s = keel::vmath::sum_f64_parallel(x.data<keel::f64>(), x.numel(), reduce_detail::reductionWorkers());
             return Value::scalar(s / keel::as<keel::f64>(x.numel()), mr);
         }
         if (x.type() == ValueType::SINGLE && x.numel() >= 64u) {
-            const keel::f64 s = keel::vmath::sum_f32_as_f64(x.singleData(), x.numel());
+            const keel::f64 s = keel::vmath::sum_f32_as_f64(x.data<keel::f32>(), x.numel());
             return Value::scalar(s / keel::as<keel::f64>(x.numel()), mr);
         }
         return reduceBasic(x, [](keel::f64 a, keel::f64 b) noexcept { return a + b; }, 0.0, mr, true);

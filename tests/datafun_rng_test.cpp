@@ -66,25 +66,25 @@ TEST(MathDatafunTest, ReductionsScansDiffLogicalAndGrids)
 {
     auto *mr = keel::default_allocator();
     Value m = Value::matrix(2u, 3u, ValueType::DOUBLE, mr);
-    m.doubleDataMut()[0] = 1.0;
-    m.doubleDataMut()[1] = 4.0;
-    m.doubleDataMut()[2] = 2.0;
-    m.doubleDataMut()[3] = 5.0;
-    m.doubleDataMut()[4] = 3.0;
-    m.doubleDataMut()[5] = 6.0;
+    m.dataMut<keel::f64>()[0] = 1.0;
+    m.dataMut<keel::f64>()[1] = 4.0;
+    m.dataMut<keel::f64>()[2] = 2.0;
+    m.dataMut<keel::f64>()[3] = 5.0;
+    m.dataMut<keel::f64>()[4] = 3.0;
+    m.dataMut<keel::f64>()[5] = 6.0;
 
     Value s = numkit::math::sum(m, 1, mr);
-    EXPECT_DOUBLE_EQ(s.doubleData()[0], 5.0);
-    EXPECT_DOUBLE_EQ(s.doubleData()[1], 7.0);
-    EXPECT_DOUBLE_EQ(s.doubleData()[2], 9.0);
+    EXPECT_DOUBLE_EQ(s.data<keel::f64>()[0], 5.0);
+    EXPECT_DOUBLE_EQ(s.data<keel::f64>()[1], 7.0);
+    EXPECT_DOUBLE_EQ(s.data<keel::f64>()[2], 9.0);
 
     Value mn = numkit::math::mean(m, 2, mr);
-    EXPECT_DOUBLE_EQ(mn.doubleData()[0], 2.0);
-    EXPECT_DOUBLE_EQ(mn.doubleData()[1], 5.0);
+    EXPECT_DOUBLE_EQ(mn.data<keel::f64>()[0], 2.0);
+    EXPECT_DOUBLE_EQ(mn.data<keel::f64>()[1], 5.0);
 
     auto [lo, hi] = numkit::math::bounds(m, 1, mr);
-    EXPECT_DOUBLE_EQ(lo.doubleData()[0], 1.0);
-    EXPECT_DOUBLE_EQ(hi.doubleData()[2], 6.0);
+    EXPECT_DOUBLE_EQ(lo.data<keel::f64>()[0], 1.0);
+    EXPECT_DOUBLE_EQ(hi.data<keel::f64>()[2], 6.0);
 
     Value cs = numkit::math::cumsum(m, 1, mr);
     EXPECT_DOUBLE_EQ(numkit::doubleElem(cs, 1u, 2u), 9.0);
@@ -96,7 +96,7 @@ TEST(MathDatafunTest, ReductionsScansDiffLogicalAndGrids)
 
     Value a = numkit::math::allOf(m, 1, mr);
     EXPECT_EQ(a.type(), ValueType::LOGICAL);
-    EXPECT_EQ(a.logicalData()[0], 1u);
+    EXPECT_EQ(a.logicalSpan().data()[0], 1u);
 
     Value ls = numkit::math::linspace(0.0, 10.0, 5u, mr);
     EXPECT_EQ(ls.numel(), 5u);
@@ -113,21 +113,21 @@ TEST(MathDatatypesTest, CastsPredicatesLimitsAndEquality)
     Value d = Value::scalar(300.0, mr);
     Value u8 = numkit::math::uint8(d, mr);
     EXPECT_EQ(u8.type(), ValueType::UINT8);
-    EXPECT_EQ(u8.uint8Data()[0], 255u);
+    EXPECT_EQ(u8.data<keel::u8>()[0], 255u);
 
     Value c = numkit::math::cast(Value::scalar(5.0, mr), "int32", mr);
     EXPECT_EQ(c.type(), ValueType::INT32);
-    EXPECT_EQ(c.int32Data()[0], 5);
+    EXPECT_EQ(c.data<keel::i32>()[0], 5);
 
     Value u32v = Value::matrix(1u, 1u, ValueType::UINT32, mr);
-    u32v.uint32DataMut()[0] = 0x04030201u;
+    u32v.dataMut<keel::u32>()[0] = 0x04030201u;
     Value tc = numkit::math::typecast(u32v, "uint8", mr);
     EXPECT_EQ(tc.numel(), 4u);
 
     Value u16v = Value::matrix(1u, 1u, ValueType::UINT16, mr);
-    u16v.uint16DataMut()[0] = 0x1234u;
+    u16v.dataMut<keel::u16>()[0] = 0x1234u;
     Value sb = numkit::math::swapbytes(u16v, mr);
-    EXPECT_EQ(sb.uint16Data()[0], 0x3412u);
+    EXPECT_EQ(sb.data<keel::u16>()[0], 0x3412u);
 
     EXPECT_TRUE(numkit::math::isnumeric(d, mr).toBool());
     EXPECT_TRUE(numkit::math::allfinite(d, mr).toBool());

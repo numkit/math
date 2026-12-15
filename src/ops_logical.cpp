@@ -19,6 +19,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 namespace {
@@ -32,46 +33,46 @@ keel::ArrayRef<keel::u8> viewLogicalChecked(const Value &v, keel::ArenaTemp &scr
 {
     const keel::usize n = v.numel();
     if (v.isLogical())
-        return keel::ArrayRef<keel::u8>(v.logicalData(), n);
+        return keel::ArrayRef<keel::u8>(v.logicalSpan().data(), n);
     if (v.type() == ValueType::DOUBLE) {
-        if (keel::any_of(keel::ArrayRef<keel::f64>(v.doubleData(), n),
+        if (keel::any_of(keel::ArrayRef<keel::f64>(v.data<keel::f64>(), n),
                          [](keel::f64 x) { return keel::is_nan(x); })) {
             throwLogicalNanError();
         }
-        return v.viewLogicalBytes(scratch);
+        return coerce::viewLogicalBytes(v, scratch);
     }
     if (v.type() == ValueType::SINGLE) {
-        if (keel::any_of(keel::ArrayRef<keel::f32>(v.singleData(), n),
+        if (keel::any_of(keel::ArrayRef<keel::f32>(v.data<keel::f32>(), n),
                          [](keel::f32 x) { return keel::is_nan(x); })) {
             throwLogicalNanError();
         }
-        return v.viewLogicalBytes(scratch);
+        return coerce::viewLogicalBytes(v, scratch);
     }
     if (v.type() == ValueType::COMPLEX) {
         auto out = scratch.alloc_slice<keel::u8>(n);
-        if (!keel::vmath::logical_truth_c64(v.complexData(), out.data(), n))
+        if (!keel::vmath::logical_truth_c64(v.data<keel::c64>(), out.data(), n))
             throwLogicalNanError();
         return out.as_ref();
     }
     if (v.type() == ValueType::COMPLEX_SINGLE) {
         auto out = scratch.alloc_slice<keel::u8>(n);
-        if (!keel::vmath::logical_truth_c32(v.complexSingleData(), out.data(), n))
+        if (!keel::vmath::logical_truth_c32(v.data<keel::c32>(), out.data(), n))
             throwLogicalNanError();
         return out.as_ref();
     }
-    return v.viewLogicalBytes(scratch);
+    return coerce::viewLogicalBytes(v, scratch);
 }
 
 bool scalarTruth(const Value &v)
 {
     if (v.isComplex()) {
-        const keel::c64 c = v.toComplex();
+        const keel::c64 c = coerce::toComplex(v);
         if (keel::is_nan(c.real()) || keel::is_nan(c.imag()))
             throwLogicalNanError();
         return c.real() != 0.0 || c.imag() != 0.0;
     }
     if (v.isLogical())
-        return v.logicalData()[0] != 0u;
+        return v.logicalSpan().data()[0] != 0u;
     const keel::f64 x = v.toScalar();
     if (keel::is_nan(x))
         throwLogicalNanError();
@@ -93,21 +94,21 @@ Value logicalBinary(const char *opName, keel::vmath::LogicalBinOp vop, Op op,
         const keel::u8 av = scalarTruth(a) ? 1u : 0u;
         const auto bb = viewLogicalChecked(b, scratch);
         auto r = createLike(b, ValueType::LOGICAL, mr);
-        keel::vmath::logical_binary_u8(vop, &av, 0u, bb.data(), 1u, r.logicalDataMut(), bb.size());
+        keel::vmath::logical_binary_u8(vop, &av, 0u, bb.data(), 1u, r.logicalSpanMut().data(), bb.size());
         return r;
     }
     if (b.isScalar()) {
         const keel::u8 bv = scalarTruth(b) ? 1u : 0u;
         const auto aa = viewLogicalChecked(a, scratch);
         auto r = createLike(a, ValueType::LOGICAL, mr);
-        keel::vmath::logical_binary_u8(vop, aa.data(), 1u, &bv, 0u, r.logicalDataMut(), aa.size());
+        keel::vmath::logical_binary_u8(vop, aa.data(), 1u, &bv, 0u, r.logicalSpanMut().data(), aa.size());
         return r;
     }
     if (a.dims() == b.dims()) {
         const auto aa = viewLogicalChecked(a, scratch);
         const auto bb = viewLogicalChecked(b, scratch);
         auto r = createLike(a, ValueType::LOGICAL, mr);
-        keel::vmath::logical_binary_u8(vop, aa.data(), 1u, bb.data(), 1u, r.logicalDataMut(), aa.size());
+        keel::vmath::logical_binary_u8(vop, aa.data(), 1u, bb.data(), 1u, r.logicalSpanMut().data(), aa.size());
         return r;
     }
     Dims outD;
@@ -120,7 +121,7 @@ Value logicalBinary(const char *opName, keel::vmath::LogicalBinOp vop, Op op,
         return r;
     const auto aa = viewLogicalChecked(a, scratch);
     const auto bb = viewLogicalChecked(b, scratch);
-    runValueBroadcast(aa.data(), a.dims(), bb.data(), b.dims(), r.logicalDataMut(), outD,
+    runValueBroadcast(aa.data(), a.dims(), bb.data(), b.dims(), r.logicalSpanMut().data(), outD,
                       [&op](keel::u8 x, keel::u8 y) -> keel::u8 {
                           return op(x != 0u, y != 0u) ? 1u : 0u;
                       });

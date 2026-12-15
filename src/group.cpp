@@ -93,7 +93,7 @@ EncodedGroupKey encodeGroupKey(const Value &g, const char *fn, keel::Allocator *
         if (!codes.empty()) {
             keel::transform(codes.as_ref(), [](keel::usize code) noexcept {
                 return (code == 0u) ? keel::kNaN : keel::as<keel::f64>(code);
-            }, keel::MutArrayRef<keel::f64>(key.gNum.doubleDataMut(), codes.size()));
+            }, keel::MutArrayRef<keel::f64>(key.gNum.dataMut<keel::f64>(), codes.size()));
         }
         return key;
     }
@@ -131,7 +131,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
             if (!g.isEmpty()) {
                 keel::transform(groups.as_ref(), [](keel::usize idx) noexcept {
                     return (idx == 0u) ? keel::kNaN : keel::as<keel::f64>(idx);
-                }, keel::MutArrayRef<keel::f64>(gOut.doubleDataMut(), groups.size()));
+                }, keel::MutArrayRef<keel::f64>(gOut.dataMut<keel::f64>(), groups.size()));
             }
             outs[0] = keel::move(gOut);
             if (outs.size() >= 2u)
@@ -139,7 +139,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
             return;
         }
         argcheck::require(g, "findgroups", "A", 1, argcheck::kNumericLogicalChar, argcheck::Attr::Real);
-        const auto gv = g.viewDouble(scratch);
+        const auto gv = coerce::viewDouble(g, scratch);
         keel::Array<keel::usize> groups(sa);
         keel::Array<keel::f64> uniq(sa);
         stem::stats::group_assign_f64(gv, groups, uniq, sa);
@@ -147,7 +147,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
         if (!g.isEmpty()) {
             keel::transform(groups.as_ref(), [](keel::usize idx) noexcept {
                 return (idx == 0u) ? keel::kNaN : keel::as<keel::f64>(idx);
-            }, keel::MutArrayRef<keel::f64>(gOut.doubleDataMut(), groups.size()));
+            }, keel::MutArrayRef<keel::f64>(gOut.dataMut<keel::f64>(), groups.size()));
         }
         outs[0] = keel::move(gOut);
         if (outs.size() >= 2u) outs[1] = fromCol(uniq.as_ref(), mr);
@@ -180,7 +180,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
         }
         argcheck::require(colVal, "findgroups", colIdx == 0u ? "A1" : "Ak",
                           keel::as<keel::i32>(colIdx + 1u), argcheck::kNumericLogicalChar, argcheck::Attr::Real);
-        if (nRows > 0u) colVal.copyAsDouble(mat.data() + colIdx * nRows);
+        if (nRows > 0u) coerce::copyAsDouble(colVal, mat.data() + colIdx * nRows);
     };
 
     encodeCol(g, 0u);
@@ -199,7 +199,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
     if (nRows > 0u) {
         keel::transform(groups.as_ref(), [](keel::usize idx) noexcept {
             return (idx == 0u) ? keel::kNaN : keel::as<keel::f64>(idx);
-        }, keel::MutArrayRef<keel::f64>(gOut.doubleDataMut(), groups.size()));
+        }, keel::MutArrayRef<keel::f64>(gOut.dataMut<keel::f64>(), groups.size()));
     }
     outs[0] = keel::move(gOut);
     const keel::usize maxOutCols = keel::min(nCols, outs.size() > 1u ? (outs.size() - 1u) : 0u);
@@ -220,7 +220,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
         } else {
             Value col = Value::matrixUninit(nUnique, 1u, ValueType::DOUBLE, mr);
             if (nUnique > 0u)
-                keel::copy_n(uniqColmajor.data() + k * nUnique, nUnique, col.doubleDataMut());
+                keel::copy_n(uniqColmajor.data() + k * nUnique, nUnique, col.dataMut<keel::f64>());
             outs[k + 1u] = keel::move(col);
         }
     });
@@ -265,25 +265,25 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
         && (g.dims().isVector() || g.isScalar() || g.isEmpty())) {
         const keel::usize nTotal = g.numel();
         const keel::usize nTrue = (nTotal > 0u)
-            ? keel::count_if(keel::ArrayRef<keel::u8>(g.logicalData(), nTotal),
+            ? keel::count_if(keel::ArrayRef<keel::u8>(g.logicalSpan().data(), nTotal),
                              [](keel::u8 b) noexcept { return b != 0u; })
             : 0u;
         const keel::usize nFalse = nTotal - nTrue;
         Value cOut = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
-        cOut.doubleDataMut()[0] = keel::as<keel::f64>(nFalse);
-        cOut.doubleDataMut()[1] = keel::as<keel::f64>(nTrue);
+        cOut.dataMut<keel::f64>()[0] = keel::as<keel::f64>(nFalse);
+        cOut.dataMut<keel::f64>()[1] = keel::as<keel::f64>(nTrue);
         outs[0] = keel::move(cOut);
         if (outs.size() >= 2u) {
             Value grOut = Value::matrix(2u, 1u, ValueType::LOGICAL, mr);
-            grOut.logicalDataMut()[0] = 0u;
-            grOut.logicalDataMut()[1] = 1u;
+            grOut.logicalSpanMut().data()[0] = 0u;
+            grOut.logicalSpanMut().data()[1] = 1u;
             outs[1] = keel::move(grOut);
         }
         if (outs.size() >= 3u) {
             Value pOut = Value::matrix(2u, 1u, ValueType::DOUBLE, mr);
             const keel::f64 scale = (nTotal > 0u) ? (100.0 / keel::as<keel::f64>(nTotal)) : 0.0;
-            pOut.doubleDataMut()[0] = keel::as<keel::f64>(nFalse) * scale;
-            pOut.doubleDataMut()[1] = keel::as<keel::f64>(nTrue) * scale;
+            pOut.dataMut<keel::f64>()[0] = keel::as<keel::f64>(nFalse) * scale;
+            pOut.dataMut<keel::f64>()[1] = keel::as<keel::f64>(nTrue) * scale;
             outs[2] = keel::move(pOut);
         }
         return;
@@ -313,7 +313,7 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
         keel::Array<keel::usize> groups(sa);
         keel::Array<keel::f64> uniqColmajor(sa);
         keel::usize nUnique = 0u;
-        const auto gv = g.viewDouble(scratch);
+        const auto gv = coerce::viewDouble(g, scratch);
         stem::stats::group_assign_multi_f64(
             keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(gv.data(), nRows * nCols), nRows, nCols),
             groups, uniqColmajor, nUnique, sa);
@@ -326,14 +326,14 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
         if (outs.size() >= 2u) {
             Value grOut = Value::matrixUninit(nUnique, nCols, ValueType::DOUBLE, mr);
             if (!uniqColmajor.empty())
-                keel::copy_n(uniqColmajor.data(), uniqColmajor.size(), grOut.doubleDataMut());
+                keel::copy_n(uniqColmajor.data(), uniqColmajor.size(), grOut.dataMut<keel::f64>());
             outs[1] = keel::move(grOut);
         }
         if (outs.size() >= 3u) outs[2] = fromCol(res.percents.as_ref(), mr);
         return;
     }
 
-    const auto res = stem::stats::groupcounts_f64(g.viewDouble(scratch), sa);
+    const auto res = stem::stats::groupcounts_f64(coerce::viewDouble(g, scratch), sa);
     outs[0] = fromCol(res.counts.as_ref(), mr);
     if (outs.size() >= 2u) outs[1] = fromCol(res.groups.as_ref(), mr);
     if (outs.size() >= 3u) outs[2] = fromCol(res.percents.as_ref(), mr);
@@ -369,13 +369,13 @@ void groupsummary(const Value &a, const Value &g, const Value &method,
         const keel::usize nRows = a.dims().rows();
         const keel::usize nCols = (a.dims().ndim() >= 2) ? a.dims().cols() : 1u;
         const auto res = stem::stats::groupsummary_f64(
-            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols),
-            key.gNum.viewDouble(scratch), op, sa);
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(coerce::viewDouble(a, scratch).data(), nRows * nCols), nRows, nCols),
+            coerce::viewDouble(key.gNum, scratch), op, sa);
         const auto &gs = *res;
 
         Value bOut = Value::matrixUninit(gs.n_groups, nCols, ValueType::DOUBLE, mr);
         if (!gs.values.empty())
-            keel::copy_n(gs.values.data(), gs.values.size(), bOut.doubleDataMut());
+            keel::copy_n(gs.values.data(), gs.values.size(), bOut.dataMut<keel::f64>());
         outs[0] = keel::move(bOut);
         if (outs.size() >= 2u) outs[1] = fromCol(gs.groups.as_ref(), mr);
         if (outs.size() >= 3u) outs[2] = fromCol(gs.counts.as_ref(), mr);
@@ -418,9 +418,9 @@ void grouptransform(const Value &a, const Value &g, const Value &method,
         const auto op = parseTransformMethod(method.asStringRef());
         Value bOut = Value::matrixUninit(nRows, nCols, ValueType::DOUBLE, mr);
         keel::discard(stem::stats::grouptransform_f64(
-            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(a.viewDouble(scratch).data(), nRows * nCols), nRows, nCols),
-            key.gNum.viewDouble(scratch), op,
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.doubleDataMut(), nRows * nCols), nRows, nCols),
+            keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(coerce::viewDouble(a, scratch).data(), nRows * nCols), nRows, nCols),
+            coerce::viewDouble(key.gNum, scratch), op,
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(bOut.dataMut<keel::f64>(), nRows * nCols), nRows, nCols),
             scratch.allocator()));
         outs[0] = keel::move(bOut);
     }
@@ -430,7 +430,7 @@ void grouptransform(const Value &a, const Value &g, const Value &method,
             outs[1] = g;
         } else {
             Value bg = Value::matrixUninit(nRows, 1u, ValueType::DOUBLE, mr);
-            if (nRows > 0u) g.copyAsDouble(bg.doubleDataMut());
+            if (nRows > 0u) coerce::copyAsDouble(g, bg.dataMut<keel::f64>());
             outs[1] = keel::move(bg);
         }
     }
@@ -463,7 +463,7 @@ void groupfilter(const Value &a, const Value &g, const Value &method,
         const keel::usize kRows = outs[1].numel();
         keel::Array<keel::String> strs(kRows, sa);
         if (kRows > 0u) {
-            keel::transform(keel::ArrayRef<keel::f64>(outs[1].doubleData(), kRows),
+            keel::transform(keel::ArrayRef<keel::f64>(outs[1].data<keel::f64>(), kRows),
                             [&](keel::f64 codeVal) {
                                 const keel::usize idx = keel::is_nan(codeVal) ? 0u : keel::as<keel::usize>(codeVal);
                                 return (idx >= 1u && idx <= key.uniqText.size())
@@ -491,14 +491,14 @@ Value vec2ind(const Value &x, keel::Allocator *mr)
     Value out = Value::matrixUninit(1u, cols, ValueType::DOUBLE, mr);
     if (cols == 0u) return out;
     if (rows == 0u) {
-        keel::fill_n(out.doubleDataMut(), cols, keel::kNaN);
+        keel::fill_n(out.dataMut<keel::f64>(), cols, keel::kNaN);
         return out;
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto xv = x.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
     stem::stats::vec2ind_f64(
         keel::MatRef<keel::f64>(keel::ArrayRef<keel::f64>(xv.data(), rows * cols), rows, cols),
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), cols));
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), cols));
     return out;
 }
 
@@ -512,14 +512,14 @@ Value dist(const Value &w, const Value &p, keel::Allocator *mr)
             const bool wantSingle = (w.type() == ValueType::COMPLEX_SINGLE);
             Value z = Value::matrixUninit(q, q, ValueType::COMPLEX, mr);
             stem::stats::nn_dist_self_c64(
-                keel::MatRef<keel::c64>(w.viewComplex(scratch), r, q),
-                keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.complexDataMut(), q * q), q, q));
+                keel::MatRef<keel::c64>(coerce::viewComplex(w, scratch), r, q),
+                keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.dataMut<keel::c64>(), q * q), q, q));
             return numkit::narrowDoubleToSingleIf(z, wantSingle, mr);
         }
         Value z = Value::matrixUninit(q, q, ValueType::DOUBLE, mr);
         stem::stats::nn_dist_self_f64(
-            keel::MatRef<keel::f64>(w.viewDouble(scratch), r, q),
-            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(z.doubleDataMut(), q * q), q, q));
+            keel::MatRef<keel::f64>(coerce::viewDouble(w, scratch), r, q),
+            keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(z.dataMut<keel::f64>(), q * q), q, q));
         return z;
     }
 
@@ -532,16 +532,16 @@ Value dist(const Value &w, const Value &p, keel::Allocator *mr)
     if (w.isComplex() || p.isComplex()) {
         Value z = Value::matrixUninit(s, q, ValueType::COMPLEX, mr);
         stem::stats::nn_dist_cross_c64(
-            keel::MatRef<keel::c64>(w.viewComplex(scratch), s, r),
-            keel::MatRef<keel::c64>(p.viewComplex(scratch), r, q),
-            keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.complexDataMut(), s * q), s, q));
+            keel::MatRef<keel::c64>(coerce::viewComplex(w, scratch), s, r),
+            keel::MatRef<keel::c64>(coerce::viewComplex(p, scratch), r, q),
+            keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.dataMut<keel::c64>(), s * q), s, q));
         return z;
     }
     Value z = Value::matrixUninit(s, q, ValueType::DOUBLE, mr);
     stem::stats::nn_dist_cross_f64(
-        keel::MatRef<keel::f64>(w.viewDouble(scratch), s, r),
-        keel::MatRef<keel::f64>(p.viewDouble(scratch), r, q),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(z.doubleDataMut(), s * q), s, q));
+        keel::MatRef<keel::f64>(coerce::viewDouble(w, scratch), s, r),
+        keel::MatRef<keel::f64>(coerce::viewDouble(p, scratch), r, q),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(z.dataMut<keel::f64>(), s * q), s, q));
     return z;
 }
 

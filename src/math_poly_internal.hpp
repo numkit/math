@@ -38,7 +38,7 @@ inline keel::ArrayRef<keel::f64> mp_readRealPoly(const Value &p, keel::StringRef
         throw Error(keel::format("{}: argument must be a vector", fn),
                     0, 0, fn, "", keel::format("numkit:{}:notVector", fn));
     }
-    return p.viewDouble(scratch);
+    return numkit::coerce::viewDouble(p, scratch);
 }
 
 inline keel::ArrayRef<keel::c64> mp_readVecComplex(const Value &v, keel::StringRef fn,
@@ -51,7 +51,7 @@ inline keel::ArrayRef<keel::c64> mp_readVecComplex(const Value &v, keel::StringR
         throw Error(keel::format("{}: argument must be a vector", fn),
                     0, 0, fn, "", keel::format("numkit:{}:notVector", fn));
     }
-    return v.viewComplex(scratch);
+    return numkit::coerce::viewComplex(v, scratch);
 }
 
 inline Value mp_packComplexOrRealCol(keel::ArrayRef<keel::c64> v, keel::f64 relTol,
@@ -60,7 +60,7 @@ inline Value mp_packComplexOrRealCol(keel::ArrayRef<keel::c64> v, keel::f64 relT
     const keel::usize n = v.size();
     if (!forceComplex && !stem::poly::has_significant_imag(v, relTol)) {
         Value out = Value::matrixUninit(n, 1u, ValueType::DOUBLE, mr);
-        if (n > 0u) keel::vmath::real(v.data(), out.doubleDataMut(), n);
+        if (n > 0u) keel::vmath::real(v.data(), out.dataMut<keel::f64>(), n);
         return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
     return numkit::narrowDoubleToSingleIf(fromCol(v, mr), wantSingle, mr);
@@ -77,7 +77,7 @@ inline Value mp_makeComplexOrRealRow(keel::ArrayRef<keel::c64> vec, bool isCx, k
 {
     if (isCx) return fromRow(vec, mr);
     Value out = Value::matrixUninit(1u, vec.size(), ValueType::DOUBLE, mr);
-    if (!vec.empty()) keel::vmath::real(vec.data(), out.doubleDataMut(), vec.size());
+    if (!vec.empty()) keel::vmath::real(vec.data(), out.dataMut<keel::f64>(), vec.size());
     return out;
 }
 
@@ -97,7 +97,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
     const bool wantSingle = (a.type() == ValueType::SINGLE || a.type() == ValueType::COMPLEX_SINGLE);
     if (n == 0u) {
         Value out = Value::matrix(1u, 1u, ValueType::DOUBLE, mr);
-        out.doubleDataMut()[0] = 1.0;
+        out.dataMut<keel::f64>()[0] = 1.0;
         return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
@@ -106,7 +106,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
     keel::Array<keel::c64> evals(n, sa);
 
     if (!a.isComplex()) {
-        const keel::ArrayRef<keel::f64> src = a.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> src = numkit::coerce::viewDouble(a, scratch);
         keel::Array<keel::f64> t(n * n, sa);
         keel::copy_n(src.data(), n * n, t.data());
         if (!keel::linalg::lapack::schur_real(
@@ -116,11 +116,11 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
                         0, 0, "poly", "", "numkit:poly:notConverged");
         }
         Value out = Value::matrixUninit(1u, n + 1u, ValueType::DOUBLE, mr);
-        keel::discard(stem::poly::from_roots_into(evals.as_ref(), {out.doubleDataMut(), n + 1u}, sa));
+        keel::discard(stem::poly::from_roots_into(evals.as_ref(), {out.dataMut<keel::f64>(), n + 1u}, sa));
         return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 
-    const keel::ArrayRef<keel::c64> src = a.viewComplex(scratch);
+    const keel::ArrayRef<keel::c64> src = numkit::coerce::viewComplex(a, scratch);
     keel::Array<keel::c64> t(n * n, sa);
     keel::copy_n(src.data(), n * n, t.data());
     if (!keel::linalg::lapack::schur_complex(
@@ -130,7 +130,7 @@ inline Value mp_polyOfMatrix(const Value &a, keel::Allocator *mr)
                     0, 0, "poly", "", "numkit:poly:notConverged");
     }
     Value out = Value::matrixUninit(1u, n + 1u, ValueType::COMPLEX, mr);
-    keel::discard(stem::poly::from_roots_into(evals.as_ref(), {out.complexDataMut(), n + 1u}));
+    keel::discard(stem::poly::from_roots_into(evals.as_ref(), {out.dataMut<keel::c64>(), n + 1u}));
     return numkit::narrowComplexIfReal(numkit::narrowDoubleToSingleIf(out, wantSingle, mr), mr);
 }
 

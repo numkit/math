@@ -19,6 +19,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 namespace {
@@ -45,7 +46,7 @@ inline bool isU8Like(const Value &v) noexcept
 
 inline const keel::u8 *u8LikeData(const Value &v)
 {
-    return (v.type() == ValueType::LOGICAL) ? v.logicalData() : v.uint8Data();
+    return (v.type() == ValueType::LOGICAL) ? v.logicalSpan().data() : v.data<keel::u8>();
 }
 
 inline bool isSupportedScalar(const Value &v, keel::f64 &outS) noexcept
@@ -89,21 +90,21 @@ Value runArrayVsScalar(keel::vmath::CmpOp op, const Value &arr, const Value &scl
     if (at == ValueType::DOUBLE) {
         auto r = createLikeUninit(arr, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_vs<keel::f64>(op, arr.doubleData(), s, r.logicalDataMut(), n);
+            keel::vmath::cmp_vs<keel::f64>(op, arr.data<keel::f64>(), s, r.logicalSpanMut().data(), n);
         return r;
     }
     if (at == ValueType::SINGLE) {
         if (scl.type() == ValueType::SINGLE) {
             auto r = createLikeUninit(arr, ValueType::LOGICAL, mr);
             if (n > 0u)
-                keel::vmath::cmp_vs<keel::f32>(op, arr.singleData(), scl.singleData()[0], r.logicalDataMut(), n);
+                keel::vmath::cmp_vs<keel::f32>(op, arr.data<keel::f32>(), scl.data<keel::f32>()[0], r.logicalSpanMut().data(), n);
             return r;
         }
         const keel::f32 sf = keel::as<keel::f32>(s);
         if (keel::is_nan(s) || keel::as<keel::f64>(sf) == s) {
             auto r = createLikeUninit(arr, ValueType::LOGICAL, mr);
             if (n > 0u)
-                keel::vmath::cmp_vs<keel::f32>(op, arr.singleData(), sf, r.logicalDataMut(), n);
+                keel::vmath::cmp_vs<keel::f32>(op, arr.data<keel::f32>(), sf, r.logicalSpanMut().data(), n);
             return r;
         }
         return Value{};
@@ -111,13 +112,13 @@ Value runArrayVsScalar(keel::vmath::CmpOp op, const Value &arr, const Value &scl
     if (isU8Like(arr)) {
         auto r = createLikeUninit(arr, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_int_vs_f64<keel::u8>(op, u8LikeData(arr), s, r.logicalDataMut(), n);
+            keel::vmath::cmp_int_vs_f64<keel::u8>(op, u8LikeData(arr), s, r.logicalSpanMut().data(), n);
         return r;
     }
     if (at == ValueType::INT32) {
         auto r = createLikeUninit(arr, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_int_vs_f64<keel::i32>(op, arr.int32Data(), s, r.logicalDataMut(), n);
+            keel::vmath::cmp_int_vs_f64<keel::i32>(op, arr.data<keel::i32>(), s, r.logicalSpanMut().data(), n);
         return r;
     }
     return Value{};
@@ -145,25 +146,25 @@ Value dispatchFast(CmpKind op, const Value &a, const Value &b, keel::Allocator *
     if (at == ValueType::DOUBLE && bt == ValueType::DOUBLE) {
         auto r = createLikeUninit(a, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_vv<keel::f64>(vop, a.doubleData(), b.doubleData(), r.logicalDataMut(), n);
+            keel::vmath::cmp_vv<keel::f64>(vop, a.data<keel::f64>(), b.data<keel::f64>(), r.logicalSpanMut().data(), n);
         return r;
     }
     if (at == ValueType::SINGLE && bt == ValueType::SINGLE) {
         auto r = createLikeUninit(a, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_vv<keel::f32>(vop, a.singleData(), b.singleData(), r.logicalDataMut(), n);
+            keel::vmath::cmp_vv<keel::f32>(vop, a.data<keel::f32>(), b.data<keel::f32>(), r.logicalSpanMut().data(), n);
         return r;
     }
     if (isU8Like(a) && isU8Like(b)) {
         auto r = createLikeUninit(a, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_vv<keel::u8>(vop, u8LikeData(a), u8LikeData(b), r.logicalDataMut(), n);
+            keel::vmath::cmp_vv<keel::u8>(vop, u8LikeData(a), u8LikeData(b), r.logicalSpanMut().data(), n);
         return r;
     }
     if (at == ValueType::INT32 && bt == ValueType::INT32) {
         auto r = createLikeUninit(a, ValueType::LOGICAL, mr);
         if (n > 0u)
-            keel::vmath::cmp_vv<keel::i32>(vop, a.int32Data(), b.int32Data(), r.logicalDataMut(), n);
+            keel::vmath::cmp_vv<keel::i32>(vop, a.data<keel::i32>(), b.data<keel::i32>(), r.logicalSpanMut().data(), n);
         return r;
     }
     return Value{};
@@ -224,7 +225,7 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
         if (sa.isScalar() && sb.isScalar())
             return Value::logicalScalar(cmpPair(sa, 0u, sb, 0u), mr);
         Value out = createForDimsUninit(outD, ValueType::LOGICAL, mr);
-        keel::u8 *dst = out.logicalDataMut();
+        keel::u8 *dst = out.logicalSpanMut().data();
         forEachBroadcastND(sa.dims(), sb.dims(), outD, [&](keel::usize outIdx, keel::usize ia, keel::usize ib) {
             dst[outIdx] = cmpPair(sa, ia, sb, ib) ? 1u : 0u;
         });
@@ -244,34 +245,34 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
             return false;
         };
         if (a.isScalar() && b.isScalar())
-            return Value::logicalScalar(cmpC(a.toComplex(), b.toComplex()), mr);
+            return Value::logicalScalar(cmpC(coerce::toComplex(a), coerce::toComplex(b)), mr);
         const keel::vmath::CmpOp vop = toVmathCmp(c);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         if (a.isScalar()) {
-            const keel::c64 ca = a.toComplex();
-            const auto bv = b.viewComplex(scratch);
+            const keel::c64 ca = coerce::toComplex(a);
+            const auto bv = coerce::viewComplex(b, scratch);
             auto r = createLikeUninit(b, ValueType::LOGICAL, mr);
             keel::vmath::cmp_complex_vv<keel::c64>(
-                vop, &ca, 0u, bv.data(), 1u, r.logicalDataMut(), b.numel());
+                vop, &ca, 0u, bv.data(), 1u, r.logicalSpanMut().data(), b.numel());
             return r;
         }
         if (b.isScalar()) {
-            const keel::c64 cb = b.toComplex();
-            const auto av = a.viewComplex(scratch);
+            const keel::c64 cb = coerce::toComplex(b);
+            const auto av = coerce::viewComplex(a, scratch);
             auto r = createLikeUninit(a, ValueType::LOGICAL, mr);
             keel::vmath::cmp_complex_vv<keel::c64>(
-                vop, av.data(), 1u, &cb, 0u, r.logicalDataMut(), a.numel());
+                vop, av.data(), 1u, &cb, 0u, r.logicalSpanMut().data(), a.numel());
             return r;
         }
         if (a.dims() != b.dims())
             throw Error(keel::format("Matrix dimensions must agree for comparison. a=[{}x{}], b=[{}x{}]",
                                      a.dims().rows(), a.dims().cols(), b.dims().rows(), b.dims().cols()),
                         0, 0, "compareImpl", "", "numkit:compare:dimMismatch");
-        const auto av = a.viewComplex(scratch);
-        const auto bv = b.viewComplex(scratch);
+        const auto av = coerce::viewComplex(a, scratch);
+        const auto bv = coerce::viewComplex(b, scratch);
         auto r = createLikeUninit(a, ValueType::LOGICAL, mr);
         keel::vmath::cmp_complex_vv<keel::c64>(
-            vop, av.data(), 1u, bv.data(), 1u, r.logicalDataMut(), a.numel());
+            vop, av.data(), 1u, bv.data(), 1u, r.logicalSpanMut().data(), a.numel());
         return r;
     }
 
@@ -304,16 +305,16 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
         return createForDims(outD, ValueType::LOGICAL, mr);
 
     auto r = createForDimsUninit(outD, ValueType::LOGICAL, mr);
-    keel::u8 *dst = r.logicalDataMut();
+    keel::u8 *dst = r.logicalSpanMut().data();
     if (a.type() == ValueType::DOUBLE && b.type() == ValueType::DOUBLE) {
-        runValueBroadcast(a.doubleData(), a.dims(), b.doubleData(), b.dims(), dst, outD,
+        runValueBroadcast(a.data<keel::f64>(), a.dims(), b.data<keel::f64>(), b.dims(), dst, outD,
                           [c](keel::f64 x, keel::f64 y) -> keel::u8 {
                               return applyCmpKind(c, x, y) ? 1u : 0u;
                           });
         return r;
     }
     if (a.type() == ValueType::SINGLE && b.type() == ValueType::SINGLE) {
-        runValueBroadcast(a.singleData(), a.dims(), b.singleData(), b.dims(), dst, outD,
+        runValueBroadcast(a.data<keel::f32>(), a.dims(), b.data<keel::f32>(), b.dims(), dst, outD,
                           [c](keel::f32 x, keel::f32 y) -> keel::u8 {
                               return applyCmpKind(c, keel::as<keel::f64>(x), keel::as<keel::f64>(y)) ? 1u : 0u;
                           });
@@ -321,8 +322,8 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto av = a.viewDouble(scratch);
-    const auto bv = b.viewDouble(scratch);
+    const auto av = coerce::viewDouble(a, scratch);
+    const auto bv = coerce::viewDouble(b, scratch);
     runValueBroadcast(av.data(), a.dims(), bv.data(), b.dims(), dst, outD,
                       [c](keel::f64 x, keel::f64 y) -> keel::u8 {
                           return applyCmpKind(c, x, y) ? 1u : 0u;

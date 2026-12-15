@@ -15,6 +15,7 @@
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "elfun_dispatch.hpp"
 
@@ -114,7 +115,7 @@ inline Value dispatchRealBinarySameOrBroadcast(const Value &a, const Value &b,
             if (a.isScalar() && b.isScalar())
                 return Value::scalar(scalarBin(a.toScalar(), b.toScalar()), mr);
             return runVmathBroadcastTyped<keel::f64>(
-                a, a.doubleData(), b, b.doubleData(), ValueType::DOUBLE, f64Bin, mr);
+                a, a.data<keel::f64>(), b, b.data<keel::f64>(), ValueType::DOUBLE, f64Bin, mr);
         }
         const bool aSng = (a.type() == ValueType::SINGLE);
         const bool bSng = (b.type() == ValueType::SINGLE);
@@ -125,13 +126,13 @@ inline Value dispatchRealBinarySameOrBroadcast(const Value &a, const Value &b,
                 Value sr = Value::matrixUninit(1u, 1u, ValueType::SINGLE, mr);
                 const keel::f32 af = keel::as<keel::f32>(a.toScalar());
                 const keel::f32 bf = keel::as<keel::f32>(b.toScalar());
-                f32Bin(&af, &bf, sr.singleDataMut(), 1u);
+                f32Bin(&af, &bf, sr.dataMut<keel::f32>(), 1u);
                 return sr;
             }
             const keel::f32 saTmp = (!aSng) ? keel::as<keel::f32>(a.toScalar()) : 0.0f;
             const keel::f32 sbTmp = (!bSng) ? keel::as<keel::f32>(b.toScalar()) : 0.0f;
-            const keel::f32 *pa = aSng ? a.singleData() : &saTmp;
-            const keel::f32 *pb = bSng ? b.singleData() : &sbTmp;
+            const keel::f32 *pa = aSng ? a.data<keel::f32>() : &saTmp;
+            const keel::f32 *pb = bSng ? b.data<keel::f32>() : &sbTmp;
             return runVmathBroadcastTyped<keel::f32>(
                 a, pa, b, pb, ValueType::SINGLE, f32Bin, mr);
         }
@@ -154,7 +155,7 @@ inline Value promoteRealArrayToComplexBatch(const Value &x, R2CF32Fn r2cF32, R2C
     if (x.type() == ValueType::SINGLE) {
         Value cx = createLikeUninit(x, ValueType::COMPLEX_SINGLE, mr);
         if (cx.numel() > 0u)
-            r2cF32(x.singleData(), cx.complexSingleDataMut(), cx.numel());
+            r2cF32(x.data<keel::f32>(), cx.dataMut<keel::c32>(), cx.numel());
         return cx;
     }
     Value cx = createLikeUninit(x, ValueType::COMPLEX, mr);
@@ -162,11 +163,11 @@ inline Value promoteRealArrayToComplexBatch(const Value &x, R2CF32Fn r2cF32, R2C
     if (n == 0u)
         return cx;
     if (x.type() == ValueType::DOUBLE) {
-        r2cF64(x.doubleData(), cx.complexDataMut(), n);
+        r2cF64(x.data<keel::f64>(), cx.dataMut<keel::c64>(), n);
     } else {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-        r2cF64(xv.data(), cx.complexDataMut(), n);
+        const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(x, scratch);
+        r2cF64(xv.data(), cx.dataMut<keel::c64>(), n);
     }
     return cx;
 }
@@ -192,7 +193,7 @@ inline Value dispatchTryDomainBatch(const Value &x, Value *hint,
         if (x.numel() == 0u)
             return createLike(x, ValueType::SINGLE, mr);
         Value r = allocOrSteal(x, ValueType::SINGLE, hint, mr);
-        if (tryF32(x.singleData(), r.singleDataMut(), r.numel()))
+        if (tryF32(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel()))
             return r;
         return promoteRealArrayToComplexBatch(x, r2cF32, r2cF64, mr);
     }
@@ -211,12 +212,12 @@ inline Value dispatchTryDomainBatch(const Value &x, Value *hint,
     if (n == 0u)
         return createLike(x, ValueType::DOUBLE, mr);
     Value r = allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-    keel::f64 *dst = r.doubleDataMut();
+    keel::f64 *dst = r.dataMut<keel::f64>();
     if (x.type() == ValueType::DOUBLE) {
-        if (tryF64(x.doubleData(), dst, n))
+        if (tryF64(x.data<keel::f64>(), dst, n))
             return r;
     } else {
-        x.copyAsDouble(dst);
+        numkit::coerce::copyAsDouble(x, dst);
         if (tryF64(dst, dst, n))
             return r;
     }

@@ -17,6 +17,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 namespace {
@@ -25,23 +26,23 @@ template <bool IsAny>
 void runLogicalBno(const Value &x, keel::usize B, keel::usize sliceLen, keel::usize O, keel::u8 *dst)
 {
     if (x.type() == ValueType::DOUBLE) {
-        keel::vmath::reduce_any_all_bno_f64(x.doubleData(), B, sliceLen, O, IsAny, dst);
+        keel::vmath::reduce_any_all_bno_f64(x.data<keel::f64>(), B, sliceLen, O, IsAny, dst);
         return;
     }
     if (x.type() == ValueType::LOGICAL) {
-        keel::vmath::reduce_any_all_bno_u8(x.logicalData(), B, sliceLen, O, IsAny, dst);
+        keel::vmath::reduce_any_all_bno_u8(x.logicalSpan().data(), B, sliceLen, O, IsAny, dst);
         return;
     }
     if (x.type() == ValueType::COMPLEX_SINGLE) {
-        keel::vmath::reduce_any_all_bno_c32(x.complexSingleData(), B, sliceLen, O, IsAny, dst);
+        keel::vmath::reduce_any_all_bno_c32(x.data<keel::c32>(), B, sliceLen, O, IsAny, dst);
         return;
     }
     if (x.type() == ValueType::COMPLEX) {
-        keel::vmath::reduce_any_all_bno_c64(x.complexData(), B, sliceLen, O, IsAny, dst);
+        keel::vmath::reduce_any_all_bno_c64(x.data<keel::c64>(), B, sliceLen, O, IsAny, dst);
         return;
     }
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     keel::vmath::reduce_any_all_bno_f64(xv.data(), B, sliceLen, O, IsAny, dst);
 }
 
@@ -54,7 +55,7 @@ Value logicalReduceImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
         return emptyReductionResult(x, dim, ValueType::LOGICAL, IsAny ? 0.0 : 1.0, mr);
     if (x.isScalar()) {
         if (x.isComplex()) {
-            const keel::c64 c = x.toComplex();
+            const keel::c64 c = coerce::toComplex(x);
             if (keel::is_nan(c.real()) || keel::is_nan(c.imag()))
                 return Value::logicalScalar(!IsAny, mr);
             return Value::logicalScalar(c.real() != 0.0 || c.imag() != 0.0, mr);
@@ -79,13 +80,13 @@ Value logicalReduceImpl(const Value &x, keel::i32 dim, keel::Allocator *mr)
         auto shape = outShapeForDimND(x, d, scratch.allocator());
         Value out = Value::matrixNDUninit(
             shape.data(), keel::as<keel::i32>(shape.size()), ValueType::LOGICAL, mr);
-        runLogicalBno<IsAny>(x, ext.B, ext.N, ext.O, out.logicalDataMut());
+        runLogicalBno<IsAny>(x, ext.B, ext.N, ext.O, out.logicalSpanMut().data());
         return out;
     }
 
     const auto outShape = outShapeForDim(x, d);
     Value out = createMatrixUninit(outShape, ValueType::LOGICAL, mr);
-    runLogicalBno<IsAny>(x, ext.B, ext.N, ext.O, out.logicalDataMut());
+    runLogicalBno<IsAny>(x, ext.B, ext.N, ext.O, out.logicalSpanMut().data());
     return out;
 }
 

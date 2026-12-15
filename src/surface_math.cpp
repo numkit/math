@@ -8,6 +8,7 @@
 
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/error.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 
@@ -17,7 +18,7 @@ Value wholeVec(keel::usize n, keel::Allocator *mr)
 {
     Value v = Value::matrix(1u, n, ValueType::DOUBLE, mr);
     if (n == 0u) return v;
-    keel::f64 *d = v.doubleDataMut();
+    keel::f64 *d = v.dataMut<keel::f64>();
     const keel::f64 step = 2.0 / keel::as<keel::f64>(n);
     keel::iota(d, d + n, 0.0);
     keel::for_each(d, n, [step](keel::f64 &x) { x *= step; });
@@ -28,7 +29,7 @@ Value centeredVec(keel::usize n, keel::Allocator *mr)
 {
     Value v = Value::matrix(1u, n, ValueType::DOUBLE, mr);
     if (n == 0u) return v;
-    keel::f64 *d = v.doubleDataMut();
+    keel::f64 *d = v.dataMut<keel::f64>();
     const keel::f64 start = keel::as<keel::f64>(
         (n % 2u == 0u) ? -keel::as<keel::i64>(n) : -keel::as<keel::i64>(n) + 1);
     const keel::f64 dn = keel::as<keel::f64>(n);
@@ -44,7 +45,7 @@ Value halfVec(keel::usize n, keel::Allocator *mr)
     const keel::usize m = even ? (n / 2u + 1u) : ((n + 1u) / 2u);
     const keel::f64 last = even ? 1.0 : (1.0 - 1.0 / keel::as<keel::f64>(n));
     Value v = Value::matrix(1u, m, ValueType::DOUBLE, mr);
-    keel::f64 *d = v.doubleDataMut();
+    keel::f64 *d = v.dataMut<keel::f64>();
     if (m == 1u) {
         d[0] = 0.0;
         return v;
@@ -57,7 +58,7 @@ Value halfVec(keel::usize n, keel::Allocator *mr)
 
 keel::MutMatRef<keel::f64> matView(Value &v, keel::usize r, keel::usize c) noexcept
 {
-    return keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(v.doubleDataMut(), r * c), r, c);
+    return keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(v.dataMut<keel::f64>(), r * c), r, c);
 }
 
 void writeSurfaceOuts(Surface3 &s, keel::MutArrayRef<Value> outs)
@@ -136,7 +137,7 @@ Surface3 cylinder(const Value &r, keel::usize n, keel::Allocator *mr)
     Value Y = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
     Value Z = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::linalg::cylinder_grid(r.viewDouble(scratch), n,
+    keel::linalg::cylinder_grid(coerce::viewDouble(r, scratch), n,
                                 matView(X, rows, cols), matView(Y, rows, cols), matView(Z, rows, cols));
     return {keel::move(X), keel::move(Y), keel::move(Z)};
 }
@@ -147,14 +148,14 @@ void cylinder(const Value &rOrN, const Value &nOpt, keel::MutArrayRef<Value> out
     Value r;
     if (rOrN.isUnset()) {
         r = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-        r.doubleDataMut()[0] = 1.0;
-        r.doubleDataMut()[1] = 1.0;
+        r.dataMut<keel::f64>()[0] = 1.0;
+        r.dataMut<keel::f64>()[1] = 1.0;
     } else if (rOrN.isScalar() && nOpt.isUnset()) {
         n = keel::as<keel::usize>(argcheck::expectedPositiveInteger(
             argcheck::expectedReal(rOrN, 1, "n", "cylinder"), 1, "n", "cylinder"));
         r = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-        r.doubleDataMut()[0] = 1.0;
-        r.doubleDataMut()[1] = 1.0;
+        r.dataMut<keel::f64>()[0] = 1.0;
+        r.dataMut<keel::f64>()[1] = 1.0;
     } else {
         r = rOrN;
         if (!nOpt.isUnset()) {
@@ -215,7 +216,7 @@ void freqspace(const Value &n, const Value &wholeOpt, keel::MutArrayRef<Value> o
         }
         argcheck::arrayDimReal(n, "freqspace");
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const auto dv = n.viewDouble(scratch);
+        const auto dv = coerce::viewDouble(n, scratch);
         nRows = argcheck::arrayDim(dv[0], "freqspace");
         nCols = argcheck::arrayDim(dv[1], "freqspace");
     } else {

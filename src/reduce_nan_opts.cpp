@@ -23,6 +23,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/coercions.hpp>
 
 #include "reduce_detail.hpp"
 
@@ -95,7 +96,7 @@ template <typename T, typename Op>
 void nanReduceAlongDim(const Value &x, keel::i32 redDim, T *dst)
 {
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     keel::vmath::reduce_bno_op<keel::f64, T>(
         xv.data(), ext.B, ext.N, ext.O, dst, keel::usize{32768u},
@@ -113,7 +114,7 @@ Value nanReduceAll(const Value &x, ValueType outType, keel::Allocator *mr)
             x, 0, outType, keel::IsSame<Op, MeanOp> ? keel::kNaN : Op::init, mr);
     if (x.isScalar() || x.dims().isVector()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
         const T res = keel::vmath::reduce_1d_op(
             xv.data(), xv.size(),
             []() noexcept { return NanAccDouble{Op::init, 0u}; },
@@ -143,7 +144,7 @@ Value nanReduceAlongDimImpl(const Value &x, keel::i32 dim, ValueType outType, ke
             }
             Value out = createMatrix({x.dims().rows(), x.dims().cols(), 0u}, outType, mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
             keel::transform(xv, [](keel::f64 v) { return toOutT<T>(v); },
                             keel::MutArrayRef<T>(out.dataMut<T>(), n));
             return out;
@@ -159,7 +160,7 @@ template <typename T, typename Op>
 Value nanReduceAllElementsScalar(const Value &x, ValueType outType, keel::Allocator *mr)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const T res = keel::vmath::reduce_1d_op(
         xv.data(), xv.size(),
         []() noexcept { return NanAccDouble{Op::init, 0u}; },
@@ -222,7 +223,7 @@ Value runComplexNanReduction(const Value &x, keel::i32 dim, ValueType outType, k
                              bool isAll = false)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+    const keel::ArrayRef<keel::c64> cxv = coerce::viewComplex(x, scratch);
 
     if (isAll || x.isScalar() || x.dims().isVector()) {
         const keel::c64 res = keel::vmath::reduce_1d_op(
@@ -238,7 +239,7 @@ Value runComplexNanReduction(const Value &x, keel::i32 dim, ValueType outType, k
     const auto ext = bnoExtentForDim(x.dims(), d);
     if (outType == ValueType::COMPLEX_SINGLE) {
         keel::vmath::reduce_bno_op<keel::c64, keel::c32>(
-            cxv.data(), ext.B, ext.N, ext.O, out.complexSingleDataMut(), keel::usize{32768u},
+            cxv.data(), ext.B, ext.N, ext.O, out.dataMut<keel::c32>(), keel::usize{32768u},
             []() noexcept { return CxNanAcc{Op::cInit(), 0u}; },
             [](CxNanAcc a, keel::c64 v) noexcept { return cxNanAccumStep<Op>(a, v); },
             [](CxNanAcc a) noexcept {
@@ -248,13 +249,13 @@ Value runComplexNanReduction(const Value &x, keel::i32 dim, ValueType outType, k
             reduce_detail::reductionWorkers());
     } else {
         keel::vmath::reduce_bno_op<keel::c64, keel::c64>(
-            cxv.data(), ext.B, ext.N, ext.O, out.complexDataMut(), keel::usize{32768u},
+            cxv.data(), ext.B, ext.N, ext.O, out.dataMut<keel::c64>(), keel::usize{32768u},
             []() noexcept { return CxNanAcc{Op::cInit(), 0u}; },
             [](CxNanAcc a, keel::c64 v) noexcept { return cxNanAccumStep<Op>(a, v); },
             [](CxNanAcc a) noexcept { return cxNanFinalize<Op>(a); },
             reduce_detail::reductionWorkers());
     }
-    return narrowComplex(keel::move(out), mr);
+    return coerce::narrowComplex(keel::move(out), mr);
 }
 
 struct ReductionFlags {

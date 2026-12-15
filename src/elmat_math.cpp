@@ -12,6 +12,7 @@
 #include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/tensor_ops.hpp>
 #include <numkit/value/subscripts.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 
@@ -187,8 +188,8 @@ Value circshift(const Value &x, keel::i64 kRow, keel::i64 kCol, keel::Allocator 
         keel::Array<keel::usize> pages(p, scratch.allocator());
         keel::iota(pages, keel::usize{0});
         keel::for_each(pages, [&](keel::usize pp) {
-            keel::linalg::circshift_2d_f64(x.doubleData() + pp * r * c,
-                                           out.doubleDataMut() + pp * r * c,
+            keel::linalg::circshift_2d_f64(x.data<keel::f64>() + pp * r * c,
+                                           out.dataMut<keel::f64>() + pp * r * c,
                                            r, c, kRow, kCol);
         });
         return out;
@@ -199,7 +200,7 @@ Value circshift(const Value &x, keel::i64 kRow, keel::i64 kCol, keel::Allocator 
     }
     const keel::usize r = dd.rows(), c = dd.cols();
     Value out = Value::matrix(r, c, ValueType::DOUBLE, mr);
-    keel::linalg::circshift_2d_f64(x.doubleData(), out.doubleDataMut(), r, c, kRow, kCol);
+    keel::linalg::circshift_2d_f64(x.data<keel::f64>(), out.dataMut<keel::f64>(), r, c, kRow, kCol);
     return out;
 }
 
@@ -229,8 +230,8 @@ Value circshift(const Value &x, keel::i64 k, keel::Allocator *mr)
         const keel::usize n = x.numel();
         Value out = Value::matrix(dd.rows(), dd.cols(), ValueType::DOUBLE, mr);
         const keel::usize sh = wrapShift(k, n);
-        keel::mem_copy(out.doubleDataMut(), x.doubleData(), n * sizeof(keel::f64));
-        if (sh != 0u) keel::rotate_right(keel::MutArrayRef<keel::f64>(out.doubleDataMut(), n), sh);
+        keel::mem_copy(out.dataMut<keel::f64>(), x.data<keel::f64>(), n * sizeof(keel::f64));
+        if (sh != 0u) keel::rotate_right(keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), n), sh);
         return out;
     }
     return circshift(x, k, 0, mr);
@@ -255,10 +256,10 @@ Value circshift(const Value &x, const Value &k, const Value &dim, keel::Allocato
             keel::Array<keel::i64> shifts(keel::as<keel::usize>(d), scratch.allocator());
             keel::fill(shifts, keel::i64{0});
             shifts[keel::as<keel::usize>(d - 1)] = kk;
-            return numkit::narrowComplex(
+            return numkit::coerce::narrowComplex(
                 circshiftND(x, keel::ArrayRef<keel::i64>(shifts.data(), keel::as<keel::usize>(d)), mr), mr);
         }
-        return numkit::narrowComplex(circshift(x, kk, mr), mr);
+        return numkit::coerce::narrowComplex(circshift(x, kk, mr), mr);
     }
     if (!dim.isUnset() && !dim.isEmpty()) {
         throw Error("circshift: shift must be a scalar when dimension is specified",
@@ -266,15 +267,15 @@ Value circshift(const Value &x, const Value &k, const Value &dim, keel::Allocato
     }
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> kv = k.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> kv = coerce::viewDouble(k, scratch);
     if (nk == 2u && x.dims().ndim() <= 3) {
-        return numkit::narrowComplex(
+        return numkit::coerce::narrowComplex(
             circshift(x, keel::as<keel::i64>(kv[0]), keel::as<keel::i64>(kv[1]), mr), mr);
     }
     keel::Array<keel::i64> shifts(nk, scratch.allocator());
     keel::transform(kv, [](keel::f64 v) { return keel::as<keel::i64>(v); },
                     keel::MutArrayRef<keel::i64>(shifts.data(), nk));
-    return numkit::narrowComplex(
+    return numkit::coerce::narrowComplex(
         circshiftND(x, keel::ArrayRef<keel::i64>(shifts.data(), nk), mr), mr);
 }
 

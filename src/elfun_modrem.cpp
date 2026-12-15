@@ -45,12 +45,12 @@ Value mod(const Value &a, const Value &b, keel::Allocator *mr)
             }
             if (!aScalar && bScalar) {
                 Value r = createLikeUninit(a, ValueType::DOUBLE, mr);
-                keel::vmath::mod_scalar(a.doubleData(), b.toScalar(), r.doubleDataMut(), a.numel());
+                keel::vmath::mod_scalar(a.data<keel::f64>(), b.toScalar(), r.dataMut<keel::f64>(), a.numel());
                 return r;
             }
             if (aScalar && !bScalar) {
                 Value r = createLikeUninit(b, ValueType::DOUBLE, mr);
-                keel::vmath::scalar_mod(a.toScalar(), b.doubleData(), r.doubleDataMut(), b.numel());
+                keel::vmath::scalar_mod(a.toScalar(), b.data<keel::f64>(), r.dataMut<keel::f64>(), b.numel());
                 return r;
             }
             return elfun_detail::dispatchRealBinarySameOrBroadcast(
@@ -72,14 +72,14 @@ Value mod(const Value &a, const Value &b, keel::Allocator *mr)
             (b.type() == ValueType::SINGLE || b.type() == ValueType::DOUBLE)) {
             if (a.type() == ValueType::SINGLE && b.isScalar()) {
                 Value r = createLikeUninit(a, ValueType::SINGLE, mr);
-                keel::vmath::mod_scalar(a.singleData(), keel::as<keel::f32>(b.toScalar()),
-                                        r.singleDataMut(), a.numel());
+                keel::vmath::mod_scalar(a.data<keel::f32>(), keel::as<keel::f32>(b.toScalar()),
+                                        r.dataMut<keel::f32>(), a.numel());
                 return r;
             }
             if (b.type() == ValueType::SINGLE && a.isScalar()) {
                 Value r = createLikeUninit(b, ValueType::SINGLE, mr);
-                keel::vmath::scalar_mod(keel::as<keel::f32>(a.toScalar()), b.singleData(),
-                                        r.singleDataMut(), b.numel());
+                keel::vmath::scalar_mod(keel::as<keel::f32>(a.toScalar()), b.data<keel::f32>(),
+                                        r.dataMut<keel::f32>(), b.numel());
                 return r;
             }
             if (a.type() == ValueType::SINGLE && b.type() == ValueType::SINGLE) {
@@ -115,12 +115,12 @@ Value rem(const Value &a, const Value &b, keel::Allocator *mr)
                 return Value::scalar(keel::fmod(a.toScalar(), b.toScalar()), mr);
             if (!aScalar && bScalar) {
                 Value r = createLikeUninit(a, ValueType::DOUBLE, mr);
-                keel::vmath::rem_scalar(a.doubleData(), b.toScalar(), r.doubleDataMut(), a.numel());
+                keel::vmath::rem_scalar(a.data<keel::f64>(), b.toScalar(), r.dataMut<keel::f64>(), a.numel());
                 return r;
             }
             if (aScalar && !bScalar) {
                 Value r = createLikeUninit(b, ValueType::DOUBLE, mr);
-                keel::vmath::scalar_rem(a.toScalar(), b.doubleData(), r.doubleDataMut(), b.numel());
+                keel::vmath::scalar_rem(a.toScalar(), b.data<keel::f64>(), r.dataMut<keel::f64>(), b.numel());
                 return r;
             }
             return elfun_detail::dispatchRealBinarySameOrBroadcast(
@@ -140,14 +140,14 @@ Value rem(const Value &a, const Value &b, keel::Allocator *mr)
             (b.type() == ValueType::SINGLE || b.type() == ValueType::DOUBLE)) {
             if (a.type() == ValueType::SINGLE && b.isScalar()) {
                 Value r = createLikeUninit(a, ValueType::SINGLE, mr);
-                keel::vmath::rem_scalar(a.singleData(), keel::as<keel::f32>(b.toScalar()),
-                                        r.singleDataMut(), a.numel());
+                keel::vmath::rem_scalar(a.data<keel::f32>(), keel::as<keel::f32>(b.toScalar()),
+                                        r.dataMut<keel::f32>(), a.numel());
                 return r;
             }
             if (b.type() == ValueType::SINGLE && a.isScalar()) {
                 Value r = createLikeUninit(b, ValueType::SINGLE, mr);
-                keel::vmath::scalar_rem(keel::as<keel::f32>(a.toScalar()), b.singleData(),
-                                        r.singleDataMut(), b.numel());
+                keel::vmath::scalar_rem(keel::as<keel::f32>(a.toScalar()), b.data<keel::f32>(),
+                                        r.dataMut<keel::f32>(), b.numel());
                 return r;
             }
             if (a.type() == ValueType::SINGLE && b.type() == ValueType::SINGLE) {

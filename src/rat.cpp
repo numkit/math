@@ -14,6 +14,7 @@
 #include <numkit/math.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 namespace {
@@ -62,7 +63,7 @@ Value rat(const Value &x, keel::f64 tol, keel::Allocator *mr)
         const keel::String cf = formatRatCf(x.toScalar(), tol, sa);
         return Value::fromString(cf.as_ref(), mr);
     }
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::usize n = xv.size();
     keel::Array<keel::String> rows(n, sa);
     keel::Array<keel::usize> rowIdx(n, sa);
@@ -73,7 +74,7 @@ Value rat(const Value &x, keel::f64 tol, keel::Allocator *mr)
         maxCols = keel::max(maxCols, rows[r].size());
     });
     Value out = Value::matrixUninit(n, maxCols, ValueType::CHAR, mr);
-    char *dst = out.charDataMut();
+    char *dst = out.dataMut<char>();
     keel::fill_n(dst, n * maxCols, ' ');
     keel::Array<keel::usize> colIdx(maxCols, sa);
     keel::iota(colIdx.as_mut_ref(), keel::usize{0});
@@ -104,10 +105,10 @@ void rat(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value> ou
     }
     Value num = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
     Value den = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
-    keel::f64 *nd = num.doubleDataMut();
-    keel::f64 *dd = den.doubleDataMut();
+    keel::f64 *nd = num.dataMut<keel::f64>();
+    keel::f64 *dd = den.dataMut<keel::f64>();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::usize n = xv.size();
     keel::Array<keel::usize> idx(n, scratch.allocator());
     keel::iota(idx.as_mut_ref(), keel::usize{0});
@@ -141,12 +142,12 @@ Value rats(const Value &x, keel::i32 len, keel::Allocator *mr)
         const keel::String field = formatRatsField(x.toScalar(), effLen, fw, sa);
         return Value::fromString(field.as_ref(), mr);
     }
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::usize n = xv.size();
     const keel::usize rows = x.dims().rows();
     const keel::usize cols = n / rows;
     Value out = Value::matrixUninit(rows, cols * fw, ValueType::CHAR, mr);
-    char *dst = out.charDataMut();
+    char *dst = out.dataMut<char>();
     keel::Array<keel::usize> elemIdx(n, sa);
     keel::iota(elemIdx.as_mut_ref(), keel::usize{0});
     keel::Array<keel::usize> charIdx(fw, sa);

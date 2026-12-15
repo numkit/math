@@ -59,7 +59,7 @@ Value rands(keel::ArrayRef<Value> opts, RngContext *rng, keel::Allocator *mr)
         n = 1u;
     }
     auto out = Value::matrix(m, n, ValueType::DOUBLE, mr);
-    keel::for_each(out.doubleDataMut(), m * n,
+    keel::for_each(out.dataMut<keel::f64>(), m * n,
                    [rng](keel::f64 &v) { v = keel::random::uniform_f64(*rng, -1.0, 1.0); });
     return out;
 }

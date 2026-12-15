@@ -100,10 +100,10 @@ template <typename T>
 inline const T *readTypedPtr(const Value &x)
 {
     if constexpr (keel::IsSame<T, keel::u8>) {
-        if (x.isLogical()) return x.logicalData();
+        if (x.isLogical()) return x.logicalSpan().data();
     }
     if constexpr (keel::IsSame<T, CharStorage>) {
-        if (x.isChar()) return reinterpret_cast<const T *>(x.charData());
+        if (x.isChar()) return reinterpret_cast<const T *>(x.data<char>());
     }
     return x.data<T>();
 }
@@ -112,10 +112,10 @@ template <typename T>
 inline T *writeTypedPtr(Value &out)
 {
     if constexpr (keel::IsSame<T, keel::u8>) {
-        if (out.isLogical()) return out.logicalDataMut();
+        if (out.isLogical()) return out.logicalSpanMut().data();
     }
     if constexpr (keel::IsSame<T, CharStorage>) {
-        if (out.isChar()) return reinterpret_cast<T *>(out.charDataMut());
+        if (out.isChar()) return reinterpret_cast<T *>(out.dataMut<char>());
     }
     return out.dataMut<T>();
 }
@@ -152,7 +152,7 @@ reduceMinMaxAlongDimT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
         Value out    = createMatrixUninit({x.dims().rows(), x.dims().cols(), 0u}, outType, mr);
         Value outIdx = createMatrixUninit({x.dims().rows(), x.dims().cols(), 0u}, ValueType::DOUBLE, mr);
         keel::copy_n(src, n, writeTypedPtr<T>(out));
-        keel::fill_n(outIdx.doubleDataMut(), n, 1.0);
+        keel::fill_n(outIdx.dataMut<keel::f64>(), n, 1.0);
         return keel::make_tuple(keel::move(out), keel::move(outIdx));
     }
     const keel::i32 redDim = (dim <= 0) ? firstNonSingletonDim(x) : dim;
@@ -160,7 +160,7 @@ reduceMinMaxAlongDimT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     keel::vmath::reduce_minmax_bno<T>(
         readTypedPtr<T>(x), ext.B, ext.N, ext.O, isMax, omitNan,
-        writeTypedPtr<T>(out), outIdx.doubleDataMut(), minMaxWorkers(), cmpMode);
+        writeTypedPtr<T>(out), outIdx.dataMut<keel::f64>(), minMaxWorkers(), cmpMode);
     return keel::make_tuple(keel::move(out), keel::move(outIdx));
 }
 
@@ -187,7 +187,7 @@ reduceMinMaxComplexT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
             Value out    = createMatrixUninit({x.dims().rows(), x.dims().cols(), 0u}, VT, mr);
             Value outIdx = createMatrixUninit({x.dims().rows(), x.dims().cols(), 0u}, ValueType::DOUBLE, mr);
             keel::copy_n(src, n, out.dataMut<C>());
-            keel::fill_n(outIdx.doubleDataMut(), n, 1.0);
+            keel::fill_n(outIdx.dataMut<keel::f64>(), n, 1.0);
             return keel::make_tuple(keel::move(out), keel::move(outIdx));
         }
         C best{};
@@ -200,7 +200,7 @@ reduceMinMaxComplexT(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     keel::vmath::reduce_minmax_complex_bno(
         src, ext.B, ext.N, ext.O, isMax, omitNan,
-        out.dataMut<C>(), outIdx.doubleDataMut(), cmpMode);
+        out.dataMut<C>(), outIdx.dataMut<keel::f64>(), cmpMode);
     return keel::make_tuple(keel::move(out), keel::move(outIdx));
 }
 

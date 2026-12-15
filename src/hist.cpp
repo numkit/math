@@ -95,7 +95,7 @@ void parsePairOrScalarBinSpec(const Value &v, keel::i32 argPos, const char *name
         xOut = yOut = chk(v.toScalar());
     } else if (v.numel() == 2u) {
         keel::f64 buf[2];
-        v.copyAsDouble(buf);
+        coerce::copyAsDouble(v, buf);
         xOut = chk(buf[0]);
         yOut = chk(buf[1]);
     } else {
@@ -130,7 +130,7 @@ keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &s
     if (edges.numel() < 2u)
         throw Error(keel::format("{}: edges must have length >= 2", fn),
                     0, 0, fn, "", keel::format("numkit:{}:shortEdges", fn));
-    const keel::ArrayRef<keel::f64> ev = edges.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> ev = coerce::viewDouble(edges, scratch);
     if (!stem::stats::is_nondecreasing(ev))
         throw Error(keel::format("{}: edges must be non-decreasing", fn),
                     0, 0, fn, "", keel::format("numkit:{}:badEdges", fn));
@@ -152,7 +152,7 @@ Value histcountsAutoEdges(const Value &x, const HistBinSpec &spec, keel::Allocat
 {
     argcheck::requireNumericOrLogical(x, "histcounts", "X", 1, argcheck::Attr::Real);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::Array<keel::f64> edges = stem::stats::hist_auto_edges(
         xv, toStemSpec(spec), scratch.allocator());
     return fromRow(edges.as_ref(), mr);
@@ -163,12 +163,12 @@ Value histcounts(const Value &x, const Value &edges, HistNorm norm, keel::Alloca
     argcheck::requireNumericOrLogical(x, "histcounts", "X", 1, argcheck::Attr::Real);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> ev = validateEdges(edges, scratch, "histcounts");
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::usize nBins = ev.size() - 1u;
     Value counts = Value::matrixUninit(1u, nBins, ValueType::DOUBLE, mr);
     keel::discard(stem::stats::histcounts_1d(
         xv, ev, toStemNorm(norm),
-        keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), {}));
+        keel::MutArrayRef<keel::f64>(counts.dataMut<keel::f64>(), nBins), {}));
     return counts;
 }
 
@@ -230,7 +230,7 @@ void histcounts(const Value &x, keel::ArrayRef<Value> opts,
     Value effEdges = haveEdges ? edgesVal : histcountsAutoEdges(x, spec, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::ArrayRef<keel::f64> ev = validateEdges(effEdges, scratch, "histcounts");
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     const keel::usize nBins = ev.size() - 1u;
 
     Value counts = Value::matrixUninit(1u, nBins, ValueType::DOUBLE, mr);
@@ -238,11 +238,11 @@ void histcounts(const Value &x, keel::ArrayRef<Value> opts,
     keel::MutArrayRef<keel::f64> binRef{};
     if (outs.size() >= 3u) {
         binOut = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
-        if (!x.isEmpty()) binRef = keel::MutArrayRef<keel::f64>(binOut.doubleDataMut(), x.numel());
+        if (!x.isEmpty()) binRef = keel::MutArrayRef<keel::f64>(binOut.dataMut<keel::f64>(), x.numel());
     }
     keel::discard(stem::stats::histcounts_1d(
         xv, ev, toStemNorm(norm),
-        keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), binRef));
+        keel::MutArrayRef<keel::f64>(counts.dataMut<keel::f64>(), nBins), binRef));
 
     outs[0] = keel::move(counts);
     if (outs.size() >= 2u) outs[1] = fromRow(ev, mr);
@@ -325,8 +325,8 @@ void histcounts2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto *sa = scratch.allocator();
-    const auto xv = x.viewDouble(scratch);
-    const auto yv = y.viewDouble(scratch);
+    const auto xv = coerce::viewDouble(x, scratch);
+    const auto yv = coerce::viewDouble(y, scratch);
     keel::Array<keel::f64> autoX(sa), autoY(sa);
     if (!haveXEdges || !haveYEdges) {
         keel::discard(stem::stats::histcounts2_auto_edges(xv, yv, spec, autoX, autoY, sa));
@@ -340,15 +340,15 @@ void histcounts2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     keel::MutArrayRef<keel::f64> bxRef{}, byRef{};
     if (outs.size() >= 4u) {
         bxVal = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
-        if (!x.isEmpty()) bxRef = keel::MutArrayRef<keel::f64>(bxVal.doubleDataMut(), x.numel());
+        if (!x.isEmpty()) bxRef = keel::MutArrayRef<keel::f64>(bxVal.dataMut<keel::f64>(), x.numel());
     }
     if (outs.size() >= 5u) {
         byVal = y.isEmpty() ? Value::like(y, ValueType::DOUBLE, mr) : Value::likeUninit(y, ValueType::DOUBLE, mr);
-        if (!y.isEmpty()) byRef = keel::MutArrayRef<keel::f64>(byVal.doubleDataMut(), y.numel());
+        if (!y.isEmpty()) byRef = keel::MutArrayRef<keel::f64>(byVal.dataMut<keel::f64>(), y.numel());
     }
     keel::discard(stem::stats::histcounts2_2d(
         xv, yv, xe, ye, toStemNorm(norm),
-        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nx * ny), nx, ny),
+        keel::MutMatRef<keel::f64>(keel::MutArrayRef<keel::f64>(counts.dataMut<keel::f64>(), nx * ny), nx, ny),
         bxRef, byRef));
 
     outs[0] = keel::move(counts);
@@ -387,13 +387,13 @@ void histc(const Value &x, const Value &edges, const Value &dimVal,
     keel::MutArrayRef<keel::f64> binRef{};
     if (outs.size() >= 2u) {
         binOut = x.isEmpty() ? Value::like(x, ValueType::DOUBLE, mr) : Value::likeUninit(x, ValueType::DOUBLE, mr);
-        if (!x.isEmpty()) binRef = keel::MutArrayRef<keel::f64>(binOut.doubleDataMut(), x.numel());
+        if (!x.isEmpty()) binRef = keel::MutArrayRef<keel::f64>(binOut.dataMut<keel::f64>(), x.numel());
     }
     if (!x.isEmpty()) {
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
         keel::discard(stem::stats::histc_strided(
             xv, ev, outer, dimLen, inner,
-            keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), counts.numel()), binRef));
+            keel::MutArrayRef<keel::f64>(counts.dataMut<keel::f64>(), counts.numel()), binRef));
     }
     outs[0] = keel::move(counts);
     if (outs.size() >= 2u) outs[1] = keel::move(binOut);
@@ -446,7 +446,7 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
     if (opts.size() >= 4u && !opts[3].isEmpty())
         wantSparse = (argcheck::expectedReal(opts[3], 6, "issparse", "accumarray") != 0.0);
 
-    const keel::MatRef<keel::f64> subsRef(keel::ArrayRef<keel::f64>(subs.doubleData(), n * d), n, d);
+    const keel::MatRef<keel::f64> subsRef(keel::ArrayRef<keel::f64>(subs.data<keel::f64>(), n * d), n, d);
     keel::Array<keel::usize> shape(sa);
     const auto sErr = stem::stats::accum_resolve_shape(subsRef, userShape.as_ref(), shape);
     if (sErr != stem::stats::AccumError::Ok) detail::mdThrowAccumErr(sErr);
@@ -472,10 +472,10 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
         Value out = detail::mdAllocAccumOutput(shape.data(), shape.size(), ValueType::COMPLEX, mr);
         if (out.numel() == 0u) return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
         const keel::c64 scalarC = valIsScalar ? valsIn.toComplexScalar() : keel::c64(0.0, 0.0);
-        const keel::ArrayRef<keel::c64> cArr = valIsScalar ? keel::ArrayRef<keel::c64>{} : valsIn.viewComplex(scratch);
+        const keel::ArrayRef<keel::c64> cArr = valIsScalar ? keel::ArrayRef<keel::c64>{} : coerce::viewComplex(valsIn, scratch);
         const auto rErr = stem::stats::accumarray_c64(
             subsRef, cArr, valIsScalar, scalarC, shape.as_ref(), op, keel::c64(fillVal, 0.0),
-            keel::MutArrayRef<keel::c64>(out.complexDataMut(), out.numel()), sa);
+            keel::MutArrayRef<keel::c64>(out.dataMut<keel::c64>(), out.numel()), sa);
         if (rErr != stem::stats::AccumError::Ok) detail::mdThrowAccumErr(rErr);
         return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
@@ -484,10 +484,10 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
     if (out.numel() == 0u) return out;
     const Value valsD = numkit::toDoubleArray(valsIn, mr);
     const keel::f64 scalarV = valIsScalar ? valsD.toScalar() : 0.0;
-    const keel::ArrayRef<keel::f64> vArr = valIsScalar ? keel::ArrayRef<keel::f64>{} : valsD.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> vArr = valIsScalar ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(valsD, scratch);
     const auto rErr = stem::stats::accumarray_f64(
         subsRef, vArr, valIsScalar, scalarV, shape.as_ref(), op, fillVal,
-        keel::MutArrayRef<keel::f64>(out.doubleDataMut(), out.numel()), sa);
+        keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel()), sa);
     if (rErr != stem::stats::AccumError::Ok) detail::mdThrowAccumErr(rErr);
 
     const ValueType vt = valsIn.type();

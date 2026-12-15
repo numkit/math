@@ -59,11 +59,11 @@ bool tryRunRealCumOpts(const Value &x, keel::i32 effDim, keel::vmath::CumScanOp 
     out = allocCumOut(x, vt, mr, fn);
     const auto ext = bnoExtentForDim(x.dims(), d);
     if (vt == ValueType::SINGLE) {
-        keel::vmath::cumscan_bno_f32(op, x.singleData(), ext.B, ext.N, ext.O, reverse, omitNan,
-                                     out.singleDataMut());
+        keel::vmath::cumscan_bno_f32(op, x.data<keel::f32>(), ext.B, ext.N, ext.O, reverse, omitNan,
+                                     out.dataMut<keel::f32>());
     } else {
-        keel::vmath::cumscan_bno_f64(op, x.doubleData(), ext.B, ext.N, ext.O, reverse, omitNan,
-                                     out.doubleDataMut());
+        keel::vmath::cumscan_bno_f64(op, x.data<keel::f64>(), ext.B, ext.N, ext.O, reverse, omitNan,
+                                     out.dataMut<keel::f64>());
     }
     return true;
 }
@@ -122,19 +122,19 @@ void propagateNanFromSrc(Value &out, const Value &src, keel::i32 dim1Based)
 
     if (out.type() == ValueType::COMPLEX_SINGLE && src.type() == ValueType::COMPLEX_SINGLE) {
         keel::vmath::cum_propagate_nan_bno_c32(
-            src.complexSingleData(), ext.B, ext.N, ext.O, out.complexSingleDataMut());
+            src.data<keel::c32>(), ext.B, ext.N, ext.O, out.dataMut<keel::c32>());
         return;
     }
     if (out.type() == ValueType::COMPLEX && src.type() == ValueType::COMPLEX) {
         keel::vmath::cum_propagate_nan_bno_c64(
-            src.complexData(), ext.B, ext.N, ext.O, out.complexDataMut());
+            src.data<keel::c64>(), ext.B, ext.N, ext.O, out.dataMut<keel::c64>());
         return;
     }
     if (out.type() != ValueType::DOUBLE) return;
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> sv = src.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> sv = coerce::viewDouble(src, scratch);
     keel::vmath::cum_propagate_nan_bno_f64(
-        sv.data(), ext.B, ext.N, ext.O, out.doubleDataMut());
+        sv.data(), ext.B, ext.N, ext.O, out.dataMut<keel::f64>());
 }
 
 template <bool IsMax>
@@ -145,7 +145,7 @@ Value computeCumExtremaIndices(const Value &x, keel::i32 effDim, bool reverse,
         return Value::forDims(x.dims(), ValueType::DOUBLE, mr);
 
     Value idx = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
-    keel::f64 *id = idx.doubleDataMut();
+    keel::f64 *id = idx.dataMut<keel::f64>();
     if (effDim > x.dims().ndim()) {
         keel::fill_n(id, x.numel(), 1.0);
         return idx;
@@ -154,12 +154,12 @@ Value computeCumExtremaIndices(const Value &x, keel::i32 effDim, bool reverse,
     const auto ext = bnoExtentForDim(x.dims(), effDim);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (x.isComplex()) {
-        const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+        const keel::ArrayRef<keel::c64> cxv = coerce::viewComplex(x, scratch);
         keel::vmath::cum_extrema_indices_bno_c64(
             cxv.data(), ext.B, ext.N, ext.O, IsMax, reverse, includeNan, id);
         return idx;
     }
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
     keel::vmath::cum_extrema_indices_bno_f64(
         xv.data(), ext.B, ext.N, ext.O, IsMax, reverse, includeNan, id);
     return idx;
@@ -191,7 +191,7 @@ void cumExtremaOptsImpl(const Value &x, keel::ArrayRef<Value> opts,
     if (includeNan) propagateNanFromSrc(out, src, effDim);
     if (reverse) out = flipAlongDim(out, effDim, mr);
 
-    out = narrowComplex(keel::move(out), mr);
+    out = coerce::narrowComplex(keel::move(out), mr);
     if (!outs.empty()) outs[0] = keel::move(out);
     if (outs.size() > 1u)
         outs[1] = computeCumExtremaIndices<IsMax>(x, effectiveCumDim(x, dim), reverse, includeNan, mr);
@@ -240,7 +240,7 @@ Value cumScanOptsImpl(const Value &x, keel::ArrayRef<Value> opts, bool isProd,
     if (reverse) src = flipAlongDim(src, effDim, mr);
     Value out = isProd ? cumprod(src, effDim, mr) : cumsum(src, effDim, mr);
     if (reverse) out = flipAlongDim(out, effDim, mr);
-    return narrowComplex(keel::move(out), mr);
+    return coerce::narrowComplex(keel::move(out), mr);
 }
 
 } // namespace

@@ -62,14 +62,14 @@ void buildNdgridOutsStep(keel::usize m, keel::usize D, keel::usize outCount,
 Value linspace(keel::f64 a, keel::f64 b, keel::usize n, keel::Allocator *mr)
 {
     auto r = Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    keel::vmath::linspace_f64(a, b, n, r.doubleDataMut());
+    keel::vmath::linspace_f64(a, b, n, r.dataMut<keel::f64>());
     return r;
 }
 
 Value logspace(keel::f64 a, keel::f64 b, keel::usize n, keel::Allocator *mr)
 {
     auto r = Value::matrixUninit(1u, n, ValueType::DOUBLE, mr);
-    keel::vmath::logspace_pi_f64(a, b, n, r.doubleDataMut(), false);
+    keel::vmath::logspace_pi_f64(a, b, n, r.dataMut<keel::f64>(), false);
     return r;
 }
 
@@ -85,7 +85,7 @@ Value linspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator
         ? argcheck::floorLength(n, 3u, "n", "linspace") : 100u;
     if (d1.isComplex() || d2.isComplex()) {
         auto r = Value::matrixUninit(1u, count, ValueType::COMPLEX, mr);
-        keel::vmath::linspace_c64(d1.toComplex(), d2.toComplex(), count, r.complexDataMut());
+        keel::vmath::linspace_c64(coerce::toComplex(d1), coerce::toComplex(d2), count, r.dataMut<keel::c64>());
         return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
     }
     return numkit::narrowDoubleToSingleIf(
@@ -105,11 +105,11 @@ Value logspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator
         ? argcheck::floorLength(n, 3u, "n", "logspace") : 50u;
     if (d1.isComplex() || d2.isComplex()) {
         auto r = Value::matrixUninit(1u, count, ValueType::COMPLEX, mr);
-        keel::vmath::logspace_pi_c64(d1.toComplex(), d2.toComplex(), count, r.complexDataMut(), wantSingle);
+        keel::vmath::logspace_pi_c64(coerce::toComplex(d1), coerce::toComplex(d2), count, r.dataMut<keel::c64>(), wantSingle);
         return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
     }
     auto r = Value::matrixUninit(1u, count, ValueType::DOUBLE, mr);
-    keel::vmath::logspace_pi_f64(d1.toScalar(), d2.toScalar(), count, r.doubleDataMut(), wantSingle);
+    keel::vmath::logspace_pi_f64(d1.toScalar(), d2.toScalar(), count, r.dataMut<keel::f64>(), wantSingle);
     return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
 }
 

@@ -19,6 +19,7 @@
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math::reduce_detail {
 
@@ -106,7 +107,7 @@ void typedReduceAlongDim(const Value &x, keel::i32 redDim, T *dst,
                          Init init, AccumOp accumOp, Finalize finalize)
 {
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(x, scratch);
     const auto ext = bnoExtentForDim(x.dims(), redDim);
     keel::vmath::reduce_bno_op<keel::f64, T>(
         xv.data(), ext.B, ext.N, ext.O, dst, keel::usize{65536u},
@@ -124,7 +125,7 @@ Value reduceTypedAll(const Value &x, ValueType outType, keel::Allocator *mr,
         return emptyReductionResult(x, 0, outType, keel::as<keel::f64>(init), mr);
     if (x.isScalar() || x.dims().isVector()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(x, scratch);
         const T res = keel::vmath::reduce_1d_op(
             xv.data(), xv.size(),
             [init]() noexcept { return keel::as<keel::f64>(init); },
@@ -154,7 +155,7 @@ Value reduceTypedAlongDim(const Value &x, keel::i32 dim, ValueType outType, keel
             Value out = createMatrix({x.dims().rows(), x.dims().cols(), 0u}, outType, mr);
             T *dst = out.dataMut<T>();
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+            const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(x, scratch);
             for (keel::usize i = 0u; i < n; ++i)
                 dst[i] = toOutT<T>(xv[i]);
             return out;
@@ -200,7 +201,7 @@ Value reduceAllElementsScalar(const Value &x, ValueType outType, keel::Allocator
                               Init init, AccumOp accumOp, Finalize finalize)
 {
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = numkit::coerce::viewDouble(x, scratch);
     const T res = keel::vmath::reduce_1d_op(
         xv.data(), xv.size(),
         [init]() noexcept { return keel::as<keel::f64>(init); },
@@ -240,7 +241,7 @@ void complexReduceAlongDimT(const Value &x, keel::i32 redDim, OutC *dst,
     };
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         keel::vmath::reduce_bno_op<keel::c32, OutC>(
-            x.complexSingleData(), ext.B, ext.N, ext.O, dst, keel::usize{32768u},
+            x.data<keel::c32>(), ext.B, ext.N, ext.O, dst, keel::usize{32768u},
             [init]() noexcept { return init; },
             [accumOp](keel::c64 acc, keel::c32 v) noexcept {
                 return accumOp(acc, keel::c64(keel::as<keel::f64>(v.real()),
@@ -253,7 +254,7 @@ void complexReduceAlongDimT(const Value &x, keel::i32 redDim, OutC *dst,
         return;
     }
     keel::ArenaTemp scratch = keel::get_scratch();
-    const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+    const keel::ArrayRef<keel::c64> cxv = numkit::coerce::viewComplex(x, scratch);
     keel::vmath::reduce_bno_op<keel::c64, OutC>(
         cxv.data(), ext.B, ext.N, ext.O, dst, keel::usize{32768u},
         [init]() noexcept { return init; },
@@ -272,7 +273,7 @@ Value reduceComplexAll(const Value &x, ValueType outType, keel::Allocator *mr,
         return emptyReductionResult(x, 0, outType, init.real(), mr);
     if (x.isScalar() || x.dims().isVector()) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+        const keel::ArrayRef<keel::c64> cxv = numkit::coerce::viewComplex(x, scratch);
         const keel::c64 res = keel::vmath::reduce_1d_op(
             cxv.data(), cxv.size(),
             [init]() noexcept { return init; },
@@ -282,9 +283,9 @@ Value reduceComplexAll(const Value &x, ValueType outType, keel::Allocator *mr,
     const keel::i32 redDim = firstNonSingletonDim(x);
     Value out = allocComplexReduceOutput(x, redDim, outType, mr);
     if (outType == ValueType::COMPLEX_SINGLE)
-        complexReduceAlongDimT(x, redDim, out.complexSingleDataMut(), init, accumOp, finalize);
+        complexReduceAlongDimT(x, redDim, out.dataMut<keel::c32>(), init, accumOp, finalize);
     else
-        complexReduceAlongDimT(x, redDim, out.complexDataMut(), init, accumOp, finalize);
+        complexReduceAlongDimT(x, redDim, out.dataMut<keel::c64>(), init, accumOp, finalize);
     return out;
 }
 
@@ -301,14 +302,14 @@ Value reduceComplexAlongDim(const Value &x, keel::i32 dim, ValueType outType, ke
                 return makeComplexOutScalar(x.toComplexScalar(), outType, mr);
             Value out = createMatrix({x.dims().rows(), x.dims().cols(), 0u}, outType, mr);
             keel::ArenaTemp scratch = keel::get_scratch(mr);
-            const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+            const keel::ArrayRef<keel::c64> cxv = numkit::coerce::viewComplex(x, scratch);
             if (outType == ValueType::COMPLEX_SINGLE) {
-                keel::c32 *dst = out.complexSingleDataMut();
+                keel::c32 *dst = out.dataMut<keel::c32>();
                 for (keel::usize i = 0u; i < n; ++i)
                     dst[i] = keel::c32(keel::as<keel::f32>(cxv[i].real()),
                                        keel::as<keel::f32>(cxv[i].imag()));
             } else {
-                keel::copy_n(cxv.data(), n, out.complexDataMut());
+                keel::copy_n(cxv.data(), n, out.dataMut<keel::c64>());
             }
             return out;
         }
@@ -316,9 +317,9 @@ Value reduceComplexAlongDim(const Value &x, keel::i32 dim, ValueType outType, ke
     }
     Value out = allocComplexReduceOutput(x, dim, outType, mr);
     if (outType == ValueType::COMPLEX_SINGLE)
-        complexReduceAlongDimT(x, dim, out.complexSingleDataMut(), init, accumOp, finalize);
+        complexReduceAlongDimT(x, dim, out.dataMut<keel::c32>(), init, accumOp, finalize);
     else
-        complexReduceAlongDimT(x, dim, out.complexDataMut(), init, accumOp, finalize);
+        complexReduceAlongDimT(x, dim, out.dataMut<keel::c64>(), init, accumOp, finalize);
     return out;
 }
 
@@ -329,7 +330,7 @@ Value runComplexReduction(const Value &x, keel::i32 dim, ValueType outType,
     Value r = Value();
     if (isAll) {
         keel::ArenaTemp scratch = keel::get_scratch(mr);
-        const keel::ArrayRef<keel::c64> cxv = x.viewComplex(scratch);
+        const keel::ArrayRef<keel::c64> cxv = numkit::coerce::viewComplex(x, scratch);
         const keel::c64 res = keel::vmath::reduce_1d_op(
             cxv.data(), cxv.size(),
             []() noexcept { return Op::cInit(); },
@@ -340,7 +341,7 @@ Value runComplexReduction(const Value &x, keel::i32 dim, ValueType outType,
     } else {
         r = reduceComplexAll(x, outType, mr, Op::cInit(), Op::cAccum, Op::cFinalize);
     }
-    return narrowComplex(keel::move(r), mr);
+    return numkit::coerce::narrowComplex(keel::move(r), mr);
 }
 
 template <typename Op, typename T>
@@ -367,18 +368,18 @@ inline Value tryFastSumMeanDispatch(const Value &x, keel::i32 dim, ValueType out
             if (omitNan && vt != ValueType::LOGICAL) {
                 keel::vmath::SumCount64 sc{0.0, 0u};
                 if (vt == ValueType::DOUBLE)
-                    sc = keel::vmath::nan_sum_count_f64_parallel(x.doubleData(), n, workers);
+                    sc = keel::vmath::nan_sum_count_f64_parallel(x.data<keel::f64>(), n, workers);
                 else
-                    sc = keel::vmath::nan_sum_count_f32_as_f64_parallel(x.singleData(), n, workers);
+                    sc = keel::vmath::nan_sum_count_f32_as_f64_parallel(x.data<keel::f32>(), n, workers);
                 totalSum = sc.sum;
                 validCount = sc.count;
             } else {
                 if (vt == ValueType::DOUBLE)
-                    totalSum = keel::vmath::sum_f64_parallel(x.doubleData(), n, workers);
+                    totalSum = keel::vmath::sum_f64_parallel(x.data<keel::f64>(), n, workers);
                 else if (vt == ValueType::SINGLE)
-                    totalSum = keel::vmath::sum_f32_as_f64_parallel(x.singleData(), n, false, workers);
+                    totalSum = keel::vmath::sum_f32_as_f64_parallel(x.data<keel::f32>(), n, false, workers);
                 else {
-                    const keel::u8 *lp = x.logicalData();
+                    const keel::u8 *lp = x.logicalSpan().data();
                     keel::usize cnt = 0u;
                     for (keel::usize i = 0u; i < n; ++i)
                         cnt += keel::as<keel::usize>(lp[i] != 0u);
@@ -400,20 +401,20 @@ inline Value tryFastSumMeanDispatch(const Value &x, keel::i32 dim, ValueType out
                 keel::f64 *dst64 = nullptr;
                 keel::MutArrayRef<keel::f64> buf;
                 if constexpr (keel::IsSame<T, keel::f64>) {
-                    dst64 = out.doubleDataMut();
+                    dst64 = out.dataMut<keel::f64>();
                 } else {
                     buf = scratch.alloc_slice<keel::f64>(ext.B * ext.O);
                     dst64 = buf.data();
                 }
                 if (vt == ValueType::DOUBLE) {
                     keel::vmath::reduce_sum_mean_bno_f64(
-                        x.doubleData(), ext.B, ext.N, ext.O, isMean, omitNan, dst64, workers);
+                        x.data<keel::f64>(), ext.B, ext.N, ext.O, isMean, omitNan, dst64, workers);
                 } else if (vt == ValueType::SINGLE) {
                     keel::vmath::reduce_sum_mean_bno_f32_to_f64(
-                        x.singleData(), ext.B, ext.N, ext.O, isMean, omitNan, dst64, workers);
+                        x.data<keel::f32>(), ext.B, ext.N, ext.O, isMean, omitNan, dst64, workers);
                 } else {
                     keel::vmath::reduce_sum_mean_bno_u8_to_f64(
-                        x.logicalData(), ext.B, ext.N, ext.O, isMean, dst64, workers);
+                        x.logicalSpan().data(), ext.B, ext.N, ext.O, isMean, dst64, workers);
                 }
                 if constexpr (!keel::IsSame<T, keel::f64>) {
                     T *outPtr = out.dataMut<T>();

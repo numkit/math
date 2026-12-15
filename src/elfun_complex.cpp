@@ -39,14 +39,14 @@ Value real(const Value &x, Value *hint, keel::Allocator *mr)
         const keel::usize n = r.numel();
         if (n == 0u)
             return r;
-        keel::vmath::real<keel::c32>(x.complexSingleData(), r.singleDataMut(), n);
+        keel::vmath::real<keel::c32>(x.data<keel::c32>(), r.dataMut<keel::f32>(), n);
         return r;
     }
     if (x.isScalar())
-        return Value::scalar(x.toComplex().real(), mr);
+        return Value::scalar(coerce::toComplex(x).real(), mr);
     auto r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
     if (r.numel() > 0u)
-        keel::vmath::real<keel::c64>(x.complexData(), r.doubleDataMut(), r.numel());
+        keel::vmath::real<keel::c64>(x.data<keel::c64>(), r.dataMut<keel::f64>(), r.numel());
     return r;
 }
 
@@ -66,14 +66,14 @@ Value imag(const Value &x, Value *hint, keel::Allocator *mr)
         const keel::usize n = r.numel();
         if (n == 0u)
             return r;
-        keel::vmath::imag<keel::c32>(x.complexSingleData(), r.singleDataMut(), n);
+        keel::vmath::imag<keel::c32>(x.data<keel::c32>(), r.dataMut<keel::f32>(), n);
         return r;
     }
     if (x.isScalar())
-        return Value::scalar(x.toComplex().imag(), mr);
+        return Value::scalar(coerce::toComplex(x).imag(), mr);
     auto r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
     if (r.numel() > 0u)
-        keel::vmath::imag<keel::c64>(x.complexData(), r.doubleDataMut(), r.numel());
+        keel::vmath::imag<keel::c64>(x.data<keel::c64>(), r.dataMut<keel::f64>(), r.numel());
     return r;
 }
 
@@ -98,24 +98,24 @@ Value angle(const Value &x, Value *hint, keel::Allocator *mr)
             const keel::usize n = r.numel();
             if (n == 0u)
                 return r;
-            keel::vmath::arg<keel::c32>(x.complexSingleData(), r.singleDataMut(), n);
+            keel::vmath::arg<keel::c32>(x.data<keel::c32>(), r.dataMut<keel::f32>(), n);
             return r;
         }
         if (x.isScalar())
-            return Value::scalar(keel::arg(x.toComplex()), mr);
+            return Value::scalar(keel::arg(coerce::toComplex(x)), mr);
         auto r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
         if (r.numel() > 0u)
-            keel::vmath::arg<keel::c64>(x.complexData(), r.doubleDataMut(), r.numel());
+            keel::vmath::arg<keel::c64>(x.data<keel::c64>(), r.dataMut<keel::f64>(), r.numel());
         return r;
     }
     if (x.type() == ValueType::SINGLE) {
         auto r = elfun_detail::allocOrSteal(x, ValueType::SINGLE, hint, mr);
-        keel::vmath::atan2_zero_num_f32(x.singleData(), r.singleDataMut(), r.numel());
+        keel::vmath::atan2_zero_num_f32(x.data<keel::f32>(), r.dataMut<keel::f32>(), r.numel());
         return r;
     }
     if (x.type() == ValueType::DOUBLE && !x.isScalar()) {
         auto r = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, hint, mr);
-        keel::vmath::atan2_zero_num_f64(x.doubleData(), r.doubleDataMut(), r.numel());
+        keel::vmath::atan2_zero_num_f64(x.data<keel::f64>(), r.dataMut<keel::f64>(), r.numel());
         return r;
     }
     return unaryDouble(x, [](keel::f64 v) { return keel::atan2(0.0, v); }, mr);
@@ -139,19 +139,19 @@ Value complex(const Value &re, keel::Allocator *mr)
             return createLike(re, ValueType::COMPLEX_SINGLE, mr);
         auto r = createLikeUninit(re, ValueType::COMPLEX_SINGLE, mr);
         keel::vmath::pack_complex_strided<keel::f32>(
-            re.singleData(), 1u, nullptr, 0u, r.complexSingleDataMut(), n);
+            re.data<keel::f32>(), 1u, nullptr, 0u, r.dataMut<keel::c32>(), n);
         return r;
     }
     if (n == 0u)
         return createLike(re, ValueType::COMPLEX, mr);
     auto r = createLikeUninit(re, ValueType::COMPLEX, mr);
-    keel::c64 *dst = r.complexDataMut();
+    keel::c64 *dst = r.dataMut<keel::c64>();
     if (re.type() == ValueType::DOUBLE) {
         keel::vmath::pack_complex_strided<keel::f64>(
-            re.doubleData(), 1u, nullptr, 0u, dst, n);
+            re.data<keel::f64>(), 1u, nullptr, 0u, dst, n);
         return r;
     }
-    re.copyAsComplex({dst, n});
+    coerce::copyAsComplex(re, {dst, n});
     return r;
 }
 
@@ -181,21 +181,21 @@ Value complex(const Value &re, const Value &im, keel::Allocator *mr)
         if (n == 0u)
             return createLike(shape, ValueType::COMPLEX_SINGLE, mr);
         auto r = createLikeUninit(shape, ValueType::COMPLEX_SINGLE, mr);
-        keel::c32 *dst = r.complexSingleDataMut();
+        keel::c32 *dst = r.dataMut<keel::c32>();
         const keel::f32 reS = reSc ? keel::as<keel::f32>(re.toScalar()) : 0.0f;
         const keel::f32 imS = imSc ? keel::as<keel::f32>(im.toScalar()) : 0.0f;
         if ((re.type() == ValueType::SINGLE || reSc) && (im.type() == ValueType::SINGLE || imSc)) {
             keel::vmath::pack_complex_strided<keel::f32>(
-                reSc ? &reS : re.singleData(), reSc ? 0u : 1u,
-                imSc ? &imS : im.singleData(), imSc ? 0u : 1u,
+                reSc ? &reS : re.data<keel::f32>(), reSc ? 0u : 1u,
+                imSc ? &imS : im.data<keel::f32>(), imSc ? 0u : 1u,
                 dst, n);
             return r;
         }
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const keel::f64 reS64 = reSc ? re.toScalar() : 0.0;
         const keel::f64 imS64 = imSc ? im.toScalar() : 0.0;
-        const keel::ArrayRef<keel::f64> rev = reSc ? keel::ArrayRef<keel::f64>{} : re.viewDouble(scratch);
-        const keel::ArrayRef<keel::f64> imv = imSc ? keel::ArrayRef<keel::f64>{} : im.viewDouble(scratch);
+        const keel::ArrayRef<keel::f64> rev = reSc ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(re, scratch);
+        const keel::ArrayRef<keel::f64> imv = imSc ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(im, scratch);
         keel::vmath::pack_complex_f64_to_c32(
             reSc ? &reS64 : rev.data(), reSc ? 0u : 1u,
             imSc ? &imS64 : imv.data(), imSc ? 0u : 1u,
@@ -205,19 +205,19 @@ Value complex(const Value &re, const Value &im, keel::Allocator *mr)
     if (n == 0u)
         return createLike(shape, ValueType::COMPLEX, mr);
     auto r = createLikeUninit(shape, ValueType::COMPLEX, mr);
-    keel::c64 *dst = r.complexDataMut();
+    keel::c64 *dst = r.dataMut<keel::c64>();
     const keel::f64 reS = reSc ? re.toScalar() : 0.0;
     const keel::f64 imS = imSc ? im.toScalar() : 0.0;
     if ((re.type() == ValueType::DOUBLE || reSc) && (im.type() == ValueType::DOUBLE || imSc)) {
         keel::vmath::pack_complex_strided<keel::f64>(
-            reSc ? &reS : re.doubleData(), reSc ? 0u : 1u,
-            imSc ? &imS : im.doubleData(), imSc ? 0u : 1u,
+            reSc ? &reS : re.data<keel::f64>(), reSc ? 0u : 1u,
+            imSc ? &imS : im.data<keel::f64>(), imSc ? 0u : 1u,
             dst, n);
         return r;
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> rev = reSc ? keel::ArrayRef<keel::f64>{} : re.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> imv = imSc ? keel::ArrayRef<keel::f64>{} : im.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> rev = reSc ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(re, scratch);
+    const keel::ArrayRef<keel::f64> imv = imSc ? keel::ArrayRef<keel::f64>{} : coerce::viewDouble(im, scratch);
     keel::vmath::pack_complex_strided<keel::f64>(
         reSc ? &reS : rev.data(), reSc ? 0u : 1u,
         imSc ? &imS : imv.data(), imSc ? 0u : 1u,
@@ -238,10 +238,10 @@ Value cplxpair(const Value &x, keel::f64 tol, keel::i32 dim, keel::Allocator *mr
     const keel::i32 d = resolveDim(x, dim, "cplxpair");
     const auto ext = bnoExtentForDim(x.dims(), d);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const auto cxIn = x.viewComplex(scratch);
+    const auto cxIn = coerce::viewComplex(x, scratch);
     Value out = createLikeUninit(x, ValueType::COMPLEX, mr);
     if (!keel::vmath::cplxpair_bno_c64(
-            cxIn.data(), ext.B, ext.N, ext.O, tol, out.complexDataMut(), scratch.allocator())) {
+            cxIn.data(), ext.B, ext.N, ext.O, tol, out.dataMut<keel::c64>(), scratch.allocator())) {
         throw Error("cplxpair: complex numbers could not be paired into complex conjugate pairs",
                     0, 0, "cplxpair", "", "numkit:cplxpair:ComplexValuesPaired");
     }
@@ -293,7 +293,7 @@ Value unwrap(const Value &p, keel::f64 tol, keel::i32 dim, keel::Allocator *mr)
     const auto ext = bnoExtentForDim(out.dims(), d);
     if (ext.N <= 1u || ext.B == 0u || ext.O == 0u)
         return isSingle ? narrowDoubleToSingle(out, mr) : out;
-    keel::vmath::unwrap_bno_f64(out.doubleDataMut(), ext.B, ext.N, ext.O, keel::abs(tol));
+    keel::vmath::unwrap_bno_f64(out.dataMut<keel::f64>(), ext.B, ext.N, ext.O, keel::abs(tol));
     return isSingle ? narrowDoubleToSingle(out, mr) : out;
 }
 

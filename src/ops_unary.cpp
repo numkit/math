@@ -21,6 +21,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/value_type.hpp>
+#include <numkit/value/coercions.hpp>
 
 namespace numkit::math {
 
@@ -79,7 +80,7 @@ Value logical_not(const Value &x, keel::Allocator *mr)
         if (x.isScalar())
             return Value::logicalScalar(!x.toBool(), p);
         auto r = createLike(x, ValueType::LOGICAL, p);
-        keel::vmath::logical_not_u8(x.logicalData(), r.logicalDataMut(), x.numel());
+        keel::vmath::logical_not_u8(x.logicalSpan().data(), r.logicalSpanMut().data(), x.numel());
         return r;
     }
     if (x.type() == ValueType::DOUBLE) {
@@ -89,7 +90,7 @@ Value logical_not(const Value &x, keel::Allocator *mr)
             return Value::logicalScalar(v == 0.0, p);
         }
         auto r = createLike(x, ValueType::LOGICAL, p);
-        if (!keel::vmath::logical_not_f64(x.doubleData(), r.logicalDataMut(), x.numel()))
+        if (!keel::vmath::logical_not_f64(x.data<keel::f64>(), r.logicalSpanMut().data(), x.numel()))
             nanErr();
         return r;
     }
@@ -100,8 +101,8 @@ Value logical_not(const Value &x, keel::Allocator *mr)
     }
     auto r = createLike(x, ValueType::LOGICAL, p);
     keel::ArenaTemp scratch = keel::get_scratch(p);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    if (!keel::vmath::logical_not_f64(xv.data(), r.logicalDataMut(), x.numel()))
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+    if (!keel::vmath::logical_not_f64(xv.data(), r.logicalSpanMut().data(), x.numel()))
         nanErr();
     return r;
 }
@@ -118,10 +119,10 @@ Value ctranspose(const Value &x, keel::Allocator *mr)
     Value r = numkit::transpose2D(x, "ctranspose", mr);
     if (r.type() == ValueType::COMPLEX && r.numel() > 0u) {
         if (r.isScalar())
-            return Value::complexScalar(keel::conj(r.toComplex()), mr);
-        keel::vmath::conj<keel::c64>(r.complexData(), r.complexDataMut(), r.numel());
+            return Value::complexScalar(keel::conj(coerce::toComplex(r)), mr);
+        keel::vmath::conj<keel::c64>(r.data<keel::c64>(), r.dataMut<keel::c64>(), r.numel());
     } else if (r.type() == ValueType::COMPLEX_SINGLE && r.numel() > 0u) {
-        keel::vmath::conj<keel::c32>(r.complexSingleData(), r.complexSingleDataMut(), r.numel());
+        keel::vmath::conj<keel::c32>(r.data<keel::c32>(), r.dataMut<keel::c32>(), r.numel());
     }
     return r;
 }

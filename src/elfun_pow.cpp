@@ -52,24 +52,24 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     if (x.type() == ValueType::COMPLEX_SINGLE) {
         Value f = elfun_detail::allocOrSteal(x, ValueType::COMPLEX_SINGLE, &outs[0], mr);
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
-        keel::vmath::frexp_c32(x.complexSingleData(), f.complexSingleDataMut(), e.doubleDataMut(), n);
+        keel::vmath::frexp_c32(x.data<keel::c32>(), f.dataMut<keel::c32>(), e.dataMut<keel::f64>(), n);
         outs[0] = elfun_detail::finishComplexResult(keel::move(f), mr);
         outs[1] = numkit::narrowDoubleToSingle(e, mr);
         return;
     }
     if (x.type() == ValueType::COMPLEX) {
         if (x.isScalar()) {
-            const keel::c64 z = x.toComplex();
+            const keel::c64 z = coerce::toComplex(x);
             keel::c64 fv{};
             keel::f64 ev = 0.0;
             keel::vmath::frexp_c64(&z, &fv, &ev, 1u);
-            outs[0] = narrowComplex(Value::complexScalar(fv, mr), mr);
+            outs[0] = coerce::narrowComplex(Value::complexScalar(fv, mr), mr);
             outs[1] = Value::scalar(ev, mr);
             return;
         }
         Value f = elfun_detail::allocOrSteal(x, ValueType::COMPLEX, &outs[0], mr);
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
-        keel::vmath::frexp_c64(x.complexData(), f.complexDataMut(), e.doubleDataMut(), n);
+        keel::vmath::frexp_c64(x.data<keel::c64>(), f.dataMut<keel::c64>(), e.dataMut<keel::f64>(), n);
         outs[0] = elfun_detail::finishComplexResult(keel::move(f), mr);
         outs[1] = keel::move(e);
         return;
@@ -78,7 +78,7 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
     if (x.type() == ValueType::SINGLE) {
         Value f = elfun_detail::allocOrSteal(x, ValueType::SINGLE, &outs[0], mr);
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
-        keel::vmath::frexp_f32(x.singleData(), f.singleDataMut(), e.doubleDataMut(), n);
+        keel::vmath::frexp_f32(x.data<keel::f32>(), f.dataMut<keel::f32>(), e.dataMut<keel::f64>(), n);
         outs[0] = keel::move(f);
         outs[1] = numkit::narrowDoubleToSingle(e, mr);
         return;
@@ -95,12 +95,12 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 
     Value f = elfun_detail::allocOrSteal(x, ValueType::DOUBLE, &outs[0], mr);
     Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
-    keel::f64 *fd = f.doubleDataMut();
-    keel::f64 *ed = e.doubleDataMut();
+    keel::f64 *fd = f.dataMut<keel::f64>();
+    keel::f64 *ed = e.dataMut<keel::f64>();
     if (x.type() == ValueType::DOUBLE) {
-        keel::vmath::frexp_f64(x.doubleData(), fd, ed, n);
+        keel::vmath::frexp_f64(x.data<keel::f64>(), fd, ed, n);
     } else {
-        x.copyAsDouble(fd);
+        coerce::copyAsDouble(x, fd);
         keel::vmath::frexp_f64(fd, fd, ed, n);
     }
     outs[0] = keel::move(f);
@@ -119,7 +119,7 @@ Value pow2(const Value &f, const Value &e, keel::Allocator *mr)
             if (f.isScalar())
                 return Value::scalar(f.toScalar() * scale, mr);
             Value r = createLikeUninit(f, ValueType::DOUBLE, mr);
-            keel::vmath::scale<keel::f64>(f.doubleData(), scale, r.doubleDataMut(), f.numel());
+            keel::vmath::scale<keel::f64>(f.data<keel::f64>(), scale, r.dataMut<keel::f64>(), f.numel());
             return r;
         }
         if (f.type() == ValueType::SINGLE &&
@@ -127,7 +127,7 @@ Value pow2(const Value &f, const Value &e, keel::Allocator *mr)
             ef >= -125.0 && ef <= 126.0) {
             const keel::f32 scale = keel::as<keel::f32>(keel::ldexp(1.0, keel::as<keel::i32>(ef)));
             Value r = createLikeUninit(f, ValueType::SINGLE, mr);
-            keel::vmath::scale<keel::f32>(f.singleData(), scale, r.singleDataMut(), f.numel());
+            keel::vmath::scale<keel::f32>(f.data<keel::f32>(), scale, r.dataMut<keel::f32>(), f.numel());
             return r;
         }
     }
@@ -152,7 +152,7 @@ Value nthroot(const Value &x, const Value &n, keel::Allocator *mr)
                         0, 0, "nthroot", "", "numkit:nthroot:NegXNotOddInt");
         if (outSingle) {
             Value r = Value::matrixUninit(1u, 1u, ValueType::SINGLE, mr);
-            r.singleDataMut()[0] = keel::as<keel::f32>(out);
+            r.dataMut<keel::f32>()[0] = keel::as<keel::f32>(out);
             return r;
         }
         return Value::scalar(out, mr);
@@ -164,16 +164,16 @@ Value nthroot(const Value &x, const Value &n, keel::Allocator *mr)
     else validateBroadcastDimsOrThrow(x, n, outD, "nthroot");
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);
-    const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
-    const keel::ArrayRef<keel::f64> nv = n.viewDouble(scratch);
+    const keel::ArrayRef<keel::f64> xv = coerce::viewDouble(x, scratch);
+    const keel::ArrayRef<keel::f64> nv = coerce::viewDouble(n, scratch);
     Value res = createForDimsUninit(outD, ValueType::DOUBLE, mr);
     bool ok = false;
     if (x.dims() == n.dims()) {
-        ok = keel::vmath::try_nthroot_f64(xv.data(), 1u, nv.data(), 1u, res.doubleDataMut(), outD.numel());
+        ok = keel::vmath::try_nthroot_f64(xv.data(), 1u, nv.data(), 1u, res.dataMut<keel::f64>(), outD.numel());
     } else if (n.isScalar()) {
-        ok = keel::vmath::try_nthroot_f64(xv.data(), 1u, nv.data(), 0u, res.doubleDataMut(), outD.numel());
+        ok = keel::vmath::try_nthroot_f64(xv.data(), 1u, nv.data(), 0u, res.dataMut<keel::f64>(), outD.numel());
     } else if (x.isScalar()) {
-        ok = keel::vmath::try_nthroot_f64(xv.data(), 0u, nv.data(), 1u, res.doubleDataMut(), outD.numel());
+        ok = keel::vmath::try_nthroot_f64(xv.data(), 0u, nv.data(), 1u, res.dataMut<keel::f64>(), outD.numel());
     } else {
         keel::usize bufX[Dims::kMaxRank], bufN[Dims::kMaxRank], bufOut[Dims::kMaxRank];
         const keel::usize nX = keel::as<keel::usize>(x.dims().ndim());
@@ -185,7 +185,7 @@ Value nthroot(const Value &x, const Value &n, keel::Allocator *mr)
         ok = keel::vmath::try_nthroot_nd_f64(
             xv.data(), keel::ArrayRef<keel::usize>(bufX, nX),
             nv.data(), keel::ArrayRef<keel::usize>(bufN, nN),
-            res.doubleDataMut(), keel::ArrayRef<keel::usize>(bufOut, nO));
+            res.dataMut<keel::f64>(), keel::ArrayRef<keel::usize>(bufOut, nO));
     }
     if (!ok)
         throw Error("nthroot: if X is negative, N must be an odd integer.",
@@ -204,20 +204,20 @@ Value pow(const Value &x, const Value &y, keel::Allocator *mr)
             return Value::scalar(keel::pow(x.toScalar(), y.toScalar()), mr);
         if (!xs && ys) {
             const keel::f64 expVal = y.toScalar();
-            if (x.doubleData()[0] >= 0.0 || expVal == keel::floor(expVal)) {
+            if (x.data<keel::f64>()[0] >= 0.0 || expVal == keel::floor(expVal)) {
                 Value r = createLikeUninit(x, ValueType::DOUBLE, mr);
-                keel::vmath::pow_scalar(x.doubleData(), expVal, r.doubleDataMut(), x.numel());
+                keel::vmath::pow_scalar(x.data<keel::f64>(), expVal, r.dataMut<keel::f64>(), x.numel());
                 return r;
             }
         }
         if (xs && !ys && x.toScalar() >= 0.0) {
             Value r = createLikeUninit(y, ValueType::DOUBLE, mr);
-            keel::vmath::scalar_pow(x.toScalar(), y.doubleData(), r.doubleDataMut(), y.numel());
+            keel::vmath::scalar_pow(x.toScalar(), y.data<keel::f64>(), r.dataMut<keel::f64>(), y.numel());
             return r;
         }
         if (!xs && !ys && x.dims() == y.dims()) {
             Value r = createLikeUninit(x, ValueType::DOUBLE, mr);
-            keel::vmath::pow(x.doubleData(), y.doubleData(), r.doubleDataMut(), x.numel());
+            keel::vmath::pow(x.data<keel::f64>(), y.data<keel::f64>(), r.dataMut<keel::f64>(), x.numel());
             return r;
         }
     }
