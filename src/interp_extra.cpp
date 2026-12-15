@@ -15,6 +15,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "interp_internal.hpp"
 
@@ -45,37 +46,37 @@ Value mkpp(const Value &breaks, const Value &coefs, const Value &dim, keel::Allo
                     0, 0, "mkpp", "", "numkit:mkpp:shape");
     }
 
-    Value pp = Value::structure(mr);
-    pp.field("form") = Value::fromString("pp", mr);
-    pp.field("breaks") = breaks;
-    pp.field("coefs") = coefs;
-    pp.field("pieces") = Value::scalar(keel::as<keel::f64>(L), mr);
-    pp.field("order") = Value::scalar(keel::as<keel::f64>(order), mr);
-    pp.field("dim") = keel::move(dimField);
+    Value pp = structs::create(mr);
+    structs::fieldMut(pp, "form") = Value::fromString("pp", mr);
+    structs::fieldMut(pp, "breaks") = breaks;
+    structs::fieldMut(pp, "coefs") = coefs;
+    structs::fieldMut(pp, "pieces") = Value::scalar(keel::as<keel::f64>(L), mr);
+    structs::fieldMut(pp, "order") = Value::scalar(keel::as<keel::f64>(order), mr);
+    structs::fieldMut(pp, "dim") = keel::move(dimField);
     return pp;
 }
 
 void unmkpp(const Value &pp, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
-    if (!pp.isStruct() || !pp.hasField("breaks") || !pp.hasField("coefs")) {
+    if (!pp.isStruct() || !structs::hasField(pp, "breaks") || !structs::hasField(pp, "coefs")) {
         throw Error("unmkpp: input must be a pp struct",
                     0, 0, "unmkpp", "", "numkit:unmkpp:notPp");
     }
-    if (!outs.empty()) outs[0] = pp.field("breaks");
-    if (outs.size() > 1u) outs[1] = pp.field("coefs");
-    if (outs.size() > 2u) outs[2] = pp.hasField("pieces") ? pp.field("pieces") : Value::scalar(0.0, mr);
-    if (outs.size() > 3u) outs[3] = pp.hasField("order") ? pp.field("order") : Value::scalar(0.0, mr);
-    if (outs.size() > 4u) outs[4] = pp.hasField("dim") ? pp.field("dim") : Value::scalar(1.0, mr);
+    if (!outs.empty()) outs[0] = structs::field(pp, "breaks");
+    if (outs.size() > 1u) outs[1] = structs::field(pp, "coefs");
+    if (outs.size() > 2u) outs[2] = structs::hasField(pp, "pieces") ? structs::field(pp, "pieces") : Value::scalar(0.0, mr);
+    if (outs.size() > 3u) outs[3] = structs::hasField(pp, "order") ? structs::field(pp, "order") : Value::scalar(0.0, mr);
+    if (outs.size() > 4u) outs[4] = structs::hasField(pp, "dim") ? structs::field(pp, "dim") : Value::scalar(1.0, mr);
 }
 
 Value ppval(const Value &pp, const Value &xq, keel::Allocator *mr)
 {
-    if (!pp.isStruct() || !pp.hasField("breaks") || !pp.hasField("coefs")) {
+    if (!pp.isStruct() || !structs::hasField(pp, "breaks") || !structs::hasField(pp, "coefs")) {
         throw Error("ppval: first argument must be a pp struct",
                     0, 0, "ppval", "", "numkit:ppval:notPp");
     }
-    const Value &breaks = pp.field("breaks");
-    const Value &coefs = pp.field("coefs");
+    const Value &breaks = structs::field(pp, "breaks");
+    const Value &coefs = structs::field(pp, "coefs");
     if (breaks.numel() < 2u) {
         throw Error("ppval: breaks must have at least 2 entries",
                     0, 0, "ppval", "", "numkit:ppval:breaks");
@@ -84,8 +85,8 @@ Value ppval(const Value &pp, const Value &xq, keel::Allocator *mr)
     const keel::usize L = breaks.numel() - 1u;
     const keel::usize cR = coefs.dims().rows();
     const keel::usize order = coefs.dims().cols();
-    const keel::usize dimVal = (pp.hasField("dim") && pp.field("dim").isScalar())
-        ? keel::as<keel::usize>(keel::max(1.0, pp.field("dim").toScalar()))
+    const keel::usize dimVal = (structs::hasField(pp, "dim") && structs::field(pp, "dim").isScalar())
+        ? keel::as<keel::usize>(keel::max(1.0, structs::field(pp, "dim").toScalar()))
         : 1u;
 
     keel::ArenaTemp scratch = keel::get_scratch(mr);

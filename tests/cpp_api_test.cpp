@@ -15,6 +15,7 @@
 #include <numkit/value/subscripts.hpp>
 #include <numkit/value/fn_handle.hpp>
 #include <numkit/value/string_ops.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 namespace {
 
@@ -789,8 +790,8 @@ TEST(MathCppApiTest, Wave3B2Coverage)
     const Value ppOpts[2] = {Value::fromString("linear"), Value::fromString("pp")};
     const Value pp = math::interp1(px, py, keel::ArrayRef<Value>(ppOpts, 2u));
     ASSERT_TRUE(pp.isStruct());
-    EXPECT_TRUE(pp.hasField("orient"));
-    EXPECT_EQ(pp.field("orient").toString(), "first");
+    EXPECT_TRUE(structs::hasField(pp, "orient"));
+    EXPECT_EQ(structs::field(pp, "orient").toString(), "first");
 
     const Value clampedY = Value({0.0, 0.0, 1.0, 4.0, 4.0});
     const Value ys = math::spline(px, clampedY, Value::scalar(0.5));

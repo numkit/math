@@ -19,6 +19,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "interp_internal.hpp"
 
@@ -168,14 +169,14 @@ Value mathInterp1PpForm(const Value &x, const Value &y, keel::StringRef method, 
         keel::copy_n(res->coefs.data(), res->coefs.size(), coefsMat.doubleDataMut());
     }
 
-    Value pp = Value::structure(mr);
-    pp.field("form") = Value::fromString("pp", mr);
-    pp.field("breaks") = keel::move(breaksVec);
-    pp.field("coefs") = keel::move(coefsMat);
-    pp.field("pieces") = Value::scalar(keel::as<keel::f64>(res->pieces), mr);
-    pp.field("order") = Value::scalar(keel::as<keel::f64>(res->order), mr);
-    pp.field("dim") = Value::scalar(keel::as<keel::f64>(res->dim), mr);
-    pp.field("orient") = Value::fromString("first", mr);
+    Value pp = structs::create(mr);
+    structs::fieldMut(pp, "form") = Value::fromString("pp", mr);
+    structs::fieldMut(pp, "breaks") = keel::move(breaksVec);
+    structs::fieldMut(pp, "coefs") = keel::move(coefsMat);
+    structs::fieldMut(pp, "pieces") = Value::scalar(keel::as<keel::f64>(res->pieces), mr);
+    structs::fieldMut(pp, "order") = Value::scalar(keel::as<keel::f64>(res->order), mr);
+    structs::fieldMut(pp, "dim") = Value::scalar(keel::as<keel::f64>(res->dim), mr);
+    structs::fieldMut(pp, "orient") = Value::fromString("first", mr);
     return pp;
 }
 

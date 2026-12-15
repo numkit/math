@@ -19,6 +19,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/struct_ops.hpp>
 
 #include "math_poly_internal.hpp"
 
@@ -177,9 +178,9 @@ void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
                     0, 0, "polyval", "", "numkit:polyval:noStruct");
     }
 
-    const keel::f64 normr = S.field("normr").toScalar();
-    const keel::f64 df = S.field("df").toScalar();
-    const Value &Rm = S.field("R");
+    const keel::f64 normr = structs::field(S, "normr").toScalar();
+    const keel::f64 df = structs::field(S, "df").toScalar();
+    const Value &Rm = structs::field(S, "R");
     const keel::usize np = p.numel();
     if (Rm.dims().rows() != np || Rm.dims().cols() != np || np == 0u) {
         throw Error("polyval: S.R dimensions must match length(p)",
@@ -308,13 +309,13 @@ void polyfit(const Value &x, const Value &y, const Value &n, keel::MutArrayRef<V
     outs[0] = fromRow(res->coeffs.as_ref(), mr);
 
     const keel::usize np = keel::as<keel::usize>(deg) + 1u;
-    Value S = Value::structure(mr);
+    Value S = structs::create(mr);
     Value Rmat = Value::matrixUninit(np, np, ValueType::DOUBLE, mr);
     keel::copy_n(res->r.data(), np * np, Rmat.doubleDataMut());
-    S.setFieldAll("R", Rmat);
-    S.setFieldAll("df", Value::scalar(res->df, mr));
-    S.setFieldAll("normr", Value::scalar(res->normr, mr));
-    S.setFieldAll("rsquared", Value::scalar(res->rsquared, mr));
+    structs::setFieldAll(S, "R", Rmat);
+    structs::setFieldAll(S, "df", Value::scalar(res->df, mr));
+    structs::setFieldAll(S, "normr", Value::scalar(res->normr, mr));
+    structs::setFieldAll(S, "rsquared", Value::scalar(res->rsquared, mr));
     outs[1] = keel::move(S);
 
     if (outs.size() >= 3u) {
