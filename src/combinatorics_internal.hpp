@@ -211,7 +211,7 @@ inline Value mcGatherTypedRows(const Value &v, keel::MatRef<keel::usize> idxMat,
 
 inline Value mcCastOutputClass(const Value &vDouble, ValueType targetType, keel::Allocator *mr)
 {
-    if (targetType == ValueType::SINGLE) return numkit::narrowDoubleToSingleIf(vDouble, true, mr);
+    if (targetType == ValueType::SINGLE) return numkit::coerce::narrowDoubleToSingleIf(vDouble, true, mr);
     if (!isIntegerType(targetType)) return vDouble;
     return mcDispatchIntType(targetType, [&](auto tag) {
         using T = decltype(tag);

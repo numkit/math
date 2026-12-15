@@ -46,7 +46,7 @@ inline keel::c64 complexMinMaxPick(keel::c64 a, keel::c64 b, bool omitNan)
         if (aNan) return a;
         if (bNan) return b;
     }
-    const bool better = IsMax ? complexMagAngleLess(b, a) : complexMagAngleLess(a, b);
+    const bool better = IsMax ? coerce::complexMagAngleLess(b, a) : coerce::complexMagAngleLess(a, b);
     return better ? a : b;
 }
 
@@ -252,7 +252,7 @@ void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
     keel::vmath::MinMaxCompareMode cmpMode = keel::vmath::MinMaxCompareMode::Auto;
     const keel::usize n = stripTrailingMaxMinFlags(opts, omitNan, linear, cmpMode, fn);
 
-    const Value a0 = first.isChar() ? toDoubleArray(first, mr) : first;
+    const Value a0 = first.isChar() ? coerce::toDoubleValue(first, mr) : first;
     if (n >= 1u && !opts[0].isEmpty()) {
         if (n > 1u)
             throw Error(keel::format("{}: too many input arguments for binary comparison", fn),
@@ -263,7 +263,7 @@ void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
         if (linear)
             throw Error(keel::format("{}: 'linear' is not supported for two-input comparison", fn),
                         0, 0, fn, "", keel::format_small<96>("numkit:{}:badLinear", fn));
-        const Value a1 = opts[0].isChar() ? toDoubleArray(opts[0], mr) : opts[0];
+        const Value a1 = opts[0].isChar() ? coerce::toDoubleValue(opts[0], mr) : opts[0];
         if (!outs.empty()) {
             if constexpr (IsMax)
                 outs[0] = omitNan ? detail::maxOmitNanBinary(a0, a1, mr) : binaryIncludeNanReal<true>(a0, a1, mr);

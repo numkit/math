@@ -190,14 +190,14 @@ Value bsxfun(const Value &fn, const Value &a, const Value &b, PluginContext *pct
                    ? (aSingle ? Value::complexSingleScalar(keel::as<keel::f32>(acv[ia].real()),
                                                            keel::as<keel::f32>(acv[ia].imag()), mr)
                               : Value::complexScalar(acv[ia], mr))
-                   : numkit::narrowDoubleToSingleIf(Value::scalar(av[ia], mr), aSingle, mr));
+                   : numkit::coerce::narrowDoubleToSingleIf(Value::scalar(av[ia], mr), aSingle, mr));
         Value elemB = bLog
             ? Value::logicalScalar(b.logicalSpan().data()[ib] != 0u, mr)
             : (b.isComplex()
                    ? (bSingle ? Value::complexSingleScalar(keel::as<keel::f32>(bcv[ib].real()),
                                                            keel::as<keel::f32>(bcv[ib].imag()), mr)
                               : Value::complexScalar(bcv[ib], mr))
-                   : numkit::narrowDoubleToSingleIf(Value::scalar(bv[ib], mr), bSingle, mr));
+                   : numkit::coerce::narrowDoubleToSingleIf(Value::scalar(bv[ib], mr), bSingle, mr));
         Value argsArr[2] = {elemA, elemB};
         Value callOut = pctx->callFunctionHandle(fn, keel::ArrayRef<Value>(argsArr, 2u));
         if (callOut.numel() != 1u) {

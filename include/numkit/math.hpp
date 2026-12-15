@@ -14,6 +14,7 @@
 #include <numkit/value/fn_handle.hpp>
 #include <numkit/value/tensor_ops.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_out.hpp>
 
 #ifndef NUMKIT_MATH_API
 #  if defined(_WIN32) || defined(__CYGWIN__)

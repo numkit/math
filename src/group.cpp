@@ -514,7 +514,7 @@ Value dist(const Value &w, const Value &p, keel::Allocator *mr)
             stem::stats::nn_dist_self_c64(
                 keel::MatRef<keel::c64>(coerce::viewComplex(w, scratch), r, q),
                 keel::MutMatRef<keel::c64>(keel::MutArrayRef<keel::c64>(z.dataMut<keel::c64>(), q * q), q, q));
-            return numkit::narrowDoubleToSingleIf(z, wantSingle, mr);
+            return numkit::coerce::narrowDoubleToSingleIf(z, wantSingle, mr);
         }
         Value z = Value::matrixUninit(q, q, ValueType::DOUBLE, mr);
         stem::stats::nn_dist_self_f64(

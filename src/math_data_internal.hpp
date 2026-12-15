@@ -48,8 +48,8 @@ inline Value mdPackRowsMatrix(keel::ArrayRef<keel::f64> colmajor, keel::usize ro
 inline Value mdNarrowSetOp(Value &&v, ValueType targetType, keel::Allocator *mr)
 {
     if (v.isComplex())
-        return numkit::narrowDoubleToSingleIf(v, targetType == ValueType::COMPLEX_SINGLE, mr);
-    return numkit::narrowDoubleToType(keel::move(v), targetType, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(v, targetType == ValueType::COMPLEX_SINGLE, mr);
+    return numkit::coerce::narrowDoubleToType(keel::move(v), targetType, mr);
 }
 
 inline void mdValidateRowsOp(const Value &x, const char *fn, keel::StringRef argName, keel::i32 argNum)

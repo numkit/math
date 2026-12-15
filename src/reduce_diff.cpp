@@ -112,7 +112,7 @@ Value diff(const Value &x, keel::i32 n, keel::i32 dim, keel::Allocator *mr)
             });
     }
 
-    return diffPasses(toDoubleArray(x, mr), n, d, ValueType::DOUBLE, mr,
+    return diffPasses(coerce::toDoubleValue(x, mr), n, d, ValueType::DOUBLE, mr,
         [](const Value &cur, keel::usize b, keel::usize ns, keel::usize o, Value &out) {
             keel::vmath::diff_once_bno_f64(cur.data<keel::f64>(), b, ns, o, out.dataMut<keel::f64>());
         });

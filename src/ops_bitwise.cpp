@@ -169,7 +169,7 @@ Value bitcmp(const Value &a, keel::i32 width, keel::Allocator *mr)
     const auto st = keel::vmath::try_bit_cmp_width_f64(dv.data(), r.dataMut<keel::f64>(), dv.size(), width);
     if (st != keel::vmath::BitwiseCheckStatus::Ok)
         detail::throwBitwiseCheckStatus(st, "bitcmp");
-    return numkit::narrowDoubleToSingle(r, mr);
+    return numkit::coerce::narrowDoubleToSingle(r, mr);
 }
 
 Value bitcmp(const Value &a, const Value &assumedTypeOrWidth, keel::Allocator *mr)

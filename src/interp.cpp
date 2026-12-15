@@ -89,7 +89,7 @@ Value mathInterp1Core(const Value &x, const Value &y, const Value &xq,
             throw Error("interp1: sample points X must be finite and strictly increasing",
                         0, 0, "interp1", "", "numkit:interp1:invalidGrid");
         }
-        return numkit::narrowDoubleToSingleIf(out, outSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, outSingle, mr);
     }
 
     if (outSingle) {

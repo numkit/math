@@ -53,11 +53,11 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
-        return elementPower(a.isLogical() ? toDoubleArray(a, p) : a,
-                            b.isLogical() ? toDoubleArray(b, p) : b, p);
+        return elementPower(a.isLogical() ? coerce::toDoubleValue(a, p) : a,
+                            b.isLogical() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.type() == ValueType::CHAR || b.type() == ValueType::CHAR)
-        return elementPower(a.isChar() ? toDoubleArray(a, p) : a,
-                            b.isChar() ? toDoubleArray(b, p) : b, p);
+        return elementPower(a.isChar() ? coerce::toDoubleValue(a, p) : a,
+                            b.isChar() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.isComplex() || b.isComplex()) {
         if (!(a.isScalar() && b.isScalar())) {
             const bool outSingle = a.type() == ValueType::COMPLEX_SINGLE || a.type() == ValueType::SINGLE ||
@@ -75,26 +75,26 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
                             const auto av = coerce::viewComplexSingle(a, scratch);
                             auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
                             keel::vmath::sqrt<keel::c32>(av.data(), r.dataMut<keel::c32>(), a.numel());
-                            return narrowComplexIfReal(r, p);
+                            return coerce::narrowComplex(r, p);
                         }
                     }
                     const auto av = coerce::viewComplexSingle(a, scratch);
                     auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
                     keel::vmath::pow_scalar<keel::c32>(av.data(), sb, r.dataMut<keel::c32>(), a.numel());
-                    return narrowComplexIfReal(r, p);
+                    return coerce::narrowComplex(r, p);
                 }
                 if (a.isScalar() && b.isComplex()) {
                     const auto bv = coerce::viewComplexSingle(b, scratch);
                     auto r = createLikeUninit(b, ValueType::COMPLEX_SINGLE, p);
                     keel::vmath::scalar_pow<keel::c32>(coerce::toComplexSingle(a), bv.data(), r.dataMut<keel::c32>(), b.numel());
-                    return narrowComplexIfReal(r, p);
+                    return coerce::narrowComplex(r, p);
                 }
                 if (a.isComplex() && b.isComplex() && a.dims() == b.dims()) {
                     const auto av = coerce::viewComplexSingle(a, scratch);
                     const auto bv = coerce::viewComplexSingle(b, scratch);
                     auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
                     keel::vmath::pow<keel::c32>(av.data(), bv.data(), r.dataMut<keel::c32>(), a.numel());
-                    return narrowComplexIfReal(r, p);
+                    return coerce::narrowComplex(r, p);
                 }
             } else {
                 if (a.isComplex() && b.isScalar()) {
@@ -107,22 +107,22 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
                         if (er == 0.5) {
                             auto r = createLikeUninit(a, ValueType::COMPLEX, p);
                             keel::vmath::sqrt<keel::c64>(a.data<keel::c64>(), r.dataMut<keel::c64>(), a.numel());
-                            return narrowComplexIfReal(r, p);
+                            return coerce::narrowComplex(r, p);
                         }
                     }
                     auto r = createLikeUninit(a, ValueType::COMPLEX, p);
                     keel::vmath::pow_scalar<keel::c64>(a.data<keel::c64>(), sb, r.dataMut<keel::c64>(), a.numel());
-                    return narrowComplexIfReal(r, p);
+                    return coerce::narrowComplex(r, p);
                 }
                 if (a.isScalar() && b.isComplex()) {
                     auto r = createLikeUninit(b, ValueType::COMPLEX, p);
                     keel::vmath::scalar_pow<keel::c64>(a.toComplexScalar(), b.data<keel::c64>(), r.dataMut<keel::c64>(), b.numel());
-                    return narrowComplexIfReal(r, p);
+                    return coerce::narrowComplex(r, p);
                 }
                 if (a.isComplex() && b.isComplex() && a.dims() == b.dims()) {
                     auto r = createLikeUninit(a, ValueType::COMPLEX, p);
                     keel::vmath::pow<keel::c64>(a.data<keel::c64>(), b.data<keel::c64>(), r.dataMut<keel::c64>(), a.numel());
-                    return narrowComplexIfReal(r, p);
+                    return coerce::narrowComplex(r, p);
                 }
             }
         }
@@ -141,8 +141,8 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
         }
         if (powNeedsComplex(a, b)) {
             Value ca = a, cb = b;
-            promoteToComplex(ca, p);
-            promoteToComplex(cb, p);
+            coerce::promoteToComplex(ca, p);
+            coerce::promoteToComplex(cb, p);
             return elementPower(ca, cb, p);
         }
         if (!(a.isScalar() && b.isScalar())) {

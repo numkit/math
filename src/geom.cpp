@@ -257,7 +257,7 @@ Value rectint(const Value &a, const Value &b, keel::Allocator *mr)
                         0, 0, "rectint", "", "numkit:rectint:invalidSize");
         }
     }
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 void dsearchn(const Value &p, const Value &a1, const Value &a2, const Value &a3,

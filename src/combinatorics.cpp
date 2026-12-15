@@ -61,7 +61,7 @@ Value factorial(const Value &n, keel::Allocator *mr)
         throw Error("factorial: entries must be non-negative integers.",
                     0, 0, "factorial", "", "numkit:factorial:badArg");
     }
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 void gcd(const Value &a, const Value &b, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -225,7 +225,7 @@ Value primes(const Value &n, keel::Allocator *mr)
     const keel::u64 N = keel::as<keel::u64>(keel::floor(nv));
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u64> ps = stem::specfun::primes_up_to(N, scratch.allocator());
-    return numkit::narrowDoubleToSingleIf(
+    return numkit::coerce::narrowDoubleToSingleIf(
         fromVector(ps.as_ref(), true, ValueType::DOUBLE, mr), wantSingle, mr);
 }
 

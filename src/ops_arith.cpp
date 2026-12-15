@@ -181,12 +181,12 @@ Value binaryComplexFast(const Value &a, const Value &b, keel::vmath::BinaryOp op
             auto r = createLikeUninit(a, ValueType::COMPLEX_SINGLE, p);
             const bool anyImag = keel::vmath::broadcast_mixed_complex32_2d(
                 op, pa, ta, n, 1u, pb, tb, n, 1u, r.dataMut<keel::c32>(), n, 1u);
-            return anyImag ? r : narrowComplexIfReal(r, p);
+            return anyImag ? r : coerce::narrowComplex(r, p);
         }
         auto r = createLikeUninit(a, ValueType::COMPLEX, p);
         const bool anyImag = keel::vmath::broadcast_mixed_complex_2d(
             op, pa, ta, n, 1u, pb, tb, n, 1u, r.dataMut<keel::c64>(), n, 1u);
-        return anyImag ? r : narrowComplexIfReal(r, p);
+        return anyImag ? r : coerce::narrowComplex(r, p);
     }
 
     Dims outD;
@@ -235,13 +235,13 @@ Value binaryComplexFast(const Value &a, const Value &b, keel::vmath::BinaryOp op
         const bool anyImag = (cb.ndim <= 2)
             ? run2D(r.dataMut<keel::c32>(), keel::vmath::broadcast_mixed_complex32_2d)
             : runND(r.dataMut<keel::c32>(), keel::vmath::broadcast_mixed_complex32_nd);
-        return anyImag ? r : narrowComplexIfReal(r, p);
+        return anyImag ? r : coerce::narrowComplex(r, p);
     }
     auto r = createForDimsUninit(outD, ValueType::COMPLEX, p);
     const bool anyImag = (cb.ndim <= 2)
         ? run2D(r.dataMut<keel::c64>(), keel::vmath::broadcast_mixed_complex_2d)
         : runND(r.dataMut<keel::c64>(), keel::vmath::broadcast_mixed_complex_nd);
-    return anyImag ? r : narrowComplexIfReal(r, p);
+    return anyImag ? r : coerce::narrowComplex(r, p);
 }
 
 } // namespace
@@ -256,8 +256,8 @@ Value plus(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
-        return plus(a.isLogical() ? toDoubleArray(a, p) : a,
-                    b.isLogical() ? toDoubleArray(b, p) : b, p);
+        return plus(a.isLogical() ? coerce::toDoubleValue(a, p) : a,
+                    b.isLogical() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.isComplex() || b.isComplex())
         return binaryComplexFast(a, b, keel::vmath::BinaryOp::Add,
                                  [](keel::c64 x, keel::c64 y) { return x + y; }, p);
@@ -266,8 +266,8 @@ Value plus(const Value &a, const Value &b, keel::Allocator *mr)
                                 [](keel::f64 x, keel::f64 y) { return x + y; }, p);
     }
     if (a.type() == ValueType::CHAR || b.type() == ValueType::CHAR)
-        return plus(a.isChar() ? toDoubleArray(a, p) : a,
-                    b.isChar() ? toDoubleArray(b, p) : b, p);
+        return plus(a.isChar() ? coerce::toDoubleValue(a, p) : a,
+                    b.isChar() ? coerce::toDoubleValue(b, p) : b, p);
     {
         auto r = dispatchIntegerBinaryOp(a, b, [](auto x, auto y) { return keel::sat_add(x, y); }, p);
         if (!r.isUnset()) return r;
@@ -283,11 +283,11 @@ Value minus(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
-        return minus(a.isLogical() ? toDoubleArray(a, p) : a,
-                     b.isLogical() ? toDoubleArray(b, p) : b, p);
+        return minus(a.isLogical() ? coerce::toDoubleValue(a, p) : a,
+                     b.isLogical() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.type() == ValueType::CHAR || b.type() == ValueType::CHAR)
-        return minus(a.isChar() ? toDoubleArray(a, p) : a,
-                     b.isChar() ? toDoubleArray(b, p) : b, p);
+        return minus(a.isChar() ? coerce::toDoubleValue(a, p) : a,
+                     b.isChar() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.isComplex() || b.isComplex())
         return binaryComplexFast(a, b, keel::vmath::BinaryOp::Sub,
                                  [](keel::c64 x, keel::c64 y) { return x - y; }, p);
@@ -310,11 +310,11 @@ Value times(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
-        return times(a.isLogical() ? toDoubleArray(a, p) : a,
-                     b.isLogical() ? toDoubleArray(b, p) : b, p);
+        return times(a.isLogical() ? coerce::toDoubleValue(a, p) : a,
+                     b.isLogical() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.type() == ValueType::CHAR || b.type() == ValueType::CHAR)
-        return times(a.isChar() ? toDoubleArray(a, p) : a,
-                     b.isChar() ? toDoubleArray(b, p) : b, p);
+        return times(a.isChar() ? coerce::toDoubleValue(a, p) : a,
+                     b.isChar() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.isComplex() || b.isComplex())
         return binaryComplexFast(a, b, keel::vmath::BinaryOp::Mul,
                                  [](keel::c64 x, keel::c64 y) { return x * y; }, p);
@@ -340,11 +340,11 @@ Value rdivide(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);
     if (a.type() == ValueType::LOGICAL || b.type() == ValueType::LOGICAL)
-        return rdivide(a.isLogical() ? toDoubleArray(a, p) : a,
-                       b.isLogical() ? toDoubleArray(b, p) : b, p);
+        return rdivide(a.isLogical() ? coerce::toDoubleValue(a, p) : a,
+                       b.isLogical() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.type() == ValueType::CHAR || b.type() == ValueType::CHAR)
-        return rdivide(a.isChar() ? toDoubleArray(a, p) : a,
-                       b.isChar() ? toDoubleArray(b, p) : b, p);
+        return rdivide(a.isChar() ? coerce::toDoubleValue(a, p) : a,
+                       b.isChar() ? coerce::toDoubleValue(b, p) : b, p);
     if (a.isComplex() || b.isComplex())
         return binaryComplexFast(a, b, keel::vmath::BinaryOp::Div,
                                  [](keel::c64 x, keel::c64 y) { return x / y; }, p);

@@ -41,7 +41,7 @@ Value uminus(const Value &x, keel::Allocator *mr)
     if (x.type() == ValueType::SINGLE)
         return unaryTyped<keel::f32>(x, ValueType::SINGLE, [](keel::f32 v) { return -v; }, p);
     if (x.isLogical() || x.isChar())
-        return unaryDouble(toDoubleArray(x, p), [](keel::f64 v) { return -v; }, p);
+        return unaryDouble(coerce::toDoubleValue(x, p), [](keel::f64 v) { return -v; }, p);
     if (isIntegerType(x.type())) {
         return dispatchIntegerType(x.type(), [&](auto tag) {
             using T = decltype(tag);
@@ -61,7 +61,7 @@ Value uplus(const Value &x, keel::Allocator *mr)
         return numkit::sparseUnary(x, numkit::SparseUnaryOp::UPLUS, mr);
     argcheck::require(x, "uplus", "A", 1, argcheck::kNumericLogicalChar);
     if (x.isLogical() || x.isChar())
-        return toDoubleArray(x, mr);
+        return coerce::toDoubleValue(x, mr);
     return x;
 }
 

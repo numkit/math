@@ -30,7 +30,7 @@ Value castRandiOutput(const Value &src, ValueType t, keel::Allocator *mr)
 {
     if (t == ValueType::DOUBLE) return src;
     if (t == ValueType::SINGLE || isIntegerType(t))
-        return castDoubleToValueType(src, t, mr);
+        return coerce::castDoubleToValueType(src, t, mr);
     throw Error("randi: unsupported type for cast",
                 0, 0, "randi", "", "numkit:randi:badType");
 }
@@ -192,7 +192,7 @@ Value rand(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
     } else {
         out = randND(rngRef, keel::ArrayRef<keel::usize>(dims.data(), dims.size()), mr);
     }
-    return (t == ValueType::SINGLE) ? narrowDoubleToSingle(out, mr) : keel::move(out);
+    return (t == ValueType::SINGLE) ? coerce::narrowDoubleToSingle(out, mr) : keel::move(out);
 }
 
 Value randn(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
@@ -262,7 +262,7 @@ Value randn(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)
     } else {
         out = randnND(rngRef, keel::ArrayRef<keel::usize>(dims.data(), dims.size()), mr);
     }
-    return (t == ValueType::SINGLE) ? narrowDoubleToSingle(out, mr) : keel::move(out);
+    return (t == ValueType::SINGLE) ? coerce::narrowDoubleToSingle(out, mr) : keel::move(out);
 }
 
 Value randi(keel::ArrayRef<Value> opts, RngContext *rngCtx, keel::Allocator *mr)

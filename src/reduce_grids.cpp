@@ -86,9 +86,9 @@ Value linspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator
     if (d1.isComplex() || d2.isComplex()) {
         auto r = Value::matrixUninit(1u, count, ValueType::COMPLEX, mr);
         keel::vmath::linspace_c64(coerce::toComplex(d1), coerce::toComplex(d2), count, r.dataMut<keel::c64>());
-        return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(r, wantSingle, mr);
     }
-    return numkit::narrowDoubleToSingleIf(
+    return numkit::coerce::narrowDoubleToSingleIf(
         linspace(d1.toScalar(), d2.toScalar(), count, mr),
         wantSingle, mr);
 }
@@ -106,11 +106,11 @@ Value logspace(const Value &d1, const Value &d2, const Value &n, keel::Allocator
     if (d1.isComplex() || d2.isComplex()) {
         auto r = Value::matrixUninit(1u, count, ValueType::COMPLEX, mr);
         keel::vmath::logspace_pi_c64(coerce::toComplex(d1), coerce::toComplex(d2), count, r.dataMut<keel::c64>(), wantSingle);
-        return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(r, wantSingle, mr);
     }
     auto r = Value::matrixUninit(1u, count, ValueType::DOUBLE, mr);
     keel::vmath::logspace_pi_f64(d1.toScalar(), d2.toScalar(), count, r.dataMut<keel::f64>(), wantSingle);
-    return numkit::narrowDoubleToSingleIf(r, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(r, wantSingle, mr);
 }
 
 keel::Tuple<Value, Value> meshgrid(const Value &x, keel::Allocator *mr)

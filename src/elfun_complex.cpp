@@ -245,8 +245,8 @@ Value cplxpair(const Value &x, keel::f64 tol, keel::i32 dim, keel::Allocator *mr
         throw Error("cplxpair: complex numbers could not be paired into complex conjugate pairs",
                     0, 0, "cplxpair", "", "numkit:cplxpair:ComplexValuesPaired");
     }
-    Value res = narrowComplexIfReal(out, mr);
-    return isSingle ? narrowDoubleToSingle(res, mr) : res;
+    Value res = coerce::narrowComplex(out, mr);
+    return isSingle ? coerce::narrowDoubleToSingle(res, mr) : res;
 }
 
 Value cplxpair(const Value &x, keel::Allocator *mr)
@@ -284,17 +284,17 @@ Value unwrap(const Value &p, keel::f64 tol, keel::i32 dim, keel::Allocator *mr)
     argcheck::require(p, "unwrap", "P", 1, argcheck::kRealFloat | argcheck::ClsLog | argcheck::ClsChr, argcheck::Attr::Real);
     const bool isSingle = (p.type() == ValueType::SINGLE);
     if (p.isEmpty())
-        return isSingle ? createLike(p, ValueType::SINGLE, mr) : toDoubleArray(p, mr);
+        return isSingle ? createLike(p, ValueType::SINGLE, mr) : coerce::toDoubleValue(p, mr);
 
     const keel::i32 d = (dim <= 0) ? resolveDim(p, 0, "unwrap") : dim;
-    Value out = toDoubleArray(p, mr);
+    Value out = coerce::toDoubleValue(p, mr);
     if (keel::as<keel::usize>(d) > keel::as<keel::usize>(out.dims().ndim()))
-        return isSingle ? narrowDoubleToSingle(out, mr) : out;
+        return isSingle ? coerce::narrowDoubleToSingle(out, mr) : out;
     const auto ext = bnoExtentForDim(out.dims(), d);
     if (ext.N <= 1u || ext.B == 0u || ext.O == 0u)
-        return isSingle ? narrowDoubleToSingle(out, mr) : out;
+        return isSingle ? coerce::narrowDoubleToSingle(out, mr) : out;
     keel::vmath::unwrap_bno_f64(out.dataMut<keel::f64>(), ext.B, ext.N, ext.O, keel::abs(tol));
-    return isSingle ? narrowDoubleToSingle(out, mr) : out;
+    return isSingle ? coerce::narrowDoubleToSingle(out, mr) : out;
 }
 
 Value unwrap(const Value &p, const Value &tol, const Value &dim, keel::Allocator *mr)

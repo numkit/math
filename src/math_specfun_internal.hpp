@@ -157,9 +157,9 @@ inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef f
     }
     if (outD.numel() == 1u) {
         if constexpr (IsComplex) {
-            return numkit::narrowDoubleToSingleIf(Value::complexScalar(fn(a.toScalar(), b.toScalar()), mr), wantSingle, mr);
+            return numkit::coerce::narrowDoubleToSingleIf(Value::complexScalar(fn(a.toScalar(), b.toScalar()), mr), wantSingle, mr);
         } else {
-            return numkit::narrowDoubleToSingleIf(Value::scalar(fn(a.toScalar(), b.toScalar()), mr), wantSingle, mr);
+            return numkit::coerce::narrowDoubleToSingleIf(Value::scalar(fn(a.toScalar(), b.toScalar()), mr), wantSingle, mr);
         }
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
@@ -168,11 +168,11 @@ inline Value msBroadcastBinary(const Value &a, const Value &b, keel::StringRef f
     if constexpr (IsComplex) {
         Value out = Value::forDimsUninit(outD, ValueType::COMPLEX, mr);
         numkit::runValueBroadcast(av.data(), a.dims(), bv.data(), b.dims(), out.dataMut<keel::c64>(), outD, fn);
-        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
     } else {
         Value out = Value::forDimsUninit(outD, ValueType::DOUBLE, mr);
         numkit::runValueBroadcast(av.data(), a.dims(), bv.data(), b.dims(), out.dataMut<keel::f64>(), outD, fn);
-        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
 }
 
@@ -191,16 +191,16 @@ inline Value msBroadcastRealNuComplexZ(const Value &nu, const Value &z, keel::St
     }
     if (outD.numel() == 1u) {
         Value out = Value::complexScalar(fn(nu.toScalar(), z.toComplexScalar()), mr);
-        out = numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
-        return (allowRealDemotion && !z.isComplex()) ? numkit::narrowComplexIfReal(out, mr) : out;
+        out = numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return (allowRealDemotion && !z.isComplex()) ? numkit::coerce::narrowComplex(out, mr) : out;
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto nuv = numkit::coerce::viewDouble(nu, scratch);
     const auto zv = numkit::coerce::viewComplex(z, scratch);
     Value out = Value::forDimsUninit(outD, ValueType::COMPLEX, mr);
     numkit::runValueBroadcast(nuv.data(), nu.dims(), zv.data(), z.dims(), out.dataMut<keel::c64>(), outD, fn);
-    out = numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
-    return (allowRealDemotion && !z.isComplex()) ? numkit::narrowComplexIfReal(out, mr) : out;
+    out = numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return (allowRealDemotion && !z.isComplex()) ? numkit::coerce::narrowComplex(out, mr) : out;
 }
 
 inline Value msEvalExpint(const Value &x, keel::Allocator *mr)
@@ -218,14 +218,14 @@ inline Value msEvalExpint(const Value &x, keel::Allocator *mr)
     }
     if (x.isScalar()) {
         Value out = Value::complexScalar(stem::specfun::expint_c64(x.toComplexScalar()), mr);
-        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto zv = numkit::coerce::viewComplex(x, scratch);
     Value out = Value::forDimsUninit(x.dims(), ValueType::COMPLEX, mr);
     keel::c64 *dst = out.dataMut<keel::c64>();
     for (keel::usize i = 0u; i < zv.size(); ++i) dst[i] = stem::specfun::expint_c64(zv[i]);
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 template <typename TernFn>
@@ -242,7 +242,7 @@ inline Value msBroadcastTernary(const Value &a, const Value &b, const Value &c, 
     msBroadcastShape(abD, c.dims(), outD, fnName);
     const keel::usize nOut = outD.numel();
     if (nOut == 0u) return Value::forDims(outD, wantSingle ? ValueType::SINGLE : ValueType::DOUBLE, mr);
-    if (nOut == 1u) return numkit::narrowDoubleToSingleIf(Value::scalar(fn(a.toScalar(), b.toScalar(), c.toScalar()), mr), wantSingle, mr);
+    if (nOut == 1u) return numkit::coerce::narrowDoubleToSingleIf(Value::scalar(fn(a.toScalar(), b.toScalar(), c.toScalar()), mr), wantSingle, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const keel::f64 *pa = numkit::coerce::viewDouble(a, scratch).data();
     const keel::f64 *pb = numkit::coerce::viewDouble(b, scratch).data();
@@ -269,7 +269,7 @@ inline Value msBroadcastTernary(const Value &a, const Value &b, const Value &c, 
             coords[d] = 0u;
         }
     }
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 inline Value msEvalCosint(const Value &x, keel::Allocator *mr)
@@ -282,12 +282,12 @@ inline Value msEvalCosint(const Value &x, keel::Allocator *mr)
     if (stem::specfun::cosint_has_negative(xv)) {
         Value out = Value::forDimsUninit(x.dims(), ValueType::COMPLEX, mr);
         stem::specfun::cosint_c64_batch(xv, keel::MutArrayRef<keel::c64>(out.dataMut<keel::c64>(), out.numel()));
-        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
-    if (x.isScalar()) return numkit::narrowDoubleToSingleIf(Value::scalar(stem::specfun::cosint_real(xv[0]), mr), wantSingle, mr);
+    if (x.isScalar()) return numkit::coerce::narrowDoubleToSingleIf(Value::scalar(stem::specfun::cosint_real(xv[0]), mr), wantSingle, mr);
     Value out = Value::forDimsUninit(x.dims(), ValueType::DOUBLE, mr);
     stem::specfun::cosint_real_batch(xv, keel::MutArrayRef<keel::f64>(out.dataMut<keel::f64>(), out.numel()));
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 inline Value msEvalAiry(const Value &z, keel::i32 k, bool scale, keel::Allocator *mr)
@@ -303,7 +303,7 @@ inline Value msEvalAiry(const Value &z, keel::i32 k, bool scale, keel::Allocator
     }
     if (z.isComplex()) {
         if (z.isScalar()) {
-            return numkit::narrowDoubleToSingleIf(
+            return numkit::coerce::narrowDoubleToSingleIf(
                 Value::complexScalar(stem::specfun::airy_c64(z.toComplexScalar(), ak, scale), mr),
                 wantSingle, mr);
         }
@@ -312,7 +312,7 @@ inline Value msEvalAiry(const Value &z, keel::i32 k, bool scale, keel::Allocator
         Value out = Value::forDimsUninit(z.dims(), ValueType::COMPLEX, mr);
         keel::c64 *dst = out.dataMut<keel::c64>();
         for (keel::usize i = 0u; i < zv.size(); ++i) dst[i] = stem::specfun::airy_c64(zv[i], ak, scale);
-        return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
     bool needCx = false;
     if (scale && (k == 0 || k == 1)) {
@@ -322,14 +322,14 @@ inline Value msEvalAiry(const Value &z, keel::i32 k, bool scale, keel::Allocator
     }
     if (!needCx) return numkit::mapUnaryDouble(z, [ak, scale](keel::f64 v) { return stem::specfun::airy(v, ak, scale); }, mr, true);
     if (z.isScalar()) {
-        return numkit::narrowDoubleToSingleIf(Value::complexScalar(stem::specfun::airy_c64(z.toScalar(), ak, true), mr), wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(Value::complexScalar(stem::specfun::airy_c64(z.toScalar(), ak, true), mr), wantSingle, mr);
     }
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     const auto zv = numkit::coerce::viewDouble(z, scratch);
     Value out = Value::forDimsUninit(z.dims(), ValueType::COMPLEX, mr);
     keel::c64 *dst = out.dataMut<keel::c64>();
     for (keel::usize i = 0u; i < zv.size(); ++i) dst[i] = stem::specfun::airy_c64(zv[i], ak, true);
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 inline Value msEvalLegendre(keel::i32 n, const Value &x, stem::specfun::LegendreNorm norm, keel::Allocator *mr)
@@ -349,7 +349,7 @@ inline Value msEvalLegendre(keel::i32 n, const Value &x, stem::specfun::Legendre
             throw Error("legendre: input X must contain finite real values in [-1, 1].", 0, 0, "legendre", "", "numkit:legendre:domain");
         }
     }
-    return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, wantSingle, mr);
 }
 
 } // namespace numkit::math::detail

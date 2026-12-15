@@ -102,7 +102,7 @@ Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op
 
     if (xin.isEmpty())
         return allocSameShapeUninit(xin, ValueType::DOUBLE, mr, fn);
-    const Value x = toDoubleArray(xin, mr);
+    const Value x = coerce::toDoubleValue(xin, mr);
     if (x.isScalar()) {
         auto r = Value::matrixUninit(x.dims().rows(), x.dims().cols(), ValueType::DOUBLE, mr);
         r.dataMut<keel::f64>()[0] = x.toScalar();
@@ -139,7 +139,7 @@ Value cumsum(const Value &x, keel::i32 dim, keel::Allocator *mr)
     if (x.isComplex())
         return cumComplexAlongDim(x, dim <= 0 ? firstNonSingletonDim(x) : dim, keel::vmath::CumScanOp::Sum, false, "cumsum", mr);
     if (x.isLogical())
-        return cumsum(toDoubleArray(x, mr), dim, mr);
+        return cumsum(coerce::toDoubleValue(x, mr), dim, mr);
     return cumScanDispatch(x, dim, keel::vmath::CumScanOp::Sum, false, "cumsum", mr);
 }
 
@@ -150,14 +150,14 @@ Value cumprod(const Value &x, keel::i32 dim, keel::Allocator *mr)
     if (x.isComplex())
         return cumComplexAlongDim(x, dim <= 0 ? firstNonSingletonDim(x) : dim, keel::vmath::CumScanOp::Prod, false, "cumprod", mr);
     if (x.isLogical())
-        return cumprod(toDoubleArray(x, mr), dim, mr);
+        return cumprod(coerce::toDoubleValue(x, mr), dim, mr);
     return cumScanDispatch(x, dim, keel::vmath::CumScanOp::Prod, false, "cumprod", mr);
 }
 
 Value cummax(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     if (x.isLogical() || isIntegerType(x.type()))
-        return narrowDoubleToType(cummax(toDoubleArray(x, mr), dim, mr), x.type(), mr);
+        return coerce::narrowDoubleToType(cummax(coerce::toDoubleValue(x, mr), dim, mr), x.type(), mr);
     if (x.isComplex())
         return cumComplexAlongDim(x, dim <= 0 ? firstNonSingletonDim(x) : dim, keel::vmath::CumScanOp::Max, true, "cummax", mr);
     return cumScanDispatch(x, dim, keel::vmath::CumScanOp::Max, true, "cummax", mr);
@@ -166,7 +166,7 @@ Value cummax(const Value &x, keel::i32 dim, keel::Allocator *mr)
 Value cummin(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
     if (x.isLogical() || isIntegerType(x.type()))
-        return narrowDoubleToType(cummin(toDoubleArray(x, mr), dim, mr), x.type(), mr);
+        return coerce::narrowDoubleToType(cummin(coerce::toDoubleValue(x, mr), dim, mr), x.type(), mr);
     if (x.isComplex())
         return cumComplexAlongDim(x, dim <= 0 ? firstNonSingletonDim(x) : dim, keel::vmath::CumScanOp::Min, true, "cummin", mr);
     return cumScanDispatch(x, dim, keel::vmath::CumScanOp::Min, true, "cummin", mr);

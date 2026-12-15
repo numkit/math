@@ -329,7 +329,7 @@ keel::Tuple<Value, Value> bounds(const Value &x, keel::Allocator *mr)
 
 keel::Tuple<Value, Value> bounds(const Value &x, keel::i32 dim, keel::Allocator *mr)
 {
-    const Value a0 = x.isChar() ? toDoubleArray(x, mr) : x;
+    const Value a0 = x.isChar() ? coerce::toDoubleValue(x, mr) : x;
     auto [s, _i0] = detail::minOmitNan(a0, dim, mr);
     auto [l, _i1] = detail::maxOmitNan(a0, dim, mr);
     return keel::make_tuple(keel::move(s), keel::move(l));
@@ -346,7 +346,7 @@ void bounds(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
     keel::SmallArray<keel::i32, 8> vecdimSet;
     parseBoundsOptStep(opts, 0u, omitNan, isAll, dim, vecdimSet);
 
-    const Value a0 = x.isChar() ? toDoubleArray(x, mr) : x;
+    const Value a0 = x.isChar() ? coerce::toDoubleValue(x, mr) : x;
     if (isAll) {
         Value flat = reshapeDims(a0, Dims(a0.numel(), 1u), mr);
         auto [s, _i0] = omitNan ? detail::minOmitNan(flat, 0, mr) : min(flat, 0, mr);

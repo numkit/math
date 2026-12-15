@@ -57,7 +57,7 @@ void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         gradient(fr, opts, reOuts.as_mut_ref(), mr);
         gradient(fi, opts, imOuts.as_mut_ref(), mr);
         fillOutputs(outs, nout, [&](keel::usize idx) {
-            return numkit::narrowDoubleToSingleIf(
+            return numkit::coerce::narrowDoubleToSingleIf(
                 detail::mq_combineComplex(reOuts[idx], imOuts[idx], mr), wantSingleC, mr);
         });
         return;
@@ -70,15 +70,15 @@ void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
                         0, 0, "gradient", "", "numkit:gradient:nargout");
         }
         const Dims &d = f.dims();
-        const Value fs = numkit::toDoubleArray(f, mr);
+        const Value fs = numkit::coerce::toDoubleValue(f, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         if (nout == 1u) {
             const Value *sp = (opts.size() >= 1u) ? &opts[0] : nullptr;
             if (d.isVector() || f.isScalar()) {
-                outs[0] = numkit::narrowDoubleToSingleIf(
+                outs[0] = numkit::coerce::narrowDoubleToSingleIf(
                     evalGradAxis2D(fs, sp, 2, 1u, f.numel(), 1u, scratch, mr), wantSingle, mr);
             } else {
-                outs[0] = numkit::narrowDoubleToSingleIf(
+                outs[0] = numkit::coerce::narrowDoubleToSingleIf(
                     evalGradAxis2D(fs, sp, 2, d.rows(), d.cols(), 1u, scratch, mr), wantSingle, mr);
             }
             return;
@@ -87,9 +87,9 @@ void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         const Value *hy = (opts.size() >= 2u)
             ? &opts[1]
             : ((opts.size() == 1u && opts[0].isScalar()) ? &opts[0] : nullptr);
-        outs[0] = numkit::narrowDoubleToSingleIf(
+        outs[0] = numkit::coerce::narrowDoubleToSingleIf(
             evalGradAxis2D(fs, hx, 2, d.rows(), d.cols(), 1u, scratch, mr), wantSingle, mr);
-        outs[1] = numkit::narrowDoubleToSingleIf(
+        outs[1] = numkit::coerce::narrowDoubleToSingleIf(
             evalGradAxis2D(fs, hy, 3, 1u, d.rows(), d.cols(), scratch, mr), wantSingle, mr);
         return;
     }

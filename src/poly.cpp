@@ -39,12 +39,12 @@ Value poly(const Value &r, keel::Allocator *mr)
 
     if (r.isComplex()) {
         const auto coeffs = stem::poly::from_roots_c64(cv, scratch.allocator());
-        return numkit::narrowComplexIfReal(
-            numkit::narrowDoubleToSingleIf(fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
+        return numkit::coerce::narrowComplex(
+            numkit::coerce::narrowDoubleToSingleIf(fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
     }
 
     const auto coeffs = stem::poly::from_roots(cv, scratch.allocator());
-    return numkit::narrowDoubleToSingleIf(fromRow(coeffs.as_ref(), mr), wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(fromRow(coeffs.as_ref(), mr), wantSingle, mr);
 }
 
 Value roots(const Value &p, keel::Allocator *mr)

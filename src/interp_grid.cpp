@@ -88,7 +88,7 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
         if (hasExtrapVal) {
             detail::mi_applyInterp2Extrap(xGrid, yGrid, xqRef, yqRef, false, extrapVal, outRef);
         }
-        return numkit::narrowDoubleToSingleIf(out, outSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, outSingle, mr);
     }
 
     const bool xqIsVec = xd.isVector() || Xq.isScalar();
@@ -109,7 +109,7 @@ Value mathInterp2Core(const Value &V, keel::ArrayRef<keel::f64> xGrid, keel::Arr
         if (hasExtrapVal) {
             detail::mi_applyInterp2Extrap(xGrid, yGrid, xqRef, yqRef, true, extrapVal, outRef);
         }
-        return numkit::narrowDoubleToSingleIf(out, outSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(out, outSingle, mr);
     }
 
     throw Error("interp2: Xq and Yq must have the same size",
@@ -180,7 +180,7 @@ Value evalInterp3Core(
         throw Error("interp3: invalid grids or query dimensions",
                     0, 0, "interp3", "", "numkit:interp3:failed");
     }
-    return numkit::narrowDoubleToSingleIf(out, outSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, outSingle, mr);
 }
 
 } // namespace
@@ -434,7 +434,7 @@ Value interpn(const Value &a0, keel::ArrayRef<Value> opts, keel::Allocator *mr)
         throw Error("interpn: invalid grid points or method constraints",
                     0, 0, "interpn", "", "numkit:interpn:failed");
     }
-    return numkit::narrowDoubleToSingleIf(out, outSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(out, outSingle, mr);
 }
 
 } // namespace numkit::math

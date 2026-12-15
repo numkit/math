@@ -216,7 +216,7 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
     const keel::usize nout = outs.size();
     const Dims &shape = f.dims();
     const keel::i32 rank = shape.ndim();
-    const Value fs = numkit::toDoubleArray(f, mr);
+    const Value fs = numkit::coerce::toDoubleValue(f, mr);
     const keel::usize total = f.numel();
     keel::ArenaTemp scratch = keel::get_scratch(mr);
 
@@ -250,7 +250,7 @@ inline void mq_gradientND(const Value &f, keel::ArrayRef<Value> opts,
             keel::discard(stem::quad::gradient_along_axis(
                 {fs.data<keel::f64>(), total}, inner, axisLen, outer, h, {out.dataMut<keel::f64>(), total}));
         }
-        outs[o] = numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+        outs[o] = numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
 }
 

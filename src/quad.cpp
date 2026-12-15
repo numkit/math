@@ -43,7 +43,7 @@ Value evalTrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::A
             keel::transform(keel::ArrayRef<keel::c64>(p.data(), p.size()),
                             [dxScale](keel::c64 v) noexcept { return v * dxScale; }, p);
         }
-        return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
     Value out = Value::forDimsUninit(outDims, ValueType::DOUBLE, mr);
     keel::discard(stem::quad::trapz_along_axis(
@@ -54,7 +54,7 @@ Value evalTrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::A
         keel::transform(keel::ArrayRef<keel::f64>(p.data(), p.size()),
                         [dxScale](keel::f64 v) noexcept { return v * dxScale; }, p);
     }
-    return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel::Allocator *mr)
@@ -96,7 +96,7 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
             keel::transform(keel::ArrayRef<keel::c64>(p.data(), p.size()),
                             [dxScale](keel::c64 v) noexcept { return v * dxScale; }, p);
         }
-        return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+        return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
     }
     Value out = Value::forDimsUninit(d, ValueType::DOUBLE, mr);
     keel::discard(stem::quad::cumtrapz_along_axis(
@@ -107,7 +107,7 @@ Value evalCumtrapzImpl(const Value &y, const Value &x, keel::i32 dim1Based, keel
         keel::transform(keel::ArrayRef<keel::f64>(p.data(), p.size()),
                         [dxScale](keel::f64 v) noexcept { return v * dxScale; }, p);
     }
-    return numkit::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(keel::move(out), wantSingle, mr);
 }
 
 void evalQuadgkImpl(FnHandle fn, keel::f64 a, keel::f64 b, keel::f64 absTol, keel::f64 relTol,

@@ -54,7 +54,7 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
         keel::vmath::frexp_c32(x.data<keel::c32>(), f.dataMut<keel::c32>(), e.dataMut<keel::f64>(), n);
         outs[0] = elfun_detail::finishComplexResult(keel::move(f), mr);
-        outs[1] = numkit::narrowDoubleToSingle(e, mr);
+        outs[1] = numkit::coerce::narrowDoubleToSingle(e, mr);
         return;
     }
     if (x.type() == ValueType::COMPLEX) {
@@ -80,7 +80,7 @@ void log2(const Value &x, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
         Value e = createLikeUninit(x, ValueType::DOUBLE, mr);
         keel::vmath::frexp_f32(x.data<keel::f32>(), f.dataMut<keel::f32>(), e.dataMut<keel::f64>(), n);
         outs[0] = keel::move(f);
-        outs[1] = numkit::narrowDoubleToSingle(e, mr);
+        outs[1] = numkit::coerce::narrowDoubleToSingle(e, mr);
         return;
     }
 
@@ -190,7 +190,7 @@ Value nthroot(const Value &x, const Value &n, keel::Allocator *mr)
     if (!ok)
         throw Error("nthroot: if X is negative, N must be an odd integer.",
                     0, 0, "nthroot", "", "numkit:nthroot:NegXNotOddInt");
-    return numkit::narrowDoubleToSingleIf(res, outSingle, mr);
+    return numkit::coerce::narrowDoubleToSingleIf(res, outSingle, mr);
 }
 
 Value pow(const Value &x, const Value &y, keel::Allocator *mr)
