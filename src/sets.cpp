@@ -193,6 +193,15 @@ void unique(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         return;
     }
 
+    if (origType == ValueType::DOUBLE && !xIn.isComplex() && !xIn.isSparse() &&
+        outs.size() == 1u && !(stable && last)) {
+        keel::ArenaTemp scratch = keel::get_scratch(mr);
+        const auto out = stem::stats::unique_f64(
+            keel::ArrayRef<keel::f64>(xIn.doubleData(), xIn.numel()), stable, scratch.allocator());
+        outs[0] = Value::fromRow(out.as_ref(), mr).orientVector(asCol, mr);
+        return;
+    }
+
     const Value x = numkit::widenToFloat64(xIn, mr);
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     if (x.isComplex()) {
