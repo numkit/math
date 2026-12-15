@@ -189,16 +189,19 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
         if (e == 3.0)  return times(times(a, a, p), a, p);
         if (e == 4.0)  { Value sq = times(a, a, p); return times(sq, sq, p); }
         if (!a.isScalar()) {
-            const keel::f32 ef = keel::as<keel::f32>(e);
-            if (e == keel::floor(e)) {
-                auto r = createLikeUninit(a, ValueType::SINGLE, p);
-                keel::vmath::pow_scalar(a.singleData(), ef, r.singleDataMut(), a.numel());
-                return r;
-            }
+            const keel::f32 *af = a.singleData();
+            const keel::usize n = a.numel();
             if (e == 0.5) {
                 auto r = createLikeUninit(a, ValueType::SINGLE, p);
-                if (keel::vmath::try_sqrt(a.singleData(), r.singleDataMut(), a.numel()))
+                if (keel::vmath::try_sqrt(af, r.singleDataMut(), n))
                     return r;
+            }
+            const keel::f32 ef = keel::as<keel::f32>(e);
+            if (e == keel::floor(e)
+                || keel::all_of(keel::ArrayRef<keel::f32>(af, n), [](keel::f32 v) { return !(v < 0.0f); })) {
+                auto r = createLikeUninit(a, ValueType::SINGLE, p);
+                keel::vmath::pow_scalar<keel::f32>(af, ef, r.singleDataMut(), n);
+                return r;
             }
         }
     }

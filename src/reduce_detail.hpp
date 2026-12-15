@@ -343,12 +343,101 @@ Value runComplexReduction(const Value &x, keel::i32 dim, ValueType outType,
     return narrowComplex(keel::move(r), mr);
 }
 
+template <typename Op, typename T>
+inline Value tryFastSumMeanDispatch(const Value &x, keel::i32 dim, ValueType outType,
+                                    keel::Allocator *mr, bool isAll, bool omitNan)
+{
+    if constexpr (!keel::IsSame<Op, SumOp> && !keel::IsSame<Op, MeanOp>) {
+        keel::unused(x, dim, outType, mr, isAll, omitNan);
+        return Value();
+    } else {
+        if (x.isEmpty())
+            return Value();
+        const ValueType vt = x.type();
+        if (vt != ValueType::DOUBLE && vt != ValueType::SINGLE && vt != ValueType::LOGICAL)
+            return Value();
+        constexpr bool isMean = keel::IsSame<Op, MeanOp>;
+        const keel::u32 workers = reductionWorkers();
+
+        if (isAll || ((x.isScalar() || x.dims().isVector())
+                      && (dim <= 0 || dim == firstNonSingletonDim(x)))) {
+            const keel::usize n = x.numel();
+            keel::f64 totalSum = 0.0;
+            keel::usize validCount = n;
+            if (omitNan && vt != ValueType::LOGICAL) {
+                keel::vmath::SumCount64 sc{0.0, 0u};
+                if (vt == ValueType::DOUBLE)
+                    sc = keel::vmath::nan_sum_count_f64_parallel(x.doubleData(), n, workers);
+                else
+                    sc = keel::vmath::nan_sum_count_f32_as_f64_parallel(x.singleData(), n, workers);
+                totalSum = sc.sum;
+                validCount = sc.count;
+            } else {
+                if (vt == ValueType::DOUBLE)
+                    totalSum = keel::vmath::sum_f64_parallel(x.doubleData(), n, workers);
+                else if (vt == ValueType::SINGLE)
+                    totalSum = keel::vmath::sum_f32_as_f64_parallel(x.singleData(), n, false, workers);
+                else {
+                    const keel::u8 *lp = x.logicalData();
+                    keel::usize cnt = 0u;
+                    for (keel::usize i = 0u; i < n; ++i)
+                        cnt += keel::as<keel::usize>(lp[i] != 0u);
+                    totalSum = keel::as<keel::f64>(cnt);
+                }
+            }
+            const keel::f64 val = isMean
+                ? (validCount == 0u ? keel::kNaN : totalSum / keel::as<keel::f64>(validCount))
+                : totalSum;
+            return makeNativeScalar<T>(toOutT<T>(val), outType, mr);
+        }
+
+        if (!x.isScalar() && !x.dims().isVector()) {
+            const keel::i32 redDim = (dim > 0) ? dim : firstNonSingletonDim(x);
+            if (redDim >= 1 && redDim <= x.dims().ndim()) {
+                Value out = allocReduceOutput(x, redDim, outType, mr);
+                const auto ext = bnoExtentForDim(x.dims(), redDim);
+                keel::ArenaTemp scratch = keel::get_scratch(mr);
+                keel::f64 *dst64 = nullptr;
+                keel::MutArrayRef<keel::f64> buf;
+                if constexpr (keel::IsSame<T, keel::f64>) {
+                    dst64 = out.doubleDataMut();
+                } else {
+                    buf = scratch.alloc_slice<keel::f64>(ext.B * ext.O);
+                    dst64 = buf.data();
+                }
+                if (vt == ValueType::DOUBLE) {
+                    keel::vmath::reduce_sum_mean_bno_f64(
+                        x.doubleData(), ext.B, ext.N, ext.O, isMean, omitNan, dst64, workers);
+                } else if (vt == ValueType::SINGLE) {
+                    keel::vmath::reduce_sum_mean_bno_f32_to_f64(
+                        x.singleData(), ext.B, ext.N, ext.O, isMean, omitNan, dst64, workers);
+                } else {
+                    keel::vmath::reduce_sum_mean_bno_u8_to_f64(
+                        x.logicalData(), ext.B, ext.N, ext.O, isMean, dst64, workers);
+                }
+                if constexpr (!keel::IsSame<T, keel::f64>) {
+                    T *outPtr = out.dataMut<T>();
+                    const keel::usize m = ext.B * ext.O;
+                    for (keel::usize i = 0u; i < m; ++i)
+                        outPtr[i] = toOutT<T>(dst64[i]);
+                }
+                return out;
+            }
+        }
+        return Value();
+    }
+}
+
 template <typename Op>
 Value runNativeReduction(const Value &x, keel::i32 dim, ValueType outType, keel::Allocator *mr,
                          bool isAll = false)
 {
     return dispatchRealNumericType(outType, [&](auto tag) {
         using T = decltype(tag);
+        if (Value fast = tryFastSumMeanDispatch<Op, T>(x, dim, outType, mr, isAll, false);
+            !fast.isUnset()) {
+            return fast;
+        }
         if (isAll)
             return reduceAllElementsScalar<T>(x, outType, mr,
                                               Op::init, Op::accum, Op::template finalize<T>);

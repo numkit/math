@@ -174,6 +174,11 @@ Value runNanReduction(const Value &x, keel::i32 dim, ValueType outType, keel::Al
 {
     return dispatchRealNumericType(outType, [&](auto tag) {
         using T = decltype(tag);
+        if (Value fast = reduce_detail::tryFastSumMeanDispatch<Op, T>(
+                x, dim, outType, mr, isAll, true);
+            !fast.isUnset()) {
+            return fast;
+        }
         if (isAll)
             return nanReduceAllElementsScalar<T, Op>(x, outType, mr);
         return (dim > 0)
@@ -353,9 +358,14 @@ Value dispatchReductionOpts(const Value &first, keel::ArrayRef<Value> opts, cons
     };
 
     if (!f.dimSet.empty()) {
-        Value c = vecdim::collapseDims(first, f.dimSet, mr);
+        keel::i32 cDim = 0;
+        Value c = !first.isEmpty() ? vecdim::tryCollapseContiguous(first, f.dimSet, cDim, mr) : Value();
+        if (!c.isUnset()) {
+            return vecdim::expandReduced(run(c, cDim, false), first, f.dimSet, mr);
+        }
+        Value collapsed = vecdim::collapseDims(first, f.dimSet, mr);
         return vecdim::expandReduced(
-            run(c, keel::as<keel::i32>(c.dims().ndim()), false),
+            run(collapsed, keel::as<keel::i32>(collapsed.dims().ndim()), false),
             first, f.dimSet, mr);
     }
     return run(first, f.dim, f.isAll);

@@ -279,6 +279,9 @@ target_link_libraries(numkit_math
 
 if(MSVC)
     target_compile_options(numkit_math PRIVATE /W4 /MP /bigobj)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X64")
+        target_compile_options(numkit_math PRIVATE /arch:AVX2)
+    endif()
 else()
     target_compile_options(numkit_math PRIVATE -Wall -Wextra -fPIC)
 endif()
