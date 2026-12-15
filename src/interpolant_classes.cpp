@@ -1,5 +1,6 @@
 #include "math_internal.hpp"
 #include "interpolant_internal.hpp"
+#include <numkit/value/object.hpp>
 
 namespace numkit::math::detail {
 
@@ -13,16 +14,16 @@ keel::Allocator *allocOf(CallContext &ctx) noexcept
 void attachDefaultPropAccessors(BuiltinClass &cls)
 {
     cls.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {
-        if (!self.isObject() || !self.objectStateConst()) return false;
-        const Value *found = mi_findProp(self.objectStateConst()->props, name);
+        if (!self.isObject() || !numkit::objects::stateConst(self)) return false;
+        const Value *found = mi_findProp(numkit::objects::stateConst(self)->props, name);
         if (!found) return false;
         out = *found;
         return true;
     };
     cls.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &ctx) -> bool {
-        if (!self.isObject() || !self.objectStateMut()) return false;
+        if (!self.isObject() || !numkit::objects::stateMut(self)) return false;
         keel::Allocator *a = allocOf(ctx);
-        self.objectStateMut()->props.put(keel::String(name, a), val);
+        numkit::objects::stateMut(self)->props.put(keel::String(name, a), val);
         return true;
     };
 }

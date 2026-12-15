@@ -13,6 +13,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/subscripts.hpp>
+#include <numkit/value/fn_handle.hpp>
 
 namespace {
 
@@ -71,7 +72,7 @@ struct MockMathContext final : PluginContext {
     FsContext::ResolvedPath resolvePath(keel::StringRef) const override { return {}; }
 
     Value callFunctionHandle(const Value &handle, keel::ArrayRef<Value> args, Environment *) override {
-        const keel::StringRef tag = handle.isFuncHandle() ? handle.funcHandleNameRef() : handle.toString();
+        const keel::StringRef tag = handle.isFuncHandle() ? fn_handle::nameRef(handle) : handle.toString();
         const Value &x = args[0];
         if (tag == "sq") {
             Value out = Value::forDimsUninit(x.dims(), ValueType::DOUBLE);
@@ -224,12 +225,12 @@ TEST(MathCppApiTest, QuadAndGeomApis)
     EXPECT_NEAR(tr.toScalar(), 9.5, 1e-12);
 
     MockMathContext ctx;
-    Value fn = Value::funcHandle("sq");
+    Value fn = fn_handle::create("sq");
     auto [q1, err1] = math::quadgk<2>(fn, Value::scalar(0.0), Value::scalar(3.0), {}, &ctx);
     EXPECT_NEAR(q1.toScalar(), 9.0, 1e-8);
     EXPECT_LT(err1.toScalar(), 1e-6);
 
-    Value fn2 = Value::funcHandle("prod_xy");
+    Value fn2 = fn_handle::create("prod_xy");
     Value q2 = math::integral2(fn2, Value::scalar(0.0), Value::scalar(2.0),
                                Value::scalar(0.0), Value::scalar(3.0), {}, &ctx);
     EXPECT_NEAR(q2.toScalar(), 9.0, 1e-8);
@@ -301,7 +302,7 @@ TEST(MathCppApiTest, SetsHistGroupApis)
     gx.doubleDataMut()[1] = 20.0; G.doubleDataMut()[1] = 1.0;
     gx.doubleDataMut()[2] = 3.0;  G.doubleDataMut()[2] = 2.0;
     gx.doubleDataMut()[3] = 4.0;  G.doubleDataMut()[3] = 2.0;
-    Value fnSum = Value::funcHandle("sum");
+    Value fnSum = fn_handle::create("sum");
     Value spArgs[2] = {gx, G};
     Value spOut = math::splitapply(fnSum, keel::ArrayRef<Value>(spArgs, 2u), &ctx);
     EXPECT_EQ(spOut.numel(), 2u);
@@ -599,7 +600,7 @@ TEST(MathCppApiTest, CircshiftBsxfunAndDispatchApis)
     EXPECT_EQ(bsBuiltin.dims().cols(), 3u);
     EXPECT_DOUBLE_EQ(doubleElem(bsBuiltin, 1, 2), 32.0);
 
-    const Value bsCb = math::bsxfun(Value::funcHandle("custom_add_sq"), colA, rowB, &ctx);
+    const Value bsCb = math::bsxfun(fn_handle::create("custom_add_sq"), colA, rowB, &ctx);
     EXPECT_EQ(bsCb.dims().rows(), 2u);
     EXPECT_EQ(bsCb.dims().cols(), 3u);
     EXPECT_DOUBLE_EQ(doubleElem(bsCb, 1, 1), 402.0);

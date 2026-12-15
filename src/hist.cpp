@@ -23,6 +23,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/fn_handle.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -108,7 +109,7 @@ bool tryMapBuiltinReducer(const Value &h, stem::stats::AccumOp &op)
     if (!h.isFuncHandle())
         throw Error("accumarray: fun argument must be a function handle",
                     0, 0, "accumarray", "", "numkit:accumarray:fnType");
-    const keel::StringRef s = h.funcHandleNameRef();
+    const keel::StringRef s = fn_handle::nameRef(h);
     if (s.equals_ignore_ascii_case("sum"))  { op = stem::stats::AccumOp::Sum;  return true; }
     if (s.equals_ignore_ascii_case("max"))  { op = stem::stats::AccumOp::Max;  return true; }
     if (s.equals_ignore_ascii_case("min"))  { op = stem::stats::AccumOp::Min;  return true; }

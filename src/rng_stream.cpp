@@ -26,7 +26,7 @@ namespace {
 
 RngContext *resolveMethodStream(Value &self, CallContext &ctx)
 {
-    if (auto *st = self.objectStateMut()) {
+    if (auto *st = objects::stateMut(self)) {
         if (auto *p = dynamic_cast<detail::RandStreamPayload *>(st->native.get()))
             return &p->rng;
     }
@@ -87,10 +87,10 @@ void registerRandStreamClass(PluginContext &ctx)
         st->props.put(keel::String("Type", mr), Value::fromString(genType, mr));
         st->props.put(keel::String("Seed", mr), Value::scalar(keel::as<keel::f64>(seedVal), mr));
         st->native = keel::move(payload);
-        return Value::object("RandStream", keel::move(st), true, mr);
+        return objects::create("RandStream", keel::move(st), true, mr);
     };
     rs.propGet = [](const Value &self, keel::StringRef name, Value &out, CallContext &) -> bool {
-        const auto *st = self.objectStateConst();
+        const auto *st = objects::stateConst(self);
         if (!st) return false;
         const Value *v = st->props.get(name);
         if (!v) return false;
@@ -98,7 +98,7 @@ void registerRandStreamClass(PluginContext &ctx)
         return true;
     };
     rs.propSet = [](Value &self, keel::StringRef name, const Value &val, CallContext &c) -> bool {
-        if (auto *st = self.objectStateMut()) {
+        if (auto *st = objects::stateMut(self)) {
             auto *mr = c.engine ? c.engine->allocator() : nullptr;
             st->props.put(keel::String(name, mr), val);
             return true;
@@ -107,7 +107,7 @@ void registerRandStreamClass(PluginContext &ctx)
     };
     rs.methods.put(keel::String("reset", clsAlloc),
         [](Value &self, keel::ArrayRef<Value> args, keel::usize, keel::MutArrayRef<Value>, CallContext &) {
-            if (auto *st = self.objectStateMut()) {
+            if (auto *st = objects::stateMut(self)) {
                 keel::u64 sd = 0u;
                 if (!args.empty() && args[0].isNumeric())
                     sd = keel::as<keel::u64>(keel::max(0.0, args[0].toScalar()));

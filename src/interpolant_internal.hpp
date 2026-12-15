@@ -125,12 +125,12 @@ inline Value mi_giConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
     state->props.put(keel::String("Values", mr), keel::move(V));
     state->props.put(keel::String("Method", mr), Value::fromString(method.as_ref(), mr));
     state->props.put(keel::String("ExtrapolationMethod", mr), Value::fromString(extrap.as_ref(), mr));
-    return Value::object(keel::StringRef("griddedInterpolant"), keel::move(state), false, mr);
+    return numkit::objects::create(keel::StringRef("griddedInterpolant"), keel::move(state), false, mr);
 }
 
 inline Value mi_giEval(const Value &self, keel::ArrayRef<Value> args, keel::Allocator *mr)
 {
-    const ObjectState *st = self.objectStateConst();
+    const ObjectState *st = numkit::objects::stateConst(self);
     if (!st) {
         throw Error("griddedInterpolant: corrupted object state",
                     0, 0, "griddedInterpolant", "", "numkit:griddedInterpolant:badState");
@@ -261,12 +261,12 @@ inline Value mi_siConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
     state->props.put(keel::String("Values", mr), keel::move(vals));
     state->props.put(keel::String("Method", mr), Value::fromString(method.as_ref(), mr));
     state->props.put(keel::String("ExtrapolationMethod", mr), Value::fromString(extrap.as_ref(), mr));
-    return Value::object(keel::StringRef("scatteredInterpolant"), keel::move(state), false, mr);
+    return numkit::objects::create(keel::StringRef("scatteredInterpolant"), keel::move(state), false, mr);
 }
 
 inline Value mi_siEval(const Value &self, keel::ArrayRef<Value> args, keel::Allocator *mr)
 {
-    const ObjectState *st = self.objectStateConst();
+    const ObjectState *st = numkit::objects::stateConst(self);
     if (!st) {
         throw Error("scatteredInterpolant: invalid points/values state",
                     0, 0, "scatteredInterpolant", "", "numkit:scatteredInterpolant:badState");

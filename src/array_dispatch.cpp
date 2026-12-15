@@ -13,6 +13,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/fn_handle.hpp>
 
 namespace numkit::math {
 
@@ -54,7 +55,7 @@ void dispatchColon(keel::ArrayRef<Value> args, keel::usize nargout,
     argcheck::checkNargout(nargout, 1u, "colon");
     const keel::usize idx = keel::find_if(args, [](const Value &v) { return v.isObject(); });
     if (idx < args.size() && ctx.engine) {
-        if (const BuiltinClass *cls = ctx.engine->findClass(args[idx].objectClassNameRef())) {
+        if (const BuiltinClass *cls = ctx.engine->findClass(objects::classNameRef(args[idx]))) {
             if (const ObjectMethod *op = cls->ops.get("colon")) {
                 Value self = args[idx];
                 (*op)(self, args, 1u, outs, ctx);
@@ -75,7 +76,7 @@ void dispatchCat(keel::ArrayRef<Value> args, keel::usize nargout,
     const keel::ArrayRef<Value> tail = args.slice(1u);
     const keel::usize idx = keel::find_if(tail, [](const Value &v) { return v.isObject(); });
     if (idx < tail.size() && ctx.engine) {
-        if (const BuiltinClass *cls = ctx.engine->findClass(tail[idx].objectClassNameRef())) {
+        if (const BuiltinClass *cls = ctx.engine->findClass(objects::classNameRef(tail[idx]))) {
             if (const ObjectMethod *op = cls->ops.get("cat")) {
                 Value self = tail[idx];
                 (*op)(self, args, nargout, outs, ctx);
@@ -93,7 +94,7 @@ void dispatchHorzcat(keel::ArrayRef<Value> args, keel::usize nargout,
 {
     argcheck::checkNargout(nargout, 1u, "horzcat");
     if (!args.empty() && args[0].isObject() && ctx.engine) {
-        if (const BuiltinClass *cls = ctx.engine->findClass(args[0].objectClassNameRef())) {
+        if (const BuiltinClass *cls = ctx.engine->findClass(objects::classNameRef(args[0]))) {
             if (const ObjectMethod *op = cls->ops.get("horzcat")) {
                 Value lhs = args[0];
                 (*op)(lhs, args.slice(1u), nargout, outs, ctx);
@@ -111,7 +112,7 @@ void dispatchVertcat(keel::ArrayRef<Value> args, keel::usize nargout,
 {
     argcheck::checkNargout(nargout, 1u, "vertcat");
     if (!args.empty() && args[0].isObject() && ctx.engine) {
-        if (const BuiltinClass *cls = ctx.engine->findClass(args[0].objectClassNameRef())) {
+        if (const BuiltinClass *cls = ctx.engine->findClass(objects::classNameRef(args[0]))) {
             if (const ObjectMethod *op = cls->ops.get("vertcat")) {
                 Value lhs = args[0];
                 (*op)(lhs, args.slice(1u), nargout, outs, ctx);
@@ -146,7 +147,7 @@ Value bsxfun(const Value &fn, const Value &a, const Value &b, PluginContext *pct
         throw Error("bsxfun: first argument must be a function handle",
                     0, 0, "bsxfun", "", "numkit:bsxfun:notFunctionHandle");
     }
-    const keel::StringRef name = fn.funcHandleNameRef();
+    const keel::StringRef name = fn_handle::nameRef(fn);
     if (!name.empty() && name[0] != '@') {
         const keel::ArrayRef<BsxfunOpEntry> entries(kBsxfunOps);
         const keel::usize idx = keel::find_if(entries, [name](const BsxfunOpEntry &e) {

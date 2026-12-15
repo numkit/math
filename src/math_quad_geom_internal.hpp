@@ -24,6 +24,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
+#include <numkit/value/fn_handle.hpp>
 
 namespace numkit::math::detail {
 
@@ -260,7 +261,7 @@ inline Value mq_resolveCallable(const Value &fn, PluginContext *ctx,
     if (fn.isFuncHandle()) return fn;
     if (fn.isText()) {
         const keel::String name = fn.toString();
-        if (!name.empty()) return Value::funcHandle(name.as_ref(), mr);
+        if (!name.empty()) return numkit::fn_handle::create(name.as_ref(), mr);
     }
     throw Error(keel::format_small<192>("{}: 1st argument must be a function handle", callerName).c_str(),
                 0, 0, callerName, "", keel::format_small<96>("numkit:{}:fnType", callerName));

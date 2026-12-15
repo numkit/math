@@ -27,8 +27,8 @@ inline RngContext &resolveRngAndStripStream(keel::ArrayRef<Value> &opts,
                                             RngContext *fallback,
                                             const char *fn)
 {
-    if (!opts.empty() && opts[0].isObject() && opts[0].objectClassNameRef() == "RandStream") {
-        const ObjectState *st = opts[0].objectStateConst();
+    if (!opts.empty() && opts[0].isObject() && numkit::objects::classNameRef(opts[0]) == "RandStream") {
+        const ObjectState *st = numkit::objects::stateConst(opts[0]);
         opts = opts.slice(1);
         if (st && st->native) {
             if (auto *p = dynamic_cast<RandStreamPayload *>(st->native.get()))
