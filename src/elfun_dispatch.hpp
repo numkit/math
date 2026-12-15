@@ -21,9 +21,9 @@ inline bool canStealHint(const Value &x, ValueType outType, const Value *hint) n
 {
     if (!hint || hint == &x)
         return false;
-    if (!hint->isHeapType(outType) || hint->heapRefCount() != 1 || hint->dims() != x.dims())
+    if (!hint->isUniquelyOwnedDense(outType) || hint->dims() != x.dims())
         return false;
-    if (x.hasHeap() && hint->rawData() == x.rawData())
+    if (hint->sharesStorageWith(x))
         return false;
     return true;
 }
