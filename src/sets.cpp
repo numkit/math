@@ -22,6 +22,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/tensor_ops.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -448,7 +449,7 @@ void uniquetol(const Value &xIn, keel::ArrayRef<Value> opts, keel::MutArrayRef<V
             : detail::mdEmptySetVec(xIn, origType, mr);
         if (outs.size() >= 2u) {
             outs[1] = tolOpts.output_all_indices
-                ? Value::cell(0u, 1u, mr)
+                ? cells::create(0u, 1u, mr)
                 : Value::matrix(0u, 1u, ValueType::DOUBLE, mr);
         }
         if (outs.size() >= 3u) outs[2] = Value::matrix(0u, 1u, ValueType::DOUBLE, mr);

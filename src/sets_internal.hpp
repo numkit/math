@@ -17,6 +17,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math::detail {
@@ -119,17 +120,17 @@ inline Value mdBuildTolAllIndicesCell(const Dims &d, keel::ArrayRef<keel::usize>
     if (d.ndim() >= 4) {
         keel::usize buf[Dims::kMaxRank];
         for (keel::i32 k = 0; k < d.ndim(); ++k) buf[k] = d.dim(k);
-        cell = Value::cellND(buf, d.ndim(), mr);
+        cell = numkit::cells::createND(buf, d.ndim(), mr);
     } else if (d.ndim() == 3) {
-        cell = Value::cell3D(d.rows(), d.cols(), d.pages(), mr);
+        cell = numkit::cells::create3D(d.rows(), d.cols(), d.pages(), mr);
     } else {
-        cell = Value::cell(d.rows(), d.cols(), mr);
+        cell = numkit::cells::create(d.rows(), d.cols(), mr);
     }
     const keel::usize nc = d.numel();
     for (keel::usize i = 0u; i < nc; ++i) {
         const keel::usize s = offsets[i];
         const keel::usize e = offsets[i + 1u];
-        cell.cellAt(i) = fromCol(keel::ArrayRef<keel::f64>(flatIdx.data() + s, e - s), mr);
+        numkit::cells::atMut(cell, i) = fromCol(keel::ArrayRef<keel::f64>(flatIdx.data() + s, e - s), mr);
     }
     return cell;
 }

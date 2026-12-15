@@ -14,6 +14,7 @@
 #include <numkit/value/object.hpp>
 #include <numkit/value/subscripts.hpp>
 #include <numkit/value/fn_handle.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace {
 
@@ -395,7 +396,7 @@ TEST(MathCppApiTest, DatatypesRngEqualityAndFindApis)
 
     const Value st = math::toString(makeRowVec({1.0, 2.5}));
     EXPECT_TRUE(st.isString());
-    EXPECT_EQ(st.stringElemRef(1), "2.5");
+    EXPECT_EQ(strings::elemRef(st, 1), "2.5");
 
     const Value lg = math::logical(makeRowVec({0.0, -3.0, 2.0}));
     EXPECT_TRUE(lg.isLogical());

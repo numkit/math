@@ -22,6 +22,8 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math::detail {
@@ -65,9 +67,9 @@ inline void mdExtractTextElements(const Value &in, const char *fn, keel::Array<k
     const keel::usize n = in.numel();
     dst.reserve(n);
     for (keel::usize i = 0u; i < n; ++i) {
-        if (t == ValueType::STRING) { dst.push_back(in.stringElem(i, sa)); continue; }
+        if (t == ValueType::STRING) { dst.push_back(numkit::strings::elem(in, i, sa)); continue; }
         if (t == ValueType::CELL) {
-            const Value &el = in.cellAt(i);
+            const Value &el = numkit::cells::at(in, i);
             if (!el.isText())
                 throw Error(keel::format("{}: cell array elements must be character vectors or strings", fn),
                             0, 0, fn, "", keel::format("numkit:{}:cellNotChar", fn));
@@ -90,10 +92,10 @@ inline Value mdPackTextArray(keel::ArrayRef<keel::String> vals, ValueType target
     const keel::usize k = vals.size();
     const keel::usize outR = (k == 0u && empty0x0) ? 0u : (asRow ? 1u : k);
     const keel::usize outC = (k == 0u && empty0x0) ? 0u : (asRow ? k : 1u);
-    Value out = (targetType == ValueType::STRING) ? Value::stringArray(outR, outC, mr) : Value::cell(outR, outC, mr);
+    Value out = (targetType == ValueType::STRING) ? numkit::strings::array(outR, outC, mr) : numkit::cells::create(outR, outC, mr);
     for (keel::usize j = 0u; j < k; ++j) {
-        if (targetType == ValueType::STRING) out.stringElemSet(j, vals[j]);
-        else out.cellAt(j) = Value::fromString(vals[j], mr);
+        if (targetType == ValueType::STRING) numkit::strings::elemSet(out, j, vals[j]);
+        else numkit::cells::atMut(out, j) = Value::fromString(vals[j], mr);
     }
     return out;
 }

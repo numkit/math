@@ -19,6 +19,8 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/cell_ops.hpp>
+#include <numkit/value/string_ops.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -65,13 +67,13 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
                 const auto &xd = x.dims();
                 Value mapped;
                 if (xd.ndim() <= 2) {
-                    mapped = isStrOut ? Value::stringArray(xd.rows(), xd.cols(), mr)
-                                      : Value::cell(xd.rows(), xd.cols(), mr);
+                    mapped = isStrOut ? strings::array(xd.rows(), xd.cols(), mr)
+                                      : cells::create(xd.rows(), xd.cols(), mr);
                 } else {
                     keel::usize ndBuf[Dims::kMaxRank]{};
                     xd.toPaddedArray(keel::MutArrayRef<keel::usize>(ndBuf, keel::as<keel::usize>(xd.ndim())), 1u);
-                    mapped = isStrOut ? Value::stringArrayND(ndBuf, xd.ndim(), mr)
-                                      : Value::cellND(ndBuf, xd.ndim(), mr);
+                    mapped = isStrOut ? strings::arrayND(ndBuf, xd.ndim(), mr)
+                                      : cells::createND(ndBuf, xd.ndim(), mr);
                 }
                 const keel::f64 *bp = bins.doubleData();
                 keel::Array<keel::usize> elemIds(x.numel(), sa);
@@ -79,12 +81,12 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
                 keel::for_each(elemIds.as_ref(), [&](keel::usize i) {
                     const keel::f64 bi = bp[i];
                     if (keel::is_nan(bi) || bi < 1.0 || keel::as<keel::usize>(bi) > nBins) {
-                        if (isStrOut) mapped.stringSetMissing(i);
-                        else mapped.cellAt(i) = Value::matrix(0u, 0u, ValueType::CHAR, mr);
+                        if (isStrOut) strings::setMissing(mapped, i);
+                        else cells::atMut(mapped, i) = Value::matrix(0u, 0u, ValueType::CHAR, mr);
                     } else {
                         const keel::usize idx = keel::as<keel::usize>(bi) - 1u;
-                        if (isStrOut) mapped.stringElemSet(i, labels[idx]);
-                        else mapped.cellAt(i) = Value::fromString(labels[idx], mr);
+                        if (isStrOut) strings::elemSet(mapped, i, labels[idx]);
+                        else cells::atMut(mapped, i) = Value::fromString(labels[idx], mr);
                     }
                 });
                 outs[0] = keel::move(mapped);
@@ -101,7 +103,7 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
         }
     } else if (valsArg && (valsArg->type() == ValueType::STRING || valsArg->type() == ValueType::CELL)) {
         const keel::usize nr = x.dims().rows(), nc = x.dims().cols();
-        outs[0] = (valsArg->type() == ValueType::STRING) ? Value::stringArray(nr, nc, mr) : Value::cell(nr, nc, mr);
+        outs[0] = (valsArg->type() == ValueType::STRING) ? strings::array(nr, nc, mr) : cells::create(nr, nc, mr);
         if (outs.size() >= 2u) outs[1] = fromRow(ev, mr);
         return;
     }

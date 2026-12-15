@@ -5,6 +5,7 @@
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/object.hpp>
 #include <numkit/value/tensor_ops.hpp>
+#include <numkit/value/cell_ops.hpp>
 
 #include "interp_internal.hpp"
 
@@ -82,13 +83,13 @@ inline Value mi_giConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
     if (nNum == 1u) {
         V = args[0];
         if (V.dims().isVector() || V.isScalar()) {
-            gridCell = Value::cell(1u, 1u, mr);
-            gridCell.cellAt(0u) = mi_gridRange1Based(V.numel(), mr);
+            gridCell = numkit::cells::create(1u, 1u, mr);
+            numkit::cells::atMut(gridCell, 0u) = mi_gridRange1Based(V.numel(), mr);
         } else {
             const keel::i32 nd = keel::max<keel::i32>(2, V.dims().ndim());
-            gridCell = Value::cell(1u, keel::as<keel::usize>(nd), mr);
+            gridCell = numkit::cells::create(1u, keel::as<keel::usize>(nd), mr);
             for (keel::i32 d = 0; d < nd; ++d) {
-                gridCell.cellAt(keel::as<keel::usize>(d)) =
+                numkit::cells::atMut(gridCell, keel::as<keel::usize>(d)) =
                     mi_gridRange1Based(keel::as<keel::usize>(V.dims().dim(d)), mr);
             }
         }
@@ -97,16 +98,16 @@ inline Value mi_giConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
         V = args[1];
     } else if (nNum == 2u) {
         V = args[1];
-        gridCell = Value::cell(1u, 1u, mr);
+        gridCell = numkit::cells::create(1u, 1u, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         const auto xv = args[0].viewDouble(scratch);
         Value g = Value::matrixUninit(1u, xv.size(), ValueType::DOUBLE, mr);
         keel::copy_n(xv.data(), xv.size(), g.doubleDataMut());
-        gridCell.cellAt(0u) = keel::move(g);
+        numkit::cells::atMut(gridCell, 0u) = keel::move(g);
     } else {
         V = args[nNum - 1u];
         const keel::usize nd = nNum - 1u;
-        gridCell = Value::cell(1u, nd, mr);
+        gridCell = numkit::cells::create(1u, nd, mr);
         keel::ArenaTemp scratch = keel::get_scratch(mr);
         for (keel::usize d = 0u; d < nd; ++d) {
             const keel::usize targetLen = (keel::as<keel::i32>(d) < V.dims().ndim())
@@ -117,7 +118,7 @@ inline Value mi_giConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
                 : mi_sliceGridAxis(args[d], d, targetLen, scratch);
             Value g = Value::matrixUninit(1u, ax.size(), ValueType::DOUBLE, mr);
             keel::copy_n(ax.data(), ax.size(), g.doubleDataMut());
-            gridCell.cellAt(d) = keel::move(g);
+            numkit::cells::atMut(gridCell, d) = keel::move(g);
         }
     }
 
@@ -153,7 +154,7 @@ inline Value mi_giEval(const Value &self, keel::ArrayRef<Value> args, keel::Allo
         cellGridQuery = true;
         const Value &c = args[0];
         qArgs.reserve(c.numel());
-        for (keel::usize i = 0u; i < c.numel(); ++i) qArgs.push_back(c.cellAt(i));
+        for (keel::usize i = 0u; i < c.numel(); ++i) qArgs.push_back(numkit::cells::at(c, i));
     } else {
         qArgs.reserve(args.size());
         for (keel::usize i = 0u; i < args.size(); ++i) qArgs.push_back(args[i]);
@@ -173,11 +174,11 @@ inline Value mi_giEval(const Value &self, keel::ArrayRef<Value> args, keel::Allo
         Value methodVal = Value::fromString(method.as_ref(), mr);
         if (extrapNone) {
             Value opt[2] = {qArgs[0], keel::move(methodVal)};
-            return numkit::math::interp1(gvPtr->cellAt(0u), *vPtr, keel::ArrayRef<Value>(opt, 2u), mr);
+            return numkit::math::interp1(numkit::cells::at(*gvPtr, 0u), *vPtr, keel::ArrayRef<Value>(opt, 2u), mr);
         }
         Value extrapFlag = Value::fromString("extrap", mr);
         Value opt[3] = {qArgs[0], keel::move(methodVal), keel::move(extrapFlag)};
-        return numkit::math::interp1(gvPtr->cellAt(0u), *vPtr, keel::ArrayRef<Value>(opt, 3u), mr);
+        return numkit::math::interp1(numkit::cells::at(*gvPtr, 0u), *vPtr, keel::ArrayRef<Value>(opt, 3u), mr);
     }
 
     if (qArgs.size() != nd) {
@@ -191,7 +192,7 @@ inline Value mi_giEval(const Value &self, keel::ArrayRef<Value> args, keel::Allo
     keel::Array<keel::ArrayRef<keel::f64>> gridRefs(nd, sa), xqRefs(sa);
     for (keel::usize d = 0u; d < nd; ++d) {
         vShape[d] = keel::as<keel::usize>(vPtr->dims().dim(keel::as<keel::i32>(d)));
-        gridRefs[d] = gvPtr->cellAt(d).viewDouble(scratch);
+        gridRefs[d] = numkit::cells::at(*gvPtr, d).viewDouble(scratch);
     }
     if (cellGridQuery) {
         outShape.resize(nd);
@@ -207,7 +208,7 @@ inline Value mi_giEval(const Value &self, keel::ArrayRef<Value> args, keel::Allo
         mp_interpnBuildGridsAndQueries(
             *vPtr, keel::ArrayRef<Value>{}, qArgs.as_ref(),
             vShape, gridStorage, queryStorage, gridRefs, xqRefs, outShape, scratch);
-        for (keel::usize d = 0u; d < nd; ++d) gridRefs[d] = gvPtr->cellAt(d).viewDouble(scratch);
+        for (keel::usize d = 0u; d < nd; ++d) gridRefs[d] = numkit::cells::at(*gvPtr, d).viewDouble(scratch);
     }
 
     const Dims outDims = mi_dimsFromShape(outShape.as_ref());
@@ -282,8 +283,8 @@ inline Value mi_siEval(const Value &self, keel::ArrayRef<Value> args, keel::Allo
 
     Value xq, yq;
     if (args.size() == 1u && args[0].isCell() && args[0].numel() >= 2u) {
-        xq = args[0].cellAt(0u);
-        yq = args[0].cellAt(1u);
+        xq = numkit::cells::at(args[0], 0u);
+        yq = numkit::cells::at(args[0], 1u);
     } else if (args.size() == 1u) {
         const Value &P = args[0];
         if (P.dims().cols() < 2u) {

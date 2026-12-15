@@ -18,6 +18,7 @@
 #include <numkit/value/shape_ops.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::math {
 namespace {
@@ -191,16 +192,16 @@ Value compareImpl(CmpKind c, const Value &a, const Value &b, keel::Allocator *mr
     if (a.isString() || b.isString()) {
         auto toStrVal = [mr](const Value &v) -> Value {
             if (v.isString()) return v;
-            if (v.isChar()) return Value::stringScalar(v.asStringRef(), mr);
+            if (v.isChar()) return strings::scalar(v.asStringRef(), mr);
             throw Error("Comparison between string and non-string is not supported",
                         0, 0, "compare", "", "numkit:compare:stringType");
         };
         const Value sa = toStrVal(a), sb = toStrVal(b);
         auto cmpPair = [c](const Value &va, keel::usize ia, const Value &vb, keel::usize ib) -> bool {
-            if (va.stringIsMissing(ia) || vb.stringIsMissing(ib))
+            if (strings::isMissing(va, ia) || strings::isMissing(vb, ib))
                 return c == CmpKind::Ne;
-            const keel::StringRef xa = va.stringElemRef(ia);
-            const keel::StringRef xb = vb.stringElemRef(ib);
+            const keel::StringRef xa = strings::elemRef(va, ia);
+            const keel::StringRef xb = strings::elemRef(vb, ib);
             const keel::usize minLen = keel::min(xa.size(), xb.size());
             keel::i32 cmpRes = (minLen > 0u) ? keel::mem_cmp(xa.data(), xb.data(), minLen) : 0;
             if (cmpRes == 0)

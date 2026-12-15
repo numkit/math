@@ -19,6 +19,7 @@
 #include <numkit/value/tensor_dispatch.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
+#include <numkit/value/string_ops.hpp>
 
 namespace numkit::math {
 namespace {
@@ -31,7 +32,7 @@ inline bool sameShapeDoubleFastPath(const Value &a, const Value &b)
 Value toPlusStringOperand(const Value &v, keel::Allocator *mr)
 {
     if (v.isString()) return v;
-    if (v.isChar()) return Value::stringScalar(v.asStringRef(), mr);
+    if (v.isChar()) return strings::scalar(v.asStringRef(), mr);
     if (v.isNumeric() || v.isLogical()) return numkit::toString(v, mr);
     throw Error("Unsupported types for +", 0, 0, "plus", "", "numkit:plus:unsupportedTypes");
 }
@@ -45,18 +46,18 @@ Value plusStrings(const Value &a, const Value &b, keel::Allocator *mr)
     const keel::usize total = outD.numel();
     if (total == 0u) return allocStringForDims(outD, mr);
     if (sa.isScalar() && sb.isScalar()) {
-        if (sa.stringIsMissing(0u) || sb.stringIsMissing(0u))
-            return Value::stringMissing(mr);
-        return Value::stringScalar(
-            keel::format("{}{}", sa.stringElemRef(0u), sb.stringElemRef(0u)).as_ref(), mr);
+        if (strings::isMissing(sa, 0u) || strings::isMissing(sb, 0u))
+            return strings::missing(mr);
+        return strings::scalar(
+            keel::format("{}{}", strings::elemRef(sa, 0u), strings::elemRef(sb, 0u)).as_ref(), mr);
     }
     Value out = allocStringForDims(outD, mr);
     forEachBroadcastND(sa.dims(), sb.dims(), outD, [&](keel::usize outIdx, keel::usize ia, keel::usize ib) {
-        if (sa.stringIsMissing(ia) || sb.stringIsMissing(ib)) {
-            out.stringSetMissing(outIdx);
+        if (strings::isMissing(sa, ia) || strings::isMissing(sb, ib)) {
+            strings::setMissing(out, outIdx);
         } else {
-            out.stringElemSet(outIdx,
-                keel::format("{}{}", sa.stringElemRef(ia), sb.stringElemRef(ib)).as_ref());
+            strings::elemSet(out, outIdx,
+                keel::format("{}{}", strings::elemRef(sa, ia), strings::elemRef(sb, ib)).as_ref());
         }
     });
     return out;
