@@ -39,11 +39,11 @@ Value poly(const Value &r, keel::Allocator *mr)
     if (r.isComplex()) {
         const auto coeffs = stem::poly::from_roots_c64(cv, scratch.allocator());
         return numkit::narrowComplexIfReal(
-            numkit::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
+            numkit::narrowDoubleToSingleIf(fromRow(coeffs.as_ref(), mr), wantSingle, mr), mr);
     }
 
     const auto coeffs = stem::poly::from_roots(cv, scratch.allocator());
-    return numkit::narrowDoubleToSingleIf(Value::fromRow(coeffs.as_ref(), mr), wantSingle, mr);
+    return numkit::narrowDoubleToSingleIf(fromRow(coeffs.as_ref(), mr), wantSingle, mr);
 }
 
 Value roots(const Value &p, keel::Allocator *mr)
@@ -97,14 +97,14 @@ void polyder(const Value &b, const Value &a, keel::MutArrayRef<Value> outs, keel
                         0, 0, "polyder", "", "numkit:polyder:tooManyOutputs");
         }
         const auto d = stem::poly::deriv(bv, scratch.allocator());
-        if (!outs.empty()) outs[0] = Value::fromRow(d.as_ref(), mr);
+        if (!outs.empty()) outs[0] = fromRow(d.as_ref(), mr);
         return;
     }
 
     const keel::ArrayRef<keel::f64> av = detail::mp_readRealPoly(a, "polyder", "a", 2, scratch);
     if (outs.size() <= 1u) {
         const auto d = stem::poly::deriv_product(bv, av, scratch.allocator());
-        if (!outs.empty()) outs[0] = Value::fromRow(d.as_ref(), mr);
+        if (!outs.empty()) outs[0] = fromRow(d.as_ref(), mr);
         return;
     }
 
@@ -113,8 +113,8 @@ void polyder(const Value &b, const Value &a, keel::MutArrayRef<Value> outs, keel
         throw Error("polyder: denominator polynomial must be non-zero",
                     0, 0, "polyder", "", "numkit:polyder:zeroDenom");
     }
-    outs[0] = Value::fromRow(res->num.as_ref(), mr);
-    outs[1] = Value::fromRow(res->den.as_ref(), mr);
+    outs[0] = fromRow(res->num.as_ref(), mr);
+    outs[1] = fromRow(res->den.as_ref(), mr);
 }
 
 Value polyint(const Value &p, const Value &k, keel::Allocator *mr)
@@ -123,7 +123,7 @@ Value polyint(const Value &p, const Value &k, keel::Allocator *mr)
     const keel::ArrayRef<keel::f64> pv = detail::mp_readRealPoly(p, "polyint", "p", 1, scratch);
     const keel::f64 kv = k.isUnset() ? 0.0 : argcheck::expectedReal(k, 2, "k", "polyint");
     const auto res = stem::poly::integ(pv, kv, scratch.allocator());
-    return Value::fromRow(res.as_ref(), mr);
+    return fromRow(res.as_ref(), mr);
 }
 
 void polyval(const Value &p, const Value &x, const Value &S, const Value &mu,
@@ -248,7 +248,7 @@ Value polyvalm(const Value &p, const Value &A, keel::Allocator *mr)
             keel::vmath::narrow_c64_to_c32(result.data(), out.complexSingleDataMut(), n * n);
             return out;
         }
-        Value out = Value::complexMatrixUninit(n, n, mr);
+        Value out = createComplexMatrixUninit(n, n, mr);
         keel::copy(result.begin(), result.end(), out.complexDataMut());
         return out;
     }
@@ -290,7 +290,7 @@ void polyfit(const Value &x, const Value &y, const Value &n, keel::MutArrayRef<V
             throw Error("polyfit: polynomial fit failed",
                         0, 0, "polyfit", "", "numkit:polyfit:failed");
         }
-        if (!outs.empty()) outs[0] = Value::fromRow(res->as_ref(), mr);
+        if (!outs.empty()) outs[0] = fromRow(res->as_ref(), mr);
         return;
     }
 
@@ -305,7 +305,7 @@ void polyfit(const Value &x, const Value &y, const Value &n, keel::MutArrayRef<V
                     0, 0, "polyfit", "", "numkit:polyfit:failed");
     }
 
-    outs[0] = Value::fromRow(res->coeffs.as_ref(), mr);
+    outs[0] = fromRow(res->coeffs.as_ref(), mr);
 
     const keel::usize np = keel::as<keel::usize>(deg) + 1u;
     Value S = Value::structure(mr);
@@ -340,9 +340,9 @@ void polydiv(const Value &b, const Value &a, keel::MutArrayRef<Value> outs, keel
         throw Error("polydiv: divisor is zero",
                     0, 0, "polydiv", "", "numkit:polydiv:zeroDivisor");
     }
-    if (!outs.empty()) outs[0] = Value::fromRow(res->q.as_ref(), mr);
+    if (!outs.empty()) outs[0] = fromRow(res->q.as_ref(), mr);
     if (outs.size() > 1u) {
-        outs[1] = b.isEmpty() ? b : Value::fromRow(res->r.as_ref(), mr);
+        outs[1] = b.isEmpty() ? b : fromRow(res->r.as_ref(), mr);
     }
 }
 
@@ -476,8 +476,8 @@ void zp2tf(const Value &z, const Value &p, const Value &k, keel::MutArrayRef<Val
     const keel::f64 kv = argcheck::expectedReal(k, 3, "k", "zp2tf");
 
     const auto res = stem::poly::zp2tf(zv, pv, kv, scratch.allocator());
-    if (!outs.empty()) outs[0] = Value::fromRow(res.num.as_ref(), mr);
-    if (outs.size() > 1u) outs[1] = Value::fromRow(res.den.as_ref(), mr);
+    if (!outs.empty()) outs[0] = fromRow(res.num.as_ref(), mr);
+    if (outs.size() > 1u) outs[1] = fromRow(res.den.as_ref(), mr);
 }
 
 void padecoef(const Value &T, const Value &N, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
@@ -490,8 +490,8 @@ void padecoef(const Value &T, const Value &N, keel::MutArrayRef<Value> outs, kee
     if (!res.is_ok()) {
         throw Error("padecoef: invalid parameters", 0, 0, "padecoef", "", "numkit:padecoef:failed");
     }
-    if (!outs.empty()) outs[0] = Value::fromRow(res->num.as_ref(), mr);
-    if (outs.size() > 1u) outs[1] = Value::fromRow(res->den.as_ref(), mr);
+    if (!outs.empty()) outs[0] = fromRow(res->num.as_ref(), mr);
+    if (outs.size() > 1u) outs[1] = fromRow(res->den.as_ref(), mr);
 }
 
 void latc2tf(const Value &k, const Value &opt, keel::MutArrayRef<Value> outs, keel::Allocator *mr)

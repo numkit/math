@@ -141,8 +141,8 @@ Value elementPower(const Value &a, const Value &b, keel::Allocator *mr)
         }
         if (powNeedsComplex(a, b)) {
             Value ca = a, cb = b;
-            ca.promoteToComplex(p);
-            cb.promoteToComplex(p);
+            promoteToComplex(ca, p);
+            promoteToComplex(cb, p);
             return elementPower(ca, cb, p);
         }
         if (!(a.isScalar() && b.isScalar())) {
@@ -264,7 +264,7 @@ Value power(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isSparse() || b.isSparse()) {
         Value r = numkit::sparseBinary(a, b, numkit::SparseBinaryOp::POWER, mr);
         if (!r.isUnset()) return r;
-        return elementPower(a.isSparse() ? a.toFull(mr) : a, b.isSparse() ? b.toFull(mr) : b, mr);
+        return elementPower(a.isSparse() ? toFull(a, mr) : a, b.isSparse() ? toFull(b, mr) : b, mr);
     }
     return elementPower(a, b, mr);
 }

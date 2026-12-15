@@ -18,6 +18,7 @@
 #include <numkit/value/arg_parser.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -87,7 +88,7 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
                     }
                 });
                 outs[0] = keel::move(mapped);
-                if (outs.size() >= 2u) outs[1] = Value::fromRow(ev, mr);
+                if (outs.size() >= 2u) outs[1] = fromRow(ev, mr);
                 return;
             }
             argcheck::requireNumericOrLogical(*valsArg, "discretize", "values", 3, argcheck::Attr::Real);
@@ -101,11 +102,11 @@ void discretize(const Value &x, const Value &edgesOrN, keel::ArrayRef<Value> opt
     } else if (valsArg && (valsArg->type() == ValueType::STRING || valsArg->type() == ValueType::CELL)) {
         const keel::usize nr = x.dims().rows(), nc = x.dims().cols();
         outs[0] = (valsArg->type() == ValueType::STRING) ? Value::stringArray(nr, nc, mr) : Value::cell(nr, nc, mr);
-        if (outs.size() >= 2u) outs[1] = Value::fromRow(ev, mr);
+        if (outs.size() >= 2u) outs[1] = fromRow(ev, mr);
         return;
     }
     outs[0] = keel::move(bins);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(ev, mr);
+    if (outs.size() >= 2u) outs[1] = fromRow(ev, mr);
 }
 
 Value discretize(const Value &x, const Value &edges, keel::ArrayRef<Value> opts, keel::Allocator *mr)

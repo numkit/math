@@ -22,6 +22,7 @@
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -149,7 +150,7 @@ void findgroups(const Value &g, keel::ArrayRef<Value> opts,
             }, keel::MutArrayRef<keel::f64>(gOut.doubleDataMut(), groups.size()));
         }
         outs[0] = keel::move(gOut);
-        if (outs.size() >= 2u) outs[1] = Value::fromCol(uniq.as_ref(), mr);
+        if (outs.size() >= 2u) outs[1] = fromCol(uniq.as_ref(), mr);
         return;
     }
 
@@ -292,10 +293,10 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
         keel::Array<keel::String> elems(sa);
         detail::mdExtractTextElements(g, "groupcounts", elems, sa);
         const auto res = stem::stats::groupcounts_str(elems.as_ref(), sa);
-        outs[0] = Value::fromCol(res.counts.as_ref(), mr);
+        outs[0] = fromCol(res.counts.as_ref(), mr);
         if (outs.size() >= 2u)
             outs[1] = detail::mdPackTextArray(res.groups.as_ref(), g.type(), /*asRow=*/false, /*empty0x0=*/false, mr);
-        if (outs.size() >= 3u) outs[2] = Value::fromCol(res.percents.as_ref(), mr);
+        if (outs.size() >= 3u) outs[2] = fromCol(res.percents.as_ref(), mr);
         return;
     }
 
@@ -321,21 +322,21 @@ void groupcounts(const Value &g, keel::ArrayRef<Value> opts,
             return (idx == 0u) ? keel::kNaN : keel::as<keel::f64>(idx);
         }, codes.as_mut_ref());
         const auto res = stem::stats::groupcounts_f64(codes.as_ref(), sa);
-        outs[0] = Value::fromCol(res.counts.as_ref(), mr);
+        outs[0] = fromCol(res.counts.as_ref(), mr);
         if (outs.size() >= 2u) {
             Value grOut = Value::matrixUninit(nUnique, nCols, ValueType::DOUBLE, mr);
             if (!uniqColmajor.empty())
                 keel::copy_n(uniqColmajor.data(), uniqColmajor.size(), grOut.doubleDataMut());
             outs[1] = keel::move(grOut);
         }
-        if (outs.size() >= 3u) outs[2] = Value::fromCol(res.percents.as_ref(), mr);
+        if (outs.size() >= 3u) outs[2] = fromCol(res.percents.as_ref(), mr);
         return;
     }
 
     const auto res = stem::stats::groupcounts_f64(g.viewDouble(scratch), sa);
-    outs[0] = Value::fromCol(res.counts.as_ref(), mr);
-    if (outs.size() >= 2u) outs[1] = Value::fromCol(res.groups.as_ref(), mr);
-    if (outs.size() >= 3u) outs[2] = Value::fromCol(res.percents.as_ref(), mr);
+    outs[0] = fromCol(res.counts.as_ref(), mr);
+    if (outs.size() >= 2u) outs[1] = fromCol(res.groups.as_ref(), mr);
+    if (outs.size() >= 3u) outs[2] = fromCol(res.percents.as_ref(), mr);
 }
 
 Value groupcounts(const Value &g, keel::ArrayRef<Value> opts, keel::Allocator *mr)
@@ -376,8 +377,8 @@ void groupsummary(const Value &a, const Value &g, const Value &method,
         if (!gs.values.empty())
             keel::copy_n(gs.values.data(), gs.values.size(), bOut.doubleDataMut());
         outs[0] = keel::move(bOut);
-        if (outs.size() >= 2u) outs[1] = Value::fromCol(gs.groups.as_ref(), mr);
-        if (outs.size() >= 3u) outs[2] = Value::fromCol(gs.counts.as_ref(), mr);
+        if (outs.size() >= 2u) outs[1] = fromCol(gs.groups.as_ref(), mr);
+        if (outs.size() >= 3u) outs[2] = fromCol(gs.counts.as_ref(), mr);
     }
     if (outs.size() >= 2u && key.isText) {
         if (outs[0].dims().rows() > key.uniqText.size())

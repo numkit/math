@@ -52,7 +52,7 @@ void buildNdgridOutsStep(keel::usize m, keel::usize D, keel::usize outCount,
     keel::for_each(dIdx.as_ref(), [&](keel::usize d) { tiles[d] = shape[d]; });
     axisDims[m] = shape[m];
     tiles[m] = 1u;
-    Value shaped = xm.reshapeDims(Dims(axisDims.data(), keel::as<keel::i32>(D)), scratch.allocator());
+    Value shaped = reshapeDims(xm, Dims(axisDims.data(), keel::as<keel::i32>(D)), scratch.allocator());
     outs[m] = numkit::repmatND(shaped, tiles.as_ref(), mr);
     buildNdgridOutsStep(m + 1u, D, outCount, x0, more, shape, outs, mr);
 }
@@ -126,8 +126,8 @@ keel::Tuple<Value, Value> meshgrid(const Value &x, const Value &y, keel::Allocat
             Value::matrix(0u, 0u, x.type(), mr),
             Value::matrix(0u, 0u, y.type(), mr));
     }
-    Value xRow = x.reshapeDims(Dims(1u, nx), mr);
-    Value yCol = y.reshapeDims(Dims(ny, 1u), mr);
+    Value xRow = reshapeDims(x, Dims(1u, nx), mr);
+    Value yCol = reshapeDims(y, Dims(ny, 1u), mr);
     const keel::usize xTiles[2] = {ny, 1u};
     const keel::usize yTiles[2] = {1u, nx};
     return keel::make_tuple(
@@ -145,9 +145,9 @@ meshgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
             Value::matrix3d(0u, 0u, 0u, y.type(), mr),
             Value::matrix3d(0u, 0u, 0u, z.type(), mr));
     }
-    Value xv = x.reshapeDims(Dims(1u, nx, 1u), mr);
-    Value yv = y.reshapeDims(Dims(ny, 1u, 1u), mr);
-    Value zv = z.reshapeDims(Dims(1u, 1u, nz), mr);
+    Value xv = reshapeDims(x, Dims(1u, nx, 1u), mr);
+    Value yv = reshapeDims(y, Dims(ny, 1u, 1u), mr);
+    Value zv = reshapeDims(z, Dims(1u, 1u, nz), mr);
     const keel::usize xTiles[3] = {ny, 1u, nz};
     const keel::usize yTiles[3] = {1u, nx, nz};
     const keel::usize zTiles[3] = {ny, nx, 1u};
@@ -160,8 +160,8 @@ meshgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
 keel::Tuple<Value, Value> ndgrid(const Value &x, const Value &y, keel::Allocator *mr)
 {
     const keel::usize nx = x.numel(), ny = y.numel();
-    Value xCol = x.reshapeDims(Dims(nx, 1u), mr);
-    Value yRow = y.reshapeDims(Dims(1u, ny), mr);
+    Value xCol = reshapeDims(x, Dims(nx, 1u), mr);
+    Value yRow = reshapeDims(y, Dims(1u, ny), mr);
     const keel::usize xTiles[2] = {1u, ny};
     const keel::usize yTiles[2] = {nx, 1u};
     return keel::make_tuple(
@@ -173,9 +173,9 @@ keel::Tuple<Value, Value, Value>
 ndgrid(const Value &x, const Value &y, const Value &z, keel::Allocator *mr)
 {
     const keel::usize nx = x.numel(), ny = y.numel(), nz = z.numel();
-    Value xv = x.reshapeDims(Dims(nx, 1u, 1u), mr);
-    Value yv = y.reshapeDims(Dims(1u, ny, 1u), mr);
-    Value zv = z.reshapeDims(Dims(1u, 1u, nz), mr);
+    Value xv = reshapeDims(x, Dims(nx, 1u, 1u), mr);
+    Value yv = reshapeDims(y, Dims(1u, ny, 1u), mr);
+    Value zv = reshapeDims(z, Dims(1u, 1u, nz), mr);
     const keel::usize xTiles[3] = {1u, ny, nz};
     const keel::usize yTiles[3] = {nx, 1u, nz};
     const keel::usize zTiles[3] = {nx, ny, 1u};
@@ -220,7 +220,7 @@ void ndgrid(const Value &x0, keel::ArrayRef<Value> more, keel::MutArrayRef<Value
     if (more.empty()) {
         if (outs.size() <= 1u) {
             if (!outs.empty())
-                outs[0] = x0.reshapeDims(Dims(x0.numel(), 1u), mr);
+                outs[0] = reshapeDims(x0, Dims(x0.numel(), 1u), mr);
             return;
         }
         if (outs.size() == 2u) {

@@ -58,11 +58,11 @@ inline Value roundWithOptions(const Value &x, bool hasDigits, keel::i32 digits,
             return copyIntegerSameClass(x, mr);
         if (x.isScalar()) {
             const keel::f64 rounded = keel::round_digits_tie(x.toScalar(), digits, significant, mode);
-            return Value::convertSaturateRound(Value::scalar(rounded, mr), x.type(), mr);
+            return convertSaturateRound(Value::scalar(rounded, mr), x.type(), mr);
         }
         Value d = toDoubleArray(x, mr);
         runRoundTieOrDigits(d.doubleData(), d.doubleDataMut(), d.numel(), true, digits, significant, mode);
-        return Value::convertSaturateRound(d, x.type(), mr);
+        return convertSaturateRound(d, x.type(), mr);
     }
     if (x.isComplex()) {
         if (x.type() == ValueType::COMPLEX_SINGLE) {
@@ -85,7 +85,7 @@ inline Value roundWithOptions(const Value &x, bool hasDigits, keel::i32 digits,
     if (x.isSparse()) {
         if (!hasDigits && mode == keel::RoundTieMode::FromZero)
             return numkit::sparseUnary(x, numkit::SparseUnaryOp::ROUND, mr);
-        Value r = x.toFull(mr);
+        Value r = toFull(x, mr);
         runRoundTieOrDigits(r.doubleData(), r.doubleDataMut(), r.numel(),
                             hasDigits, digits, significant, mode);
         return r;

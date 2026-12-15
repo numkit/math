@@ -7,6 +7,7 @@
 #include <numkit/math.hpp>
 
 #include "../src/math_elfun_internal.hpp"
+#include <numkit/value/subscripts.hpp>
 
 namespace {
 
@@ -24,27 +25,27 @@ TEST(MathOpsTest, ElementwiseArithPowerCmpAndLogical)
 
     Value b = Value::scalar(2.0, mr);
     Value p = numkit::math::plus(a, b, mr);
-    EXPECT_DOUBLE_EQ(p(0u, 0u), 4.0);
-    EXPECT_DOUBLE_EQ(p(1u, 1u), 10.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(p, 0u, 0u), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(p, 1u, 1u), 10.0);
 
     Value m = numkit::math::minus(a, b, mr);
-    EXPECT_DOUBLE_EQ(m(0u, 0u), 0.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(m, 0u, 0u), 0.0);
 
     Value t = numkit::math::times(a, b, mr);
-    EXPECT_DOUBLE_EQ(t(1u, 0u), 8.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(t, 1u, 0u), 8.0);
 
     Value rd = numkit::math::rdivide(a, b, mr);
-    EXPECT_DOUBLE_EQ(rd(1u, 1u), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(rd, 1u, 1u), 4.0);
 
     Value ld = numkit::math::ldivide(b, a, mr);
-    EXPECT_DOUBLE_EQ(ld(1u, 1u), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(ld, 1u, 1u), 4.0);
 
     Value ep = numkit::math::elementPower(a, b, mr);
-    EXPECT_DOUBLE_EQ(ep(0u, 0u), 4.0);
-    EXPECT_DOUBLE_EQ(ep(1u, 1u), 64.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(ep, 0u, 0u), 4.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(ep, 1u, 1u), 64.0);
 
     Value ep2 = numkit::math::power(a, b, mr);
-    EXPECT_DOUBLE_EQ(ep2(0u, 1u), 36.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(ep2, 0u, 1u), 36.0);
 
     Value g = numkit::math::gt(a, Value::scalar(5.0, mr), mr);
     EXPECT_EQ(g.type(), ValueType::LOGICAL);

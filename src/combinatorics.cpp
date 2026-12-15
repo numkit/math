@@ -15,6 +15,7 @@
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/specfun.h>
 
 #include "combinatorics_internal.hpp"
@@ -38,7 +39,7 @@ Value factor(const Value &n, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     auto factorsRes = stem::specfun::factor_u64(u, scratch.allocator());
     return detail::mcCastOutputClass(
-        Value::fromVector(factorsRes->as_ref(), true, ValueType::DOUBLE, mr), targetType, mr);
+        fromVector(factorsRes->as_ref(), true, ValueType::DOUBLE, mr), targetType, mr);
 }
 
 Value factorial(const Value &n, keel::Allocator *mr)
@@ -225,7 +226,7 @@ Value primes(const Value &n, keel::Allocator *mr)
     keel::ArenaTemp scratch = keel::get_scratch(mr);
     keel::Array<keel::u64> ps = stem::specfun::primes_up_to(N, scratch.allocator());
     return numkit::narrowDoubleToSingleIf(
-        Value::fromVector(ps.as_ref(), true, ValueType::DOUBLE, mr), wantSingle, mr);
+        fromVector(ps.as_ref(), true, ValueType::DOUBLE, mr), wantSingle, mr);
 }
 
 Value colperm(const Value &s, keel::Allocator *mr)
@@ -250,7 +251,7 @@ Value colperm(const Value &s, keel::Allocator *mr)
         keel::discard(stem::specfun::colperm_order(
             keel::MatRef<keel::f64>(sv, rows, cols), order.as_mut_ref(), scratch.allocator()));
     }
-    return Value::fromIndices0Based(order.as_ref(), true, mr);
+    return fromIndices0Based(order.as_ref(), true, mr);
 }
 
 Value symrcm(const Value &s, keel::Allocator *mr)
@@ -275,7 +276,7 @@ Value symrcm(const Value &s, keel::Allocator *mr)
         keel::discard(stem::specfun::symrcm_order(
             keel::MatRef<keel::f64>(sd, n, n), order.as_mut_ref(), scratch.allocator()));
     }
-    return Value::fromIndices0Based(order.as_ref(), true, mr);
+    return fromIndices0Based(order.as_ref(), true, mr);
 }
 
 } // namespace numkit::math

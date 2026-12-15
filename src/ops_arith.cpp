@@ -334,7 +334,7 @@ Value rdivide(const Value &a, const Value &b, keel::Allocator *mr)
     if (a.isSparse() || b.isSparse()) {
         Value r = numkit::sparseBinary(a, b, numkit::SparseBinaryOp::RDIVIDE, p);
         if (!r.isUnset()) return r;
-        return rdivide(a.isSparse() ? a.toFull(p) : a, b.isSparse() ? b.toFull(p) : b, p);
+        return rdivide(a.isSparse() ? toFull(a, p) : a, b.isSparse() ? toFull(b, p) : b, p);
     }
     if (a.isEmpty() || b.isEmpty())
         return emptyArithResult(a, b, p);

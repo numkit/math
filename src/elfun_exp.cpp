@@ -24,7 +24,7 @@ namespace numkit::math {
 Value exp(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
-        return exp(x.toFull(mr), hint, mr);
+        return exp(toFull(x, mr), hint, mr);
     return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::exp(in, out, n); },
@@ -50,7 +50,7 @@ Value expm1(const Value &x, Value *hint, keel::Allocator *mr)
 Value log(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
-        return log(x.toFull(mr), hint, mr);
+        return log(toFull(x, mr), hint, mr);
     return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log(in, out, n); },
@@ -78,7 +78,7 @@ Value log2(const Value &x, Value *hint, keel::Allocator *mr)
 Value log10(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
-        return log10(x.toFull(mr), hint, mr);
+        return log10(toFull(x, mr), hint, mr);
     return elfun_detail::dispatchTryDomainBatch(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { return keel::vmath::try_log10(in, out, n); },

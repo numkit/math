@@ -35,7 +35,7 @@ Value sin(const Value &x, Value *hint, keel::Allocator *mr)
 Value cos(const Value &x, Value *hint, keel::Allocator *mr)
 {
     if (x.isSparse())
-        return cos(x.toFull(mr), hint, mr);
+        return cos(toFull(x, mr), hint, mr);
     return elfun_detail::dispatchTotalSimdCxUnary(
         x, hint,
         [](const keel::f32 *in, keel::f32 *out, keel::usize n) { keel::vmath::cos(in, out, n); },

@@ -1,6 +1,7 @@
 #include <keel/algo.h>
 #include <numkit/math.hpp>
 #include <numkit/value/coercions.hpp>
+#include <numkit/value/value_factory.hpp>
 #include "geom_internal.hpp"
 #include "math_quad_geom_internal.hpp"
 
@@ -97,7 +98,7 @@ void convhull(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
                     0, 0, "convhull", "", "numkit:convhull:collinear");
     }
     if (outs.size() >= 1u) {
-        outs[0] = Value::fromIndices0Based(hullRes->indices.as_ref(), false, mr);
+        outs[0] = fromIndices0Based(hullRes->indices.as_ref(), false, mr);
     }
     if (outs.size() >= 2u) {
         outs[1] = Value::scalar(hullRes->area, mr);
@@ -187,7 +188,7 @@ void boundary(const Value &x, const Value &y, const Value &shrink, const Value &
                     0, 0, "boundary", "", "numkit:boundary:failed");
     }
     if (outs.size() >= 1u) {
-        outs[0] = Value::fromIndices0Based(res->indices.as_ref(), false, mr);
+        outs[0] = fromIndices0Based(res->indices.as_ref(), false, mr);
     }
     if (outs.size() >= 2u) {
         outs[1] = Value::scalar(res->area, mr);
@@ -356,10 +357,10 @@ void matchpairs(const Value &cost, const Value &costUnmatched, const Value &mode
         outs[0] = keel::move(mOut);
     }
     if (outs.size() >= 2u) {
-        outs[1] = Value::fromIndices0Based(mpRes->unmatched_rows.as_ref(), false, mr);
+        outs[1] = fromIndices0Based(mpRes->unmatched_rows.as_ref(), false, mr);
     }
     if (outs.size() >= 3u) {
-        outs[2] = Value::fromIndices0Based(mpRes->unmatched_cols.as_ref(), false, mr);
+        outs[2] = fromIndices0Based(mpRes->unmatched_cols.as_ref(), false, mr);
     }
 }
 

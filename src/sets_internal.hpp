@@ -16,6 +16,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_type.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math::detail {
@@ -128,7 +129,7 @@ inline Value mdBuildTolAllIndicesCell(const Dims &d, keel::ArrayRef<keel::usize>
     for (keel::usize i = 0u; i < nc; ++i) {
         const keel::usize s = offsets[i];
         const keel::usize e = offsets[i + 1u];
-        cell.cellAt(i) = Value::fromCol(keel::ArrayRef<keel::f64>(flatIdx.data() + s, e - s), mr);
+        cell.cellAt(i) = fromCol(keel::ArrayRef<keel::f64>(flatIdx.data() + s, e - s), mr);
     }
     return cell;
 }

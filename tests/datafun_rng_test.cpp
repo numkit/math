@@ -12,6 +12,7 @@
 #include <numkit/sys/rng_context.hpp>
 #include <numkit/value/datatypes.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/subscripts.hpp>
 
 #include "../src/math_internal.hpp"
 
@@ -86,12 +87,12 @@ TEST(MathDatafunTest, ReductionsScansDiffLogicalAndGrids)
     EXPECT_DOUBLE_EQ(hi.doubleData()[2], 6.0);
 
     Value cs = numkit::math::cumsum(m, 1, mr);
-    EXPECT_DOUBLE_EQ(cs(1u, 2u), 9.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(cs, 1u, 2u), 9.0);
 
     Value df = numkit::math::diff(m, 1, 2, mr);
     EXPECT_EQ(df.dims().rows(), 2u);
     EXPECT_EQ(df.dims().cols(), 2u);
-    EXPECT_DOUBLE_EQ(df(0u, 0u), 1.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(df, 0u, 0u), 1.0);
 
     Value a = numkit::math::allOf(m, 1, mr);
     EXPECT_EQ(a.type(), ValueType::LOGICAL);
@@ -99,7 +100,7 @@ TEST(MathDatafunTest, ReductionsScansDiffLogicalAndGrids)
 
     Value ls = numkit::math::linspace(0.0, 10.0, 5u, mr);
     EXPECT_EQ(ls.numel(), 5u);
-    EXPECT_DOUBLE_EQ(ls(2u), 5.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(ls, 2u), 5.0);
 
     auto [mgX, mgY] = numkit::math::meshgrid(ls, Value::matrix(1u, 2u, ValueType::DOUBLE, mr), mr);
     EXPECT_EQ(mgX.dims().rows(), 2u);

@@ -4,6 +4,7 @@
 
 #include <numkit/math.hpp>
 #include "math_quad_geom_internal.hpp"
+#include <numkit/value/value_factory.hpp>
 
 namespace numkit::math {
 namespace {
@@ -54,7 +55,7 @@ void gradient(const Value &f, keel::ArrayRef<Value> opts, keel::MutArrayRef<Valu
         keel::Array<Value> imOuts(nout, scratch.allocator());
         gradient(fr, opts, reOuts.as_mut_ref(), mr);
         gradient(fi, opts, imOuts.as_mut_ref(), mr);
-        Value::fillOutputs(outs, nout, [&](keel::usize idx) {
+        fillOutputs(outs, nout, [&](keel::usize idx) {
             return numkit::narrowDoubleToSingleIf(
                 detail::mq_combineComplex(reOuts[idx], imOuts[idx], mr), wantSingleC, mr);
         });

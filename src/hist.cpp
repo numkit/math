@@ -22,6 +22,7 @@
 #include <numkit/value/coercions.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/value.hpp>
+#include <numkit/value/value_factory.hpp>
 #include <stem/stats.h>
 
 namespace numkit::math {
@@ -153,7 +154,7 @@ Value histcountsAutoEdges(const Value &x, const HistBinSpec &spec, keel::Allocat
     const keel::ArrayRef<keel::f64> xv = x.viewDouble(scratch);
     const keel::Array<keel::f64> edges = stem::stats::hist_auto_edges(
         xv, toStemSpec(spec), scratch.allocator());
-    return Value::fromRow(edges.as_ref(), mr);
+    return fromRow(edges.as_ref(), mr);
 }
 
 Value histcounts(const Value &x, const Value &edges, HistNorm norm, keel::Allocator *mr)
@@ -243,7 +244,7 @@ void histcounts(const Value &x, keel::ArrayRef<Value> opts,
         keel::MutArrayRef<keel::f64>(counts.doubleDataMut(), nBins), binRef));
 
     outs[0] = keel::move(counts);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(ev, mr);
+    if (outs.size() >= 2u) outs[1] = fromRow(ev, mr);
     if (outs.size() >= 3u) outs[2] = keel::move(binOut);
 }
 
@@ -350,8 +351,8 @@ void histcounts2(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
         bxRef, byRef));
 
     outs[0] = keel::move(counts);
-    if (outs.size() >= 2u) outs[1] = Value::fromRow(xe, mr);
-    if (outs.size() >= 3u) outs[2] = Value::fromRow(ye, mr);
+    if (outs.size() >= 2u) outs[1] = fromRow(xe, mr);
+    if (outs.size() >= 3u) outs[2] = fromRow(ye, mr);
     if (outs.size() >= 4u) outs[3] = keel::move(bxVal);
     if (outs.size() >= 5u) outs[4] = keel::move(byVal);
 }
@@ -492,7 +493,7 @@ Value accumarray(const Value &subsIn, const Value &valsIn, keel::ArrayRef<Value>
     if (vt == ValueType::SINGLE)
         return numkit::narrowDoubleToSingle(out, mr);
     if (isIntegerType(vt) && (op == stem::stats::AccumOp::Max || op == stem::stats::AccumOp::Min))
-        return Value::convertSaturateRound(out, vt, mr);
+        return convertSaturateRound(out, vt, mr);
     if (valsIn.isLogical() && (op == stem::stats::AccumOp::Any || op == stem::stats::AccumOp::All))
         return numkit::narrowDoubleToType(out, ValueType::LOGICAL, mr);
     return out;

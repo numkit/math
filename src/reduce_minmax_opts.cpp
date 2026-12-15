@@ -26,6 +26,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/tensor_ops.hpp>
 
 #include "math_internal.hpp"
 
@@ -291,7 +292,7 @@ void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
             if (outs.size() > 1u) outs[1] = keel::move(spOut[1]);
             return;
         }
-        Value flat = a0.reshapeDims(Dims(a0.numel(), 1u), mr);
+        Value flat = reshapeDims(a0, Dims(a0.numel(), 1u), mr);
         auto [v, ix] = runUnary(flat, 0);
         if (!outs.empty()) outs[0] = keel::move(v);
         if (outs.size() > 1u) outs[1] = keel::move(ix);

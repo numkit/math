@@ -12,6 +12,7 @@
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/error.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/subscripts.hpp>
 
 namespace {
 
@@ -322,20 +323,20 @@ TEST(MathCppApiTest, ElementwiseOpsAndMathApis)
     const Value s = math::plus(a, b);
     EXPECT_EQ(s.dims().rows(), 1u);
     EXPECT_EQ(s.dims().cols(), 3u);
-    EXPECT_DOUBLE_EQ(s(0), 5.0);
-    EXPECT_DOUBLE_EQ(s(2), 9.0);
+    EXPECT_DOUBLE_EQ(doubleElem(s, 0), 5.0);
+    EXPECT_DOUBLE_EQ(doubleElem(s, 2), 9.0);
 
     const Value p = math::times(a, Value::scalar(2.0));
-    EXPECT_DOUBLE_EQ(p(1), 4.0);
+    EXPECT_DOUBLE_EQ(doubleElem(p, 1), 4.0);
 
     const Value x = makeRowVec({0.0, keel::kPi / 2.0});
     const Value y = math::sin(x);
-    EXPECT_NEAR(y(0), 0.0, 1e-12);
-    EXPECT_NEAR(y(1), 1.0, 1e-12);
+    EXPECT_NEAR(doubleElem(y, 0), 0.0, 1e-12);
+    EXPECT_NEAR(doubleElem(y, 1), 1.0, 1e-12);
 
     const Value r = math::round(makeRowVec({-2.5, 2.5}));
-    EXPECT_DOUBLE_EQ(r(0), -3.0);
-    EXPECT_DOUBLE_EQ(r(1), 3.0);
+    EXPECT_DOUBLE_EQ(doubleElem(r, 0), -3.0);
+    EXPECT_DOUBLE_EQ(doubleElem(r, 1), 3.0);
 
     const Value cx = math::complex(makeRowVec({1.0, 2.0}), makeRowVec({3.0, -4.0}));
     EXPECT_TRUE(cx.isComplex());
@@ -354,8 +355,8 @@ TEST(MathCppApiTest, ArrayManipulationGridsAndSortApis)
 {
     const Value l = math::linspace(0.0, 10.0, 6u);
     EXPECT_EQ(l.numel(), 6u);
-    EXPECT_DOUBLE_EQ(l(0), 0.0);
-    EXPECT_DOUBLE_EQ(l(5), 10.0);
+    EXPECT_DOUBLE_EQ(doubleElem(l, 0), 0.0);
+    EXPECT_DOUBLE_EQ(doubleElem(l, 5), 10.0);
 
     const Value mat = math::reshape(l, 2u, 3u);
     EXPECT_EQ(mat.dims().rows(), 2u);
@@ -364,19 +365,19 @@ TEST(MathCppApiTest, ArrayManipulationGridsAndSortApis)
     const auto [gx, gy] = math::meshgrid(makeRowVec({1.0, 2.0}), makeRowVec({10.0, 20.0, 30.0}));
     EXPECT_EQ(gx.dims().rows(), 3u);
     EXPECT_EQ(gx.dims().cols(), 2u);
-    EXPECT_DOUBLE_EQ(gx(2, 1), 2.0);
-    EXPECT_DOUBLE_EQ(gy(2, 1), 30.0);
+    EXPECT_DOUBLE_EQ(doubleElem(gx, 2, 1), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(gy, 2, 1), 30.0);
 
     const auto [nx, ny] = math::ndgrid(makeRowVec({1.0, 2.0}), makeRowVec({10.0, 20.0, 30.0}));
     EXPECT_EQ(nx.dims().rows(), 2u);
     EXPECT_EQ(nx.dims().cols(), 3u);
-    EXPECT_DOUBLE_EQ(nx(1, 2), 2.0);
-    EXPECT_DOUBLE_EQ(ny(1, 2), 30.0);
+    EXPECT_DOUBLE_EQ(doubleElem(nx, 1, 2), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(ny, 1, 2), 30.0);
 
     const auto [sv, idx] = math::sort(makeRowVec({3.0, 1.0, 2.0}));
-    EXPECT_DOUBLE_EQ(sv(0), 1.0);
-    EXPECT_DOUBLE_EQ(sv(2), 3.0);
-    EXPECT_DOUBLE_EQ(idx(0), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(sv, 0), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(sv, 2), 3.0);
+    EXPECT_DOUBLE_EQ(doubleElem(idx, 0), 2.0);
 
     const Value v = makeRowVec({1.0, 2.0, 3.0, 2.0});
     EXPECT_DOUBLE_EQ(math::sum(v).toScalar(), 8.0);
@@ -418,17 +419,17 @@ TEST(MathCppApiTest, DatatypesRngEqualityAndFindApis)
     EXPECT_TRUE(math::valuesEqual(nanVec, nanB, true));
 
     Value m = Value::matrix(3u, 2u, ValueType::DOUBLE);
-    m.elem(0, 0) = 1.0; m.elem(0, 1) = 10.0;
-    m.elem(1, 0) = 1.0; m.elem(1, 1) = 20.0;
-    m.elem(2, 0) = 2.0; m.elem(2, 1) = 5.0;
+    doubleElemMut(m, 0, 0) = 1.0; doubleElemMut(m, 0, 1) = 10.0;
+    doubleElemMut(m, 1, 0) = 1.0; doubleElemMut(m, 1, 1) = 20.0;
+    doubleElemMut(m, 2, 0) = 2.0; doubleElemMut(m, 2, 1) = 5.0;
     const keel::i32 tkCols[2] = {1, 2};
     const bool tkDesc[2] = {false, true};
     const auto [tkB, tkI] = math::topkrows(
         m, 2u, keel::ArrayRef<keel::i32>(tkCols, 2u), keel::ArrayRef<bool>(tkDesc, 2u));
-    EXPECT_DOUBLE_EQ(tkB(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ(tkB(0, 1), 20.0);
-    EXPECT_DOUBLE_EQ(tkI(0), 2.0);
-    EXPECT_DOUBLE_EQ(tkI(1), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(tkB, 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(tkB, 0, 1), 20.0);
+    EXPECT_DOUBLE_EQ(doubleElem(tkI, 0), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(tkI, 1), 1.0);
 
     Value cm = Value::matrix(3u, 1u, ValueType::COMPLEX);
     cm.complexDataMut()[0] = keel::c64(-5.0, 0.0);
@@ -439,15 +440,15 @@ TEST(MathCppApiTest, DatatypesRngEqualityAndFindApis)
 
     const auto [fr, fc, fv] = math::find<3>(m, 2u, true);
     EXPECT_EQ(fr.numel(), 2u);
-    EXPECT_DOUBLE_EQ(fr(0), 2.0);
-    EXPECT_DOUBLE_EQ(fc(0), 2.0);
-    EXPECT_DOUBLE_EQ(fv(0), 20.0);
-    EXPECT_DOUBLE_EQ(fv(1), 5.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fr, 0), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fc, 0), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fv, 0), 20.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fv, 1), 5.0);
 
     const Value rot = math::rot90(m, 1);
     EXPECT_EQ(rot.dims().rows(), 2u);
     EXPECT_EQ(rot.dims().cols(), 3u);
-    EXPECT_DOUBLE_EQ(rot(0, 0), 10.0);
+    EXPECT_DOUBLE_EQ(doubleElem(rot, 0, 0), 10.0);
 }
 
 TEST(MathCppApiTest, PromotedAndComplexSingleMathApis)
@@ -474,8 +475,8 @@ TEST(MathCppApiTest, PromotedAndComplexSingleMathApis)
     EXPECT_DOUBLE_EQ(maxI.toScalar(), 3.0);
 
     const Value seq = makeRowVec({1.0, 2.0, 4.0});
-    EXPECT_DOUBLE_EQ(math::cumsum(seq, keel::ArrayRef<Value>{})(2), 7.0);
-    EXPECT_DOUBLE_EQ(math::diff(seq, keel::ArrayRef<Value>{})(1), 2.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(math::cumsum(seq, keel::ArrayRef<Value>{}), 2), 7.0);
+    EXPECT_DOUBLE_EQ(numkit::doubleElem(math::diff(seq, keel::ArrayRef<Value>{}), 1), 2.0);
 
     math::RngContext rngCtx;
     (void)math::rng(Value::scalar(123.0), {}, &rngCtx);
@@ -524,54 +525,54 @@ TEST(MathCppApiTest, SurfaceAndFreqspaceApis)
     EXPECT_EQ(px.dims().rows(), 5u);
     EXPECT_EQ(py.dims().cols(), 5u);
     EXPECT_EQ(pz.dims().rows(), 5u);
-    EXPECT_DOUBLE_EQ(math::peaks(5u)(2, 2), pz(2, 2));
+    EXPECT_DOUBLE_EQ(doubleElem(math::peaks(5u), 2, 2), doubleElem(pz, 2, 2));
 
     const auto [sx, sy, sz] = math::sphere(4u);
     EXPECT_EQ(sx.dims().rows(), 5u);
-    EXPECT_DOUBLE_EQ(sz(0, 0), -1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(sz, 0, 0), -1.0);
 
     const auto [cx, cy, cz] = math::cylinder(makeRowVec({2.0, 4.0}), 4u);
     EXPECT_EQ(cx.dims().rows(), 2u);
     EXPECT_EQ(cy.dims().cols(), 5u);
-    EXPECT_DOUBLE_EQ(cz(1, 0), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(cz, 1, 0), 1.0);
 
     const auto [ex, ey, ez] = math::ellipsoid(1.0, 2.0, 3.0, 2.0, 3.0, 4.0, 4u);
-    EXPECT_DOUBLE_EQ(ex(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ(ey(0, 0), 2.0);
-    EXPECT_NEAR(ez(4, 0), 7.0, 1e-13);
+    EXPECT_DOUBLE_EQ(doubleElem(ex, 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(ey, 0, 0), 2.0);
+    EXPECT_NEAR(doubleElem(ez, 4, 0), 7.0, 1e-13);
 
     const Value fHalf = math::freqspace(4u, false);
     EXPECT_EQ(fHalf.numel(), 3u);
-    EXPECT_DOUBLE_EQ(fHalf(0), 0.0);
-    EXPECT_DOUBLE_EQ(fHalf(1), 0.5);
-    EXPECT_DOUBLE_EQ(fHalf(2), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fHalf, 0), 0.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fHalf, 1), 0.5);
+    EXPECT_DOUBLE_EQ(doubleElem(fHalf, 2), 1.0);
 
     const Value fWhole = math::freqspace(4u, true);
     EXPECT_EQ(fWhole.numel(), 4u);
-    EXPECT_DOUBLE_EQ(fWhole(0), 0.0);
-    EXPECT_DOUBLE_EQ(fWhole(3), 1.5);
+    EXPECT_DOUBLE_EQ(doubleElem(fWhole, 0), 0.0);
+    EXPECT_DOUBLE_EQ(doubleElem(fWhole, 3), 1.5);
 
     auto [f1, f2] = math::freqspace<2>(makeRowVec({3.0, 4.0}));
     EXPECT_EQ(f1.numel(), 4u);
     EXPECT_EQ(f2.numel(), 3u);
-    EXPECT_DOUBLE_EQ(f1(0), -1.0);
-    EXPECT_NEAR(f2(0), -2.0 / 3.0, 1e-12);
-    EXPECT_DOUBLE_EQ(f2(1), 0.0);
+    EXPECT_DOUBLE_EQ(doubleElem(f1, 0), -1.0);
+    EXPECT_NEAR(doubleElem(f2, 0), -2.0 / 3.0, 1e-12);
+    EXPECT_DOUBLE_EQ(doubleElem(f2, 1), 0.0);
 }
 
 TEST(MathCppApiTest, CircshiftBsxfunAndDispatchApis)
 {
     const Value v = makeRowVec({10.0, 20.0, 30.0, 40.0});
     const Value vs = math::circshift(v, 1);
-    EXPECT_DOUBLE_EQ(vs(0), 40.0);
-    EXPECT_DOUBLE_EQ(vs(1), 10.0);
+    EXPECT_DOUBLE_EQ(doubleElem(vs, 0), 40.0);
+    EXPECT_DOUBLE_EQ(doubleElem(vs, 1), 10.0);
 
     Value m = Value::matrix(2u, 3u, ValueType::DOUBLE);
-    m.elem(0, 0) = 1.0; m.elem(0, 1) = 3.0; m.elem(0, 2) = 5.0;
-    m.elem(1, 0) = 2.0; m.elem(1, 1) = 4.0; m.elem(1, 2) = 6.0;
+    doubleElemMut(m, 0, 0) = 1.0; doubleElemMut(m, 0, 1) = 3.0; doubleElemMut(m, 0, 2) = 5.0;
+    doubleElemMut(m, 1, 0) = 2.0; doubleElemMut(m, 1, 1) = 4.0; doubleElemMut(m, 1, 2) = 6.0;
     const Value ms = math::circshift(m, 1, -1);
-    EXPECT_DOUBLE_EQ(ms(0, 0), 4.0);
-    EXPECT_DOUBLE_EQ(ms(1, 2), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(ms, 0, 0), 4.0);
+    EXPECT_DOUBLE_EQ(doubleElem(ms, 1, 2), 1.0);
 
     const Value iv = math::int32(makeRowVec({1.0, 2.0, 3.0}));
     const Value ivs = math::circshift(iv, 1);
@@ -596,12 +597,12 @@ TEST(MathCppApiTest, CircshiftBsxfunAndDispatchApis)
     const Value bsBuiltin = math::bsxfun("plus", colA, rowB);
     EXPECT_EQ(bsBuiltin.dims().rows(), 2u);
     EXPECT_EQ(bsBuiltin.dims().cols(), 3u);
-    EXPECT_DOUBLE_EQ(bsBuiltin(1, 2), 32.0);
+    EXPECT_DOUBLE_EQ(doubleElem(bsBuiltin, 1, 2), 32.0);
 
     const Value bsCb = math::bsxfun(Value::funcHandle("custom_add_sq"), colA, rowB, &ctx);
     EXPECT_EQ(bsCb.dims().rows(), 2u);
     EXPECT_EQ(bsCb.dims().cols(), 3u);
-    EXPECT_DOUBLE_EQ(bsCb(1, 1), 402.0);
+    EXPECT_DOUBLE_EQ(doubleElem(bsCb, 1, 1), 402.0);
 
     const auto *catRec = ctx.findFn("cat");
     ASSERT_NE(catRec, nullptr);
@@ -610,7 +611,7 @@ TEST(MathCppApiTest, CircshiftBsxfunAndDispatchApis)
     CallContext cctx{&ctx, nullptr};
     catRec->fn(keel::ArrayRef<Value>(catArgs, 3u), 1u, keel::MutArrayRef<Value>(catOut, 1u), cctx);
     EXPECT_EQ(catOut[0].numel(), 2u);
-    EXPECT_DOUBLE_EQ(catOut[0](1), 9.0);
+    EXPECT_DOUBLE_EQ(doubleElem(catOut[0], 1), 9.0);
 }
 
 TEST(MathCppApiTest, RatAndRatsApis)
@@ -643,28 +644,28 @@ TEST(MathCppApiTest, RatAndRatsApis)
 
     // Matrix & 3-D N-D inputs
     Value mat = Value::matrix(2u, 2u, ValueType::DOUBLE);
-    mat.elem(0, 0) = 0.5;
-    mat.elem(1, 0) = 2.0;
-    mat.elem(0, 1) = 1.0 / 3.0;
-    mat.elem(1, 1) = keel::kPi;
+    doubleElemMut(mat, 0, 0) = 0.5;
+    doubleElemMut(mat, 1, 0) = 2.0;
+    doubleElemMut(mat, 0, 1) = 1.0 / 3.0;
+    doubleElemMut(mat, 1, 1) = keel::kPi;
 
     const Value matCf = math::rat(mat, 1e-3);
     EXPECT_EQ(matCf.type(), ValueType::CHAR);
     EXPECT_EQ(matCf.dims().rows(), 4u);
     EXPECT_EQ(matCf.dims().cols(), 18u);
-    EXPECT_EQ(matCf.charRow(0), "1 + 1/(-2)        ");
-    EXPECT_EQ(matCf.charRow(1), "2                 ");
-    EXPECT_EQ(matCf.charRow(2), "0 + 1/(3)         ");
-    EXPECT_EQ(matCf.charRow(3), "3 + 1/(7 + 1/(16))");
+    EXPECT_EQ(charRow(matCf, 0), "1 + 1/(-2)        ");
+    EXPECT_EQ(charRow(matCf, 1), "2                 ");
+    EXPECT_EQ(charRow(matCf, 2), "0 + 1/(3)         ");
+    EXPECT_EQ(charRow(matCf, 3), "3 + 1/(7 + 1/(16))");
 
     const Value tolOpt[1] = {Value::scalar(1e-3)};
     auto [nMat, dMat] = math::rat<2>(mat, keel::ArrayRef<Value>(tolOpt, 1u));
     EXPECT_EQ(nMat.dims().rows(), 2u);
     EXPECT_EQ(nMat.dims().cols(), 2u);
-    EXPECT_DOUBLE_EQ(nMat(0, 0), 1.0);
-    EXPECT_DOUBLE_EQ(dMat(0, 0), 2.0);
-    EXPECT_DOUBLE_EQ(nMat(1, 1), 355.0);
-    EXPECT_DOUBLE_EQ(dMat(1, 1), 113.0);
+    EXPECT_DOUBLE_EQ(doubleElem(nMat, 0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(dMat, 0, 0), 2.0);
+    EXPECT_DOUBLE_EQ(doubleElem(nMat, 1, 1), 355.0);
+    EXPECT_DOUBLE_EQ(doubleElem(dMat, 1, 1), 113.0);
 
     Value cube = Value::matrix3d(2u, 2u, 2u, ValueType::DOUBLE);
     for (keel::usize i = 0u; i < 8u; ++i) {
@@ -674,8 +675,8 @@ TEST(MathCppApiTest, RatAndRatsApis)
     EXPECT_EQ(nCube.dims().ndim(), 3);
     EXPECT_EQ(nCube.dims().pages(), 2u);
     EXPECT_EQ(dCube.dims().pages(), 2u);
-    EXPECT_DOUBLE_EQ(nCube(1, 1, 1), 4.0);
-    EXPECT_DOUBLE_EQ(dCube(1, 1, 1), 1.0);
+    EXPECT_DOUBLE_EQ(doubleElem(nCube, 1, 1, 1), 4.0);
+    EXPECT_DOUBLE_EQ(doubleElem(dCube, 1, 1, 1), 1.0);
     const Value cubeCf = math::rat(cube);
     EXPECT_EQ(cubeCf.dims().rows(), 8u);
 
@@ -720,8 +721,8 @@ TEST(MathCppApiTest, RatAndRatsApis)
     const Value rsCol = math::rats(colVec);
     EXPECT_EQ(rsCol.dims().rows(), 2u);
     EXPECT_EQ(rsCol.dims().cols(), 14u);
-    EXPECT_EQ(rsCol.charRow(0), "      1/2     ");
-    EXPECT_EQ(rsCol.charRow(1), "             3");
+    EXPECT_EQ(charRow(rsCol, 0), "      1/2     ");
+    EXPECT_EQ(charRow(rsCol, 1), "             3");
 
     // Builtin registration dispatch checks
     MockMathContext ctx;

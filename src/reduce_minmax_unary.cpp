@@ -23,6 +23,7 @@
 #include <numkit/value/value.hpp>
 #include <numkit/value/value_factory.hpp>
 #include <numkit/value/vecdim.hpp>
+#include <numkit/value/tensor_ops.hpp>
 
 #include "math_internal.hpp"
 
@@ -347,7 +348,7 @@ void bounds(const Value &x, keel::ArrayRef<Value> opts, keel::MutArrayRef<Value>
 
     const Value a0 = x.isChar() ? toDoubleArray(x, mr) : x;
     if (isAll) {
-        Value flat = a0.reshapeDims(Dims(a0.numel(), 1u), mr);
+        Value flat = reshapeDims(a0, Dims(a0.numel(), 1u), mr);
         auto [s, _i0] = omitNan ? detail::minOmitNan(flat, 0, mr) : min(flat, 0, mr);
         auto [l, _i1] = omitNan ? detail::maxOmitNan(flat, 0, mr) : max(flat, 0, mr);
         if (!outs.empty()) outs[0] = keel::move(s);

@@ -63,19 +63,19 @@ inline Value mp_packComplexOrRealCol(keel::ArrayRef<keel::c64> v, keel::f64 relT
         if (n > 0u) keel::vmath::real(v.data(), out.doubleDataMut(), n);
         return numkit::narrowDoubleToSingleIf(out, wantSingle, mr);
     }
-    return numkit::narrowDoubleToSingleIf(Value::fromCol(v, mr), wantSingle, mr);
+    return numkit::narrowDoubleToSingleIf(fromCol(v, mr), wantSingle, mr);
 }
 
 inline Value mp_packDirectTerm(keel::ArrayRef<keel::f64> k, keel::Allocator *mr)
 {
     if (k.empty() || (k.size() == 1u && k[0] == 0.0))
         return Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
-    return Value::fromRow(k, mr);
+    return fromRow(k, mr);
 }
 
 inline Value mp_makeComplexOrRealRow(keel::ArrayRef<keel::c64> vec, bool isCx, keel::Allocator *mr)
 {
-    if (isCx) return Value::fromRow(vec, mr);
+    if (isCx) return fromRow(vec, mr);
     Value out = Value::matrixUninit(1u, vec.size(), ValueType::DOUBLE, mr);
     if (!vec.empty()) keel::vmath::real(vec.data(), out.doubleDataMut(), vec.size());
     return out;

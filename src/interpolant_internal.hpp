@@ -4,6 +4,7 @@
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
 #include <numkit/value/object.hpp>
+#include <numkit/value/tensor_ops.hpp>
 
 #include "interp_internal.hpp"
 
@@ -237,7 +238,7 @@ inline Value mi_siConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
     if (nNum == 2u) {
         pts = args[0];
         const Value &vIn = args[1];
-        vals = vIn.reshape(vIn.numel(), 1u, mr);
+        vals = reshape2D(vIn, vIn.numel(), 1u, mr);
     } else {
         const keel::usize n = args[0].numel();
         const keel::usize dCols = nNum - 1u;
@@ -251,7 +252,7 @@ inline Value mi_siConstruct(keel::ArrayRef<Value> args, keel::Allocator *mr)
             }
             keel::copy_n(col.data(), n, pts.doubleDataMut() + c * n);
         }
-        vals = args[nNum - 1u].reshape(args[nNum - 1u].numel(), 1u, mr);
+        vals = reshape2D(args[nNum - 1u], args[nNum - 1u].numel(), 1u, mr);
     }
 
     auto state = keel::make_arc_in<ObjectState>(mr, mr);

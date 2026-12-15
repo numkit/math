@@ -260,7 +260,7 @@ Value sign(const Value &x, Value *hint, keel::Allocator *mr)
     }
     if (isIntegerType(x.type())) {
         Value d = unaryDouble(toDoubleArray(x, mr), signOp, mr);
-        return Value::convertSaturateRound(d, x.type(), mr);
+        return convertSaturateRound(d, x.type(), mr);
     }
     return elfun_detail::dispatchRealOnlyUnary(
         x, hint,

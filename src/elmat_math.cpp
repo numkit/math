@@ -11,6 +11,7 @@
 #include <numkit/value/error.hpp>
 #include <numkit/value/sparse_ops.hpp>
 #include <numkit/value/tensor_ops.hpp>
+#include <numkit/value/subscripts.hpp>
 
 namespace numkit::math {
 
@@ -165,7 +166,7 @@ Value circshiftND(const Value &x, keel::ArrayRef<keel::i64> shifts, keel::Alloca
         perDimPtr[ax] = idxStorage.back().data();
         perDimCount[ax] = len;
     });
-    return x.indexGetND(perDimPtr.data(), perDimCount.data(), nd, mr);
+    return indexGetND(x, perDimPtr.data(), perDimCount.data(), nd, mr);
 }
 
 Value circshift(const Value &x, keel::i64 kRow, keel::i64 kCol, keel::Allocator *mr)
@@ -287,8 +288,8 @@ Value speye(keel::ArrayRef<Value> args, keel::Allocator *mr)
     keel::usize m = 0u, n = 0u;
     if (args.size() == 1u) {
         if (args[0].numel() == 2u) {
-            m = argcheck::arrayDim(args[0].elemAt(0u, mr), "speye");
-            n = argcheck::arrayDim(args[0].elemAt(1u, mr), "speye");
+            m = argcheck::arrayDim(elemAt(args[0], 0u, mr), "speye");
+            n = argcheck::arrayDim(elemAt(args[0], 1u, mr), "speye");
         } else {
             m = n = argcheck::arrayDim(args[0], "speye");
         }
@@ -329,7 +330,7 @@ Value spalloc(const Value &m, const Value &n, const Value &nzmax, keel::Allocato
 
 Value nzmax(const Value &x, keel::Allocator *mr)
 {
-    const keel::usize cap = x.isSparse() ? x.sparseNzmax() : keel::max<keel::usize>(x.numel(), 1u);
+    const keel::usize cap = x.isSparse() ? sparseNzmax(x) : keel::max<keel::usize>(x.numel(), 1u);
     return Value::scalar(keel::as<keel::f64>(cap), mr);
 }
 

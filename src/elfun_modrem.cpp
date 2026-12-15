@@ -28,7 +28,7 @@ Value modRemImpl(const Value &a, const Value &b, Op op, keel::Allocator *mr)
     Value ad = ai ? toDoubleArray(a, mr) : a;
     Value bd = bi ? toDoubleArray(b, mr) : b;
     Value r = elementwiseDouble(ad, bd, op, mr);
-    return Value::convertSaturateRound(r, ai ? a.type() : b.type(), mr);
+    return convertSaturateRound(r, ai ? a.type() : b.type(), mr);
 }
 
 } // namespace
