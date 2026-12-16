@@ -34,7 +34,7 @@ inline keel::u32 reductionWorkers() noexcept
 
 enum class OutTypeMode { Default, Double, Native };
 
-inline OutTypeMode parseOutTypeMode(const Value &arg, const char *fn)
+inline OutTypeMode parseOutTypeMode(const Value &arg, keel::StringRef fn)
 {
     keel::String s = arg.toString();
     s.to_ascii_lower_in_place();
@@ -45,7 +45,7 @@ inline OutTypeMode parseOutTypeMode(const Value &arg, const char *fn)
                 0, 0, fn, "", keel::format_small<96>("numkit:{}:outtype", fn));
 }
 
-inline ValueType resolveNativeOutType(ValueType inType, const char *fn)
+inline ValueType resolveNativeOutType(ValueType inType, keel::StringRef fn)
 {
     switch (inType) {
     case ValueType::DOUBLE: case ValueType::SINGLE:

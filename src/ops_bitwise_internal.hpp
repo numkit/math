@@ -23,7 +23,7 @@
 
 namespace numkit::math::detail {
 
-inline ValueType parseAssumedIntType(const Value &assumedType, const char *fn)
+inline ValueType parseAssumedIntType(const Value &assumedType, keel::StringRef fn)
 {
     if (!assumedType.isText())
         throw Error(keel::format("{}: assumedtype must be an integer class name.", fn),
@@ -42,7 +42,7 @@ inline ValueType parseAssumedIntType(const Value &assumedType, const char *fn)
                 0, 0, fn, "", keel::format("numkit:{}:badAssumedType", fn));
 }
 
-[[noreturn]] inline void throwBitwiseCheckStatus(keel::vmath::BitwiseCheckStatus st, const char *fn)
+[[noreturn]] inline void throwBitwiseCheckStatus(keel::vmath::BitwiseCheckStatus st, keel::StringRef fn)
 {
     if (st == keel::vmath::BitwiseCheckStatus::OutOfRange) {
         throw Error(keel::format("{}: double value is out of range for assumed integer type.", fn),
@@ -60,7 +60,7 @@ inline keel::ArrayRef<keel::usize> fillPaddedDims(const Dims &d, keel::usize (&b
 }
 
 inline void resolveBitwiseTypes(const Value &a, const Value *bOpt, const Value &assumedType,
-                                const char *fn, ValueType &opIntType, ValueType &outType)
+                                keel::StringRef fn, ValueType &opIntType, ValueType &outType)
 {
     argcheck::require(a, fn, "A", 1, argcheck::kRealNumeric, argcheck::Attr::Real);
     if (a.type() == ValueType::SINGLE || a.isSparse())
@@ -103,7 +103,7 @@ inline void resolveBitwiseTypes(const Value &a, const Value *bOpt, const Value &
 }
 
 template <typename IntT>
-inline Value extractTypedOrCheckedDouble(const Value &v, ValueType targetIntType, const char *fn,
+inline Value extractTypedOrCheckedDouble(const Value &v, ValueType targetIntType, keel::StringRef fn,
                                        keel::Allocator *mr)
 {
     if (v.type() == targetIntType)
@@ -118,7 +118,7 @@ inline Value extractTypedOrCheckedDouble(const Value &v, ValueType targetIntType
     return r;
 }
 
-inline void validateBitwiseScalarInput(const Value &v, ValueType opIntType, const char *fn,
+inline void validateBitwiseScalarInput(const Value &v, ValueType opIntType, keel::StringRef fn,
                                        keel::Allocator *)
 {
     if (v.isEmpty() || v.type() != ValueType::DOUBLE)

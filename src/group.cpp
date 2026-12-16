@@ -59,7 +59,7 @@ stem::stats::GroupTransformOp parseTransformMethod(keel::StringRef method)
                 0, 0, "grouptransform", "", "numkit:grouptransform:badMethod");
 }
 
-void validateGroupDataAndKey(const Value &a, const Value &g, const char *fn)
+void validateGroupDataAndKey(const Value &a, const Value &g, keel::StringRef fn)
 {
     argcheck::require(a, fn, "A", 1, argcheck::kNumericLogicalChar,
                       argcheck::Attr::Real | argcheck::Attr::Matrix2D);
@@ -79,7 +79,7 @@ struct EncodedGroupKey {
     explicit EncodedGroupKey(keel::Allocator *alloc) : uniqText(alloc) {}
 };
 
-EncodedGroupKey encodeGroupKey(const Value &g, const char *fn, keel::Allocator *sa)
+EncodedGroupKey encodeGroupKey(const Value &g, keel::StringRef fn, keel::Allocator *sa)
 {
     EncodedGroupKey key(sa);
     if (g.type() == ValueType::STRING || g.type() == ValueType::CELL) {

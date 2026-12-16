@@ -25,7 +25,7 @@ struct RandStreamPayload : numkit::NativePayload {
 
 inline RngContext &resolveRngAndStripStream(keel::ArrayRef<Value> &opts,
                                             RngContext *fallback,
-                                            const char *fn)
+                                            keel::StringRef fn)
 {
     if (!opts.empty() && opts[0].isObject() && numkit::objects::classNameRef(opts[0]) == "RandStream") {
         const ObjectState *st = numkit::objects::stateConst(opts[0]);

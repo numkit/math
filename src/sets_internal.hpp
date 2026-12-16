@@ -36,7 +36,7 @@ inline Value mdEmptyBinarySetVec(const Value &a, const Value &b, stem::stats::Bi
     return Value::matrix(asCol ? 0u : 1u, asCol ? 1u : 0u, t, mr);
 }
 
-inline void mdParseTolSetOpts(keel::ArrayRef<Value> opts, const char *fn, keel::i32 firstOptPos,
+inline void mdParseTolSetOpts(keel::ArrayRef<Value> opts, keel::StringRef fn, keel::i32 firstOptPos,
                               keel::f64 defaultTol, keel::usize byRowsCols, bool validateCols,
                               keel::Array<keel::f64> &dsBuf, keel::f64 &outTol,
                               stem::stats::TolSetOptions &outOpts)
@@ -54,7 +54,7 @@ inline void mdParseTolSetOpts(keel::ArrayRef<Value> opts, const char *fn, keel::
         }
         ++i;
     }
-    auto parseBoolOpt = [&](const Value &v, const char *name) -> bool {
+    auto parseBoolOpt = [&](const Value &v, keel::StringRef name) -> bool {
         if (v.isComplex() || !v.isScalar() || (!v.isNumeric() && !v.isLogical()))
             throw Error(keel::format("{}: '{}' must be a logical or numeric scalar", fn, name),
                         0, 0, fn, "", keel::format("numkit:{}:badNVValue", fn));

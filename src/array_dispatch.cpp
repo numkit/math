@@ -4,6 +4,7 @@
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/format.h>
+#include <keel/ref.h>
 
 #include <numkit/math.hpp>
 #include <numkit/sys/plugin.hpp>
@@ -20,7 +21,7 @@ namespace numkit::math {
 namespace {
 
 struct BsxfunOpEntry {
-    const char *name;
+    keel::StringRef name;
     Value (*fn)(const Value &, const Value &, keel::Allocator *);
 };
 

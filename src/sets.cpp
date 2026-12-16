@@ -73,7 +73,7 @@ void uniqueRowsImpl(const Value &xIn, bool stable, bool last,
 }
 
 void setOpRowsImpl(const Value &aIn, const Value &bIn,
-                   stem::stats::BinarySetOp op, const char *fn,
+                   stem::stats::BinarySetOp op, keel::StringRef fn,
                    keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     detail::mdValidateRowsOp(aIn, fn, "A", 1);
@@ -107,7 +107,7 @@ void setOpRowsImpl(const Value &aIn, const Value &bIn,
 }
 
 void setOpTextImpl(const Value &a, const Value &b, stem::stats::BinarySetOp op,
-                   bool stable, const char *fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
+                   bool stable, keel::StringRef fn, keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     const ValueType outType = (a.type() == ValueType::STRING || b.type() == ValueType::STRING)
         ? ValueType::STRING : ValueType::CELL;
@@ -125,7 +125,7 @@ void setOpTextImpl(const Value &a, const Value &b, stem::stats::BinarySetOp op,
 }
 
 void setOpBinaryImpl(const Value &aIn, const Value &bIn, keel::ArrayRef<Value> opts,
-                     stem::stats::BinarySetOp op, const char *fn,
+                     stem::stats::BinarySetOp op, keel::StringRef fn,
                      keel::MutArrayRef<Value> outs, keel::Allocator *mr)
 {
     if (outs.empty()) return;

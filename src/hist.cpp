@@ -69,18 +69,18 @@ stem::stats::HistBinSpec toStemSpec(const HistBinSpec &s) noexcept
     return out;
 }
 
-keel::ArrayRef<keel::f64> validateEdges(const Value &edges, keel::ArenaTemp &scratch, const char *fn)
+keel::ArrayRef<keel::f64> validateEdges(const Value &edges, keel::ArenaTemp &scratch, keel::StringRef fn)
 {
     return detail::mdValidateEdges(edges, scratch, fn);
 }
 
-keel::f64 validatePositiveIntCount(const Value &v, keel::i32 argPos, const char *fn, const char *tag)
+keel::f64 validatePositiveIntCount(const Value &v, keel::i32 argPos, keel::StringRef fn, keel::StringRef tag)
 {
     return detail::mdValidatePositiveIntCount(v, argPos, fn, tag);
 }
 
-void parsePairOrScalarBinSpec(const Value &v, keel::i32 argPos, const char *name,
-                              bool wantInt, keel::f64 &xOut, keel::f64 &yOut, const char *tag)
+void parsePairOrScalarBinSpec(const Value &v, keel::i32 argPos, keel::StringRef name,
+                              bool wantInt, keel::f64 &xOut, keel::f64 &yOut, keel::StringRef tag)
 {
     argcheck::requireNumericOrLogical(v, "histcounts2", name, argPos, argcheck::Attr::Real);
     auto chk = [&](keel::f64 val) {
@@ -124,7 +124,7 @@ bool tryMapBuiltinReducer(const Value &h, stem::stats::AccumOp &op)
 
 namespace detail {
 
-keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &scratch, const char *fn)
+keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &scratch, keel::StringRef fn)
 {
     argcheck::requireNumericOrLogical(edges, fn, "edges", 2, argcheck::Attr::Real);
     if (edges.numel() < 2u)
@@ -137,7 +137,7 @@ keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &s
     return ev;
 }
 
-keel::f64 mdValidatePositiveIntCount(const Value &v, keel::i32 argPos, const char *fn, const char *tag)
+keel::f64 mdValidatePositiveIntCount(const Value &v, keel::i32 argPos, keel::StringRef fn, keel::StringRef tag)
 {
     const keel::f64 d = argcheck::expectedReal(v, argPos, "nbins", fn);
     if (!(keel::is_finite(d) && d >= 1.0 && d == keel::floor(d)))

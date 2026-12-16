@@ -51,7 +51,7 @@ inline keel::Array<keel::f64> mi_sliceGridAxis(const Value &g, keel::usize dimId
 
 inline void mi_parseTrailingMethodExtrap(keel::ArrayRef<Value> args, keel::usize &nNumOut,
                                          keel::String &methodOut, keel::String &extrapOut,
-                                         const char *defaultExtrap)
+                                         keel::StringRef defaultExtrap = {})
 {
     nNumOut = 0u;
     while (nNumOut < args.size() && !args[nNumOut].isText()) ++nNumOut;
@@ -62,7 +62,7 @@ inline void mi_parseTrailingMethodExtrap(keel::ArrayRef<Value> args, keel::usize
     if (nNumOut + 1u < args.size() && args[nNumOut + 1u].isText()) {
         extrapOut = args[nNumOut + 1u].toString();
     } else {
-        extrapOut = defaultExtrap ? keel::String::from(defaultExtrap) : methodOut.clone();
+        extrapOut = !defaultExtrap.empty() ? keel::String::from(defaultExtrap) : methodOut.clone();
     }
 }
 

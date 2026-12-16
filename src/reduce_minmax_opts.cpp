@@ -99,7 +99,7 @@ inline keel::String lowercaseCharArg(const Value &v)
     return s;
 }
 
-inline keel::vmath::MinMaxCompareMode parseMinMaxCmpVal(const Value &v, const char *fn)
+inline keel::vmath::MinMaxCompareMode parseMinMaxCmpVal(const Value &v, keel::StringRef fn)
 {
     if (!isScalarTextOpt(v))
         throw Error(keel::format("{}: ComparisonMethod must be 'auto', 'real', or 'abs'", fn),
@@ -113,7 +113,7 @@ inline keel::vmath::MinMaxCompareMode parseMinMaxCmpVal(const Value &v, const ch
 }
 
 keel::usize stripTrailingStep(keel::ArrayRef<Value> opts, keel::usize n, bool &omitNan, bool &linear,
-                              keel::vmath::MinMaxCompareMode &cmpMode, const char *fn)
+                              keel::vmath::MinMaxCompareMode &cmpMode, keel::StringRef fn)
 {
     if (n >= 2u && isScalarTextOpt(opts[n - 2u]) &&
         lowercaseCharArg(opts[n - 2u]) == "comparisonmethod") {
@@ -142,7 +142,7 @@ keel::usize stripTrailingStep(keel::ArrayRef<Value> opts, keel::usize n, bool &o
 }
 
 keel::usize stripTrailingMaxMinFlags(keel::ArrayRef<Value> opts, bool &omitNan, bool &linear,
-                                     keel::vmath::MinMaxCompareMode &cmpMode, const char *fn)
+                                     keel::vmath::MinMaxCompareMode &cmpMode, keel::StringRef fn)
 {
     omitNan = true;
     linear = false;
@@ -242,7 +242,7 @@ Value binaryIncludeNanReal(const Value &a, const Value &b, keel::Allocator *mr)
 
 template <bool IsMax>
 void minMaxMultiOptsImpl(const Value &first, keel::ArrayRef<Value> opts,
-                         keel::MutArrayRef<Value> outs, const char *fn,
+                         keel::MutArrayRef<Value> outs, keel::StringRef fn,
                          keel::Allocator *mr)
 {
     if (opts.size() > 6u)

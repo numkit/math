@@ -4,6 +4,7 @@
 #include <keel/arena.h>
 #include <keel/array.h>
 #include <keel/linalg/tensor_manip.h>
+#include <keel/ref.h>
 
 #include <numkit/sys/plugin.hpp>
 #include <numkit/value/argcheck.hpp>
@@ -318,7 +319,7 @@ Value spalloc(keel::usize m, keel::usize n, keel::usize nzmax, keel::Allocator *
 
 Value spalloc(const Value &m, const Value &n, const Value &nzmax, keel::Allocator *mr)
 {
-    auto checkNonnegInt = [](const Value &v, keel::i32 pos, const char *name) -> keel::usize {
+    auto checkNonnegInt = [](const Value &v, keel::i32 pos, keel::StringRef name) -> keel::usize {
         const keel::i64 iv = argcheck::expectedInteger(
             argcheck::expectedReal(v, pos, name, "spalloc"), pos, name, "spalloc");
         argcheck::expectedNonNegative(keel::as<keel::f64>(iv), pos, name, "spalloc");

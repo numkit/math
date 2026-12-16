@@ -8,6 +8,7 @@
 #include <keel/core.h>
 #include <keel/format.h>
 #include <keel/memory.h>
+#include <keel/ref.h>
 #include <keel/small_array.h>
 #include <keel/string.h>
 #include <keel/tuple.h>
@@ -211,7 +212,7 @@ inline bool isRealNumericType(ValueType vt) noexcept
 
 keel::Tuple<Value, Value>
 dispatchMinMax(const Value &x, keel::i32 dim, bool isMax, bool omitNan,
-               keel::vmath::MinMaxCompareMode cmpMode, keel::Allocator *mr, const char *fn)
+               keel::vmath::MinMaxCompareMode cmpMode, keel::Allocator *mr, keel::StringRef fn)
 {
     if (x.isSparse()) {
         Value out[2];

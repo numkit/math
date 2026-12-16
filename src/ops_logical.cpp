@@ -80,7 +80,7 @@ bool scalarTruth(const Value &v)
 }
 
 template <typename Op>
-Value logicalBinary(const char *opName, keel::vmath::LogicalBinOp vop, Op op,
+Value logicalBinary(keel::StringRef opName, keel::vmath::LogicalBinOp vop, Op op,
                     keel::Allocator *mr, const Value &a, const Value &b)
 {
     if (a.isComplex() || b.isComplex())

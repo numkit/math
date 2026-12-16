@@ -25,7 +25,7 @@
 namespace numkit::math {
 namespace {
 
-Value allocSameShapeUninit(const Value &x, ValueType vt, keel::Allocator *mr, const char *fn)
+Value allocSameShapeUninit(const Value &x, ValueType vt, keel::Allocator *mr, keel::StringRef fn)
 {
     const auto &dd = x.dims();
     const keel::i32 nd = dd.ndim();
@@ -56,7 +56,7 @@ Value cumIntegerNative(const Value &x, keel::i32 dim, bool isProd, keel::Allocat
 }
 
 Value cumComplexAlongDim(const Value &x, keel::i32 d, keel::vmath::CumScanOp op,
-                         bool omitNan, const char *fn, keel::Allocator *mr)
+                         bool omitNan, keel::StringRef fn, keel::Allocator *mr)
 {
     Value r = allocSameShapeUninit(x, x.type(), mr, fn);
     if (x.numel() == 0u) return r;
@@ -71,7 +71,7 @@ Value cumComplexAlongDim(const Value &x, keel::i32 d, keel::vmath::CumScanOp op,
 }
 
 Value cumScanDispatch(const Value &xin, keel::i32 dim, keel::vmath::CumScanOp op,
-                      bool omitNan, const char *fn, keel::Allocator *mr)
+                      bool omitNan, keel::StringRef fn, keel::Allocator *mr)
 {
     if (xin.type() == ValueType::SINGLE) {
         if (xin.isEmpty())

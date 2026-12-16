@@ -52,7 +52,7 @@ inline Value mdNarrowSetOp(Value &&v, ValueType targetType, keel::Allocator *mr)
     return numkit::coerce::narrowDoubleToType(keel::move(v), targetType, mr);
 }
 
-inline void mdValidateRowsOp(const Value &x, const char *fn, keel::StringRef argName, keel::i32 argNum)
+inline void mdValidateRowsOp(const Value &x, keel::StringRef fn, keel::StringRef argName, keel::i32 argNum)
 {
     argcheck::ArgVoice voice;
     voice.badClass = "rowsType"; voice.not2D = "rowsND";
@@ -61,7 +61,7 @@ inline void mdValidateRowsOp(const Value &x, const char *fn, keel::StringRef arg
                       argcheck::Attr::Real | argcheck::Attr::Matrix2D, voice);
 }
 
-inline void mdExtractTextElements(const Value &in, const char *fn, keel::Array<keel::String> &dst, keel::Allocator *sa)
+inline void mdExtractTextElements(const Value &in, keel::StringRef fn, keel::Array<keel::String> &dst, keel::Allocator *sa)
 {
     const ValueType t = in.type();
     const keel::usize n = in.numel();
@@ -80,7 +80,7 @@ inline void mdExtractTextElements(const Value &in, const char *fn, keel::Array<k
     }
 }
 
-inline void mdExtractTextPair(const Value &a, const Value &b, const char *fn,
+inline void mdExtractTextPair(const Value &a, const Value &b, keel::StringRef fn,
                               keel::Array<keel::String> &va, keel::Array<keel::String> &vb, keel::Allocator *sa)
 {
     if (a.type() == ValueType::CHAR) va.push_back(a.toString(sa)); else mdExtractTextElements(a, fn, va, sa);
@@ -100,7 +100,7 @@ inline Value mdPackTextArray(keel::ArrayRef<keel::String> vals, ValueType target
     return out;
 }
 
-inline void mdParseSetFlags(keel::ArrayRef<Value> opts, const char *fn, bool allowOrder, bool allowOcc,
+inline void mdParseSetFlags(keel::ArrayRef<Value> opts, keel::StringRef fn, bool allowOrder, bool allowOcc,
                             bool &useRows, bool &stable, bool &last)
 {
     useRows = false; stable = false; last = false;
@@ -124,7 +124,7 @@ inline void mdParseSetFlags(keel::ArrayRef<Value> opts, const char *fn, bool all
     }
 }
 
-inline HistBinMethod mdParseHistMethod(keel::StringRef m, const char *fn)
+inline HistBinMethod mdParseHistMethod(keel::StringRef m, keel::StringRef fn)
 {
     if (m.equals_ignore_ascii_case("auto"))     return HistBinMethod::Auto;
     if (m.equals_ignore_ascii_case("scott"))    return HistBinMethod::Scott;
@@ -135,7 +135,7 @@ inline HistBinMethod mdParseHistMethod(keel::StringRef m, const char *fn)
     throw Error(keel::format("{}: 'BinMethod' '{}' not supported", fn, m), 0, 0, fn, "", keel::format("numkit:{}:badBinMethod", fn));
 }
 
-inline HistNorm mdParseHistNorm(keel::StringRef m, const char *fn)
+inline HistNorm mdParseHistNorm(keel::StringRef m, keel::StringRef fn)
 {
     if (m.equals_ignore_ascii_case("count"))        return HistNorm::Count;
     if (m.equals_ignore_ascii_case("probability"))  return HistNorm::Probability;
@@ -173,7 +173,7 @@ inline void mdComputeHistcStridedShape(const Value &x, keel::i32 dim, keel::usiz
     throw Error("accumarray: subscript exceeds output dimension", 0, 0, "accumarray", "", "numkit:accumarray:subOOB");
 }
 
-inline void mdResolveSzVec(const Value &sz, const char *fn, keel::Array<keel::usize> &shape, keel::Allocator *sa)
+inline void mdResolveSzVec(const Value &sz, keel::StringRef fn, keel::Array<keel::usize> &shape, keel::Allocator *sa)
 {
     if (sz.isEmpty()) return;
     if ((!sz.isNumeric() && !sz.isLogical()) || sz.isComplex() || !sz.dims().isVector())
@@ -385,7 +385,7 @@ inline void mdGroupsummaryHandleRun(const Value &a, const Value &g, const Value 
     }
 }
 
-keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &scratch, const char *fn);
-keel::f64 mdValidatePositiveIntCount(const Value &v, keel::i32 argPos, const char *fn, const char *tag);
+keel::ArrayRef<keel::f64> mdValidateEdges(const Value &edges, keel::ArenaTemp &scratch, keel::StringRef fn);
+keel::f64 mdValidatePositiveIntCount(const Value &v, keel::i32 argPos, keel::StringRef fn, keel::StringRef tag);
 
 } // namespace numkit::math::detail

@@ -4,6 +4,7 @@
 #include "math_internal.hpp"
 
 #include <keel/algo.h>
+#include <keel/ref.h>
 #include <numkit/math.hpp>
 #include <numkit/sys/bind.hpp>
 #include <numkit/sys/plugin.hpp>
@@ -447,7 +448,7 @@ void registerEmptyNamespaces(PluginContext &ctx)
     static constexpr BuiltinEntry kUint64Empty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::UINT64>>() };
     static constexpr BuiltinEntry kLogicalEmpty[] = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::LOGICAL>>() };
     static constexpr BuiltinEntry kCellEmpty[]    = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::CELL>>() };
-    struct EmptyNsReg { const char *ns; keel::ArrayRef<BuiltinEntry> entries; };
+    struct EmptyNsReg { keel::StringRef ns; keel::ArrayRef<BuiltinEntry> entries; };
     const EmptyNsReg kRegs[] = {
         {"double", kDoubleEmpty},   {"single", kSingleEmpty}, {"int8", kInt8Empty},
         {"uint8", kUint8Empty},     {"int16", kInt16Empty},   {"uint16", kUint16Empty},

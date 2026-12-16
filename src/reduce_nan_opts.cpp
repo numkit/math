@@ -267,7 +267,7 @@ struct ReductionFlags {
 };
 
 void parseReductionFlagStep(const Value &x, keel::ArrayRef<Value> opts, keel::usize idx,
-                          const char *fn, ReductionFlags &r,
+                          keel::StringRef fn, ReductionFlags &r,
                           bool &haveDim, bool &haveOutType, bool &haveNanFlag)
 {
     if (idx >= opts.size()) return;
@@ -316,7 +316,7 @@ void parseReductionFlagStep(const Value &x, keel::ArrayRef<Value> opts, keel::us
     parseReductionFlagStep(x, opts, idx + 1u, fn, r, haveDim, haveOutType, haveNanFlag);
 }
 
-ReductionFlags parseReductionFlags(const Value &x, keel::ArrayRef<Value> opts, const char *fn)
+ReductionFlags parseReductionFlags(const Value &x, keel::ArrayRef<Value> opts, keel::StringRef fn)
 {
     ReductionFlags r;
     bool haveDim = false;
@@ -327,7 +327,7 @@ ReductionFlags parseReductionFlags(const Value &x, keel::ArrayRef<Value> opts, c
 }
 
 template <typename Op, typename DefaultFn>
-Value dispatchReductionOpts(const Value &first, keel::ArrayRef<Value> opts, const char *fn,
+Value dispatchReductionOpts(const Value &first, keel::ArrayRef<Value> opts, keel::StringRef fn,
                             keel::Allocator *mr, DefaultFn defaultFn)
 {
     const ReductionFlags f = parseReductionFlags(first, opts, fn);

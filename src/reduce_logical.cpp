@@ -106,7 +106,7 @@ Value applyDimSet(Value cur, keel::ArrayRef<keel::i32> dims, keel::usize idx, Ru
 
 template <bool IsAny, bool EmptyAllResult>
 Value logicalReduceOpts(const Value &x, keel::ArrayRef<Value> opts,
-                        const char *fnName, keel::Allocator *mr)
+                        keel::StringRef fnName, keel::Allocator *mr)
 {
     if (opts.size() > 1u)
         argcheck::checkNargin(1u + opts.size(), 1u, 2u, fnName);

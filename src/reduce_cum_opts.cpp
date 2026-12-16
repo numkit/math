@@ -25,7 +25,7 @@
 namespace numkit::math {
 namespace {
 
-Value allocCumOut(const Value &x, ValueType vt, keel::Allocator *mr, const char *fn)
+Value allocCumOut(const Value &x, ValueType vt, keel::Allocator *mr, keel::StringRef fn)
 {
     const auto &dd = x.dims();
     const keel::i32 nd = dd.ndim();
@@ -38,7 +38,7 @@ Value allocCumOut(const Value &x, ValueType vt, keel::Allocator *mr, const char 
 }
 
 bool tryRunRealCumOpts(const Value &x, keel::i32 effDim, keel::vmath::CumScanOp op,
-                       bool reverse, bool omitNan, const char *fn, keel::Allocator *mr, Value &out)
+                       bool reverse, bool omitNan, keel::StringRef fn, keel::Allocator *mr, Value &out)
 {
     const ValueType vt = x.type();
     if (vt != ValueType::DOUBLE && vt != ValueType::SINGLE)
@@ -102,7 +102,7 @@ void parseCumDirNanStep(keel::ArrayRef<Value> opts, keel::usize i,
     parseCumDirNanStep(opts, i + 1u, reverse, includeNan);
 }
 
-void parseCumDirNan(keel::ArrayRef<Value> opts, const char *fn,
+void parseCumDirNan(keel::ArrayRef<Value> opts, keel::StringRef fn,
                     keel::i32 &dim, bool &reverse, bool &includeNan)
 {
     dim = 0; reverse = false; includeNan = false;
@@ -167,7 +167,7 @@ Value computeCumExtremaIndices(const Value &x, keel::i32 effDim, bool reverse,
 
 template <bool IsMax>
 void cumExtremaOptsImpl(const Value &x, keel::ArrayRef<Value> opts,
-                        keel::MutArrayRef<Value> outs, const char *fn, keel::Allocator *mr)
+                        keel::MutArrayRef<Value> outs, keel::StringRef fn, keel::Allocator *mr)
 {
     if (opts.size() > 3u) argcheck::checkNargin(1u + opts.size(), 1u, 4u, fn);
     keel::i32 dim = 0;
@@ -198,7 +198,7 @@ void cumExtremaOptsImpl(const Value &x, keel::ArrayRef<Value> opts,
 }
 
 void parseCumScanOptStep(keel::ArrayRef<Value> opts, keel::usize i,
-                         bool &reverse, bool &omitnan, const char *fn)
+                         bool &reverse, bool &omitnan, keel::StringRef fn)
 {
     if (i >= opts.size()) return;
     if (!opts[i].isText() || (opts[i].isString() && !opts[i].isScalar()))
@@ -217,7 +217,7 @@ void parseCumScanOptStep(keel::ArrayRef<Value> opts, keel::usize i,
 }
 
 Value cumScanOptsImpl(const Value &x, keel::ArrayRef<Value> opts, bool isProd,
-                      const char *fn, keel::Allocator *mr)
+                      keel::StringRef fn, keel::Allocator *mr)
 {
     if (opts.size() > 3u) argcheck::checkNargin(1u + opts.size(), 1u, 4u, fn);
     keel::i32 dim = 0;

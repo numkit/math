@@ -162,7 +162,7 @@ inline Value mcGatherTypedRows(const Value &v, keel::MatRef<keel::usize> idxMat,
     }
     if (vt == ValueType::CHAR) {
         Value out = Value::matrixUninit(rows, cols, ValueType::CHAR, mr);
-        const char *src = v.data<char>();
+        const keel::ArrayRef<char> src = v.span<char>();
         char *dst = out.dataMut<char>();
         for (keel::usize c = 0u; c < cols; ++c) {
             for (keel::usize r = 0u; r < rows; ++r) dst[c * rows + r] = src[idxMat(r, c)];

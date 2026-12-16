@@ -28,7 +28,7 @@
 namespace numkit::math {
 namespace {
 
-Dims resolveBinaryBroadcastDims(const Value &a, const Value &b, const char *fn)
+Dims resolveBinaryBroadcastDims(const Value &a, const Value &b, keel::StringRef fn)
 {
     if (a.isScalar()) return b.dims();
     if (b.isScalar() || a.dims() == b.dims()) return a.dims();
@@ -38,7 +38,7 @@ Dims resolveBinaryBroadcastDims(const Value &a, const Value &b, const char *fn)
 }
 
 Value runBinaryBitwise(const Value &a, const Value &b, const Value &assumedType,
-                       const char *fn, keel::vmath::BitwiseBinaryOp op, keel::Allocator *mr)
+                       keel::StringRef fn, keel::vmath::BitwiseBinaryOp op, keel::Allocator *mr)
 {
     ValueType opIntType = ValueType::UINT64;
     ValueType outType = ValueType::DOUBLE;
