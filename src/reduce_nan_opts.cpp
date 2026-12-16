@@ -25,7 +25,7 @@
 #include <numkit/value/vecdim.hpp>
 #include <numkit/value/coercions.hpp>
 
-#include "reduce_detail.hpp"
+#include "reduce_complex_detail.hpp"
 
 namespace numkit::math {
 namespace {
