@@ -67,7 +67,7 @@ void convhull(const Value &x, const Value &y, keel::ArrayRef<Value> opts,
     const bool singleMatWithOpts = !y.isUnset() && y.isText();
     const Value &yArg = singleMatWithOpts ? Value() : y;
     if (singleMatWithOpts) {
-        argcheck::expectedChoice(y, {"simplify"}, 2, "Simplify", "convhull");
+        keel::discard(argcheck::expectedChoice(y, {"simplify"}, 2, "Simplify", "convhull"));
         if (opts.size() != 1u) {
             throw Error("convhull: 'Simplify' option requires a logical scalar value",
                         0, 0, "convhull", "", "numkit:convhull:nvMismatch");

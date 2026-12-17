@@ -130,8 +130,8 @@ inline void mq_parseQuadOpts(keel::ArrayRef<Value> opts, keel::StringRef fn, boo
         } else if (key == "reltol") {
             relTol = argcheck::expectedReal(opts[i + 1u], keel::as<keel::i32>(i + 2u), "RelTol", fn);
         } else if (allowMethod && key == "method") {
-            argcheck::expectedChoice(opts[i + 1u], {"auto", "tiled", "iterated"},
-                                     keel::as<keel::i32>(i + 2u), "Method", fn);
+            keel::discard(argcheck::expectedChoice(opts[i + 1u], {"auto", "tiled", "iterated"},
+                                                   keel::as<keel::i32>(i + 2u), "Method", fn));
         } else {
             throw Error(keel::format("{}: unsupported option '{}'", fn, key),
                         0, 0, fn, "", keel::format("numkit:{}:badFlag", fn));

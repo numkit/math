@@ -221,7 +221,7 @@ Value mean(const Value &x, keel::i32 dim, keel::Allocator *mr)
                 []() noexcept { return 0.0; },
                 [](keel::f64 a, keel::f64 b) noexcept { return a + b; },
                 [](keel::f64 acc, keel::usize len) noexcept {
-                    return acc / keel::as<keel::f64>(len);
+                    return (len == 0u) ? keel::kNaN : (acc / keel::as<keel::f64>(len));
                 });
         }, mr);
 }

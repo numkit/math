@@ -176,7 +176,7 @@ Value bitcmp(const Value &a, const Value &assumedTypeOrWidth, keel::Allocator *m
 {
     if (!assumedTypeOrWidth.isUnset() && !assumedTypeOrWidth.isEmpty() && !assumedTypeOrWidth.isText()) {
         const keel::f64 wv = argcheck::expectedReal(assumedTypeOrWidth, 2u, "width", "bitcmp");
-        argcheck::expectedInteger(wv, 2u, "width", "bitcmp");
+        keel::discard(argcheck::expectedInteger(wv, 2u, "width", "bitcmp"));
         argcheck::expectedBetween(wv, 1.0, 64.0, 2u, "width", "bitcmp");
         return bitcmp(a, keel::as<keel::i32>(wv), mr);
     }
