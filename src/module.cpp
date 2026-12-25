@@ -431,11 +431,6 @@ Value emptyOfType(keel::ArrayRef<Value> args, keel::Allocator *mr)
 
 void registerEmptyNamespaces(PluginContext &ctx)
 {
-    static constexpr ValueType kTypes[] = {
-        ValueType::DOUBLE, ValueType::SINGLE, ValueType::INT8, ValueType::UINT8,
-        ValueType::INT16,  ValueType::UINT16, ValueType::INT32, ValueType::UINT32,
-        ValueType::INT64,  ValueType::UINT64, ValueType::LOGICAL, ValueType::CELL,
-    };
     static constexpr BuiltinEntry kDoubleEmpty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::DOUBLE>>() };
     static constexpr BuiltinEntry kSingleEmpty[]  = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::SINGLE>>() };
     static constexpr BuiltinEntry kInt8Empty[]    = { entryOpts<"empty", 0u, 0u, &emptyOfType<ValueType::INT8>>() };
