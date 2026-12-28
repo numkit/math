@@ -458,7 +458,7 @@ void registerEmptyNamespaces(PluginContext &ctx)
 
 void install(PluginContext &ctx)
 {
-    ctx.registerFunctions("", keel::ArrayRef<BuiltinEntry>(kMathBuiltins));
+    ctx.registerFunctions("math", keel::ArrayRef<BuiltinEntry>(kMathBuiltins), ExportScope::CoreBuiltin);
     registerEmptyNamespaces(ctx);
     detail::registerMathHelpers(ctx);
     detail::registerMathHelpAndLoops(ctx);
