@@ -127,17 +127,28 @@ void sphere(const Value &nOpt, keel::MutArrayRef<Value> outs, keel::Allocator *m
 
 Surface3 cylinder(const Value &r, keel::usize n, keel::Allocator *mr)
 {
-    const keel::usize rows = r.numel();
-    if (rows == 0u) {
+    const keel::usize rawLen = r.numel();
+    if (rawLen == 0u) {
         Value empty = Value::matrix(0u, 0u, ValueType::DOUBLE, mr);
         return {empty, empty, empty};
     }
+    keel::ArenaTemp scratch = keel::get_scratch(mr);
+    keel::f64 scalarPair[2] = {0.0, 0.0};
+    keel::ArrayRef<keel::f64> rSpan;
+    if (rawLen == 1u) {
+        const keel::f64 r0 = coerce::viewDouble(r, scratch)[0];
+        scalarPair[0] = r0;
+        scalarPair[1] = r0;
+        rSpan = keel::ArrayRef<keel::f64>(scalarPair, 2u);
+    } else {
+        rSpan = coerce::viewDouble(r, scratch);
+    }
+    const keel::usize rows = rSpan.size();
     const keel::usize cols = n + 1u;
     Value X = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
     Value Y = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
     Value Z = Value::matrixUninit(rows, cols, ValueType::DOUBLE, mr);
-    keel::ArenaTemp scratch = keel::get_scratch(mr);
-    keel::linalg::cylinder_grid(coerce::viewDouble(r, scratch), n,
+    keel::linalg::cylinder_grid(rSpan, n,
                                 matView(X, rows, cols), matView(Y, rows, cols), matView(Z, rows, cols));
     return {keel::move(X), keel::move(Y), keel::move(Z)};
 }
@@ -147,12 +158,6 @@ void cylinder(const Value &rOrN, const Value &nOpt, keel::MutArrayRef<Value> out
     keel::usize n = 20u;
     Value r;
     if (rOrN.isUnset()) {
-        r = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
-        r.dataMut<keel::f64>()[0] = 1.0;
-        r.dataMut<keel::f64>()[1] = 1.0;
-    } else if (rOrN.isScalar() && nOpt.isUnset()) {
-        n = keel::as<keel::usize>(argcheck::expectedPositiveInteger(
-            argcheck::expectedReal(rOrN, 1, "n", "cylinder"), 1, "n", "cylinder"));
         r = Value::matrix(1u, 2u, ValueType::DOUBLE, mr);
         r.dataMut<keel::f64>()[0] = 1.0;
         r.dataMut<keel::f64>()[1] = 1.0;
